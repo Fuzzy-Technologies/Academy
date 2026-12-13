@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .api import TYPES, Academy, Reply
 from .build import DIST, Read
 from .payments import Merchant
-from .store import SQLite
+from .store import LOCAL, SQLite
 
 CSP = ("default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; "
        "form-action https://auth.robokassa.ru; script-src 'self'; img-src 'self' blob:")
@@ -80,7 +80,9 @@ def Create(port=8000, store=None, dist=DIST, merchant=None):
     server.origin = f"http://127.0.0.1:{server.server_port}"
     server.files = {"/" + f.name: f for f in (dist / "public").iterdir() if f.is_file()}
     server.files["/"] = server.files["/index.html"]
-    server.app = Academy(store or SQLite(), Read(dist / "server.json"), merchant or Merchant(),
+    provider = merchant or Merchant()
+    database = LOCAL if provider.local else LOCAL.with_name("merchant-test.db")
+    server.app = Academy(store or SQLite(database), Read(dist / "server.json"), provider,
                          lambda key: (dist / "paid" / key).read_bytes(), server.origin)
 
     return server

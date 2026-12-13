@@ -14,7 +14,8 @@ from .payments import Digest, Refused
 TTL = 30 * 86400
 TYPES = {"json": "application/json", "ipynb": "application/x-ipynb+json",
          "html": "text/html", "svg": "image/svg+xml", "js": "text/javascript",
-         "css": "text/css", "bin": "application/octet-stream"}
+         "css": "text/css", "bin": "application/octet-stream", "woff2": "font/woff2",
+         "webp": "image/webp", "txt": "text/plain"}
 
 
 @dataclass

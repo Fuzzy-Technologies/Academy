@@ -38,8 +38,9 @@ locals {
     "${scope}/${name}" => { scope = scope, name = name }
   }]...)
   types = {
-    html = "text/html; charset=utf-8", js = "text/javascript; charset=utf-8", svg = "image/svg+xml",
-    css  = "text/css", json = "application/json", ipynb = "application/x-ipynb+json", bin = "application/octet-stream"
+    woff2 = "font/woff2", webp = "image/webp", txt = "text/plain"
+    html  = "text/html; charset=utf-8", js = "text/javascript; charset=utf-8", svg = "image/svg+xml",
+    css   = "text/css", json = "application/json", ipynb = "application/x-ipynb+json", bin = "application/octet-stream"
   }
   api     = "serviceAccount:${yandex_iam_service_account.app["api"].id}"
   gateway = "serviceAccount:${yandex_iam_service_account.app["gateway"].id}"
@@ -107,10 +108,21 @@ resource "yandex_ydb_database_iam_binding" "connect" {
   members     = [local.api]
 }
 
+# Metadata only. Never read a payload data source from Terraform.
+data "yandex_lockbox_secret" "test" {
+  secret_id = var.secret_id
+}
+
 resource "yandex_lockbox_secret_iam_binding" "read" {
   secret_id = var.secret_id
   role      = "lockbox.payloadViewer"
   members   = [local.api]
+  lifecycle {
+    precondition {
+      condition     = data.yandex_lockbox_secret.test.folder_id == var.folder_id && data.yandex_lockbox_secret.test.name == "academy-robokassa-test"
+      error_message = "Use only the dedicated Academy test secret from bootstrap."
+    }
+  }
 }
 
 resource "yandex_logging_group" "errors" {

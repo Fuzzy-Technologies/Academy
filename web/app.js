@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const main = $('main'), modal = $('#modal');
+const main = $('#view'), modal = $('#modal');
 let lang = localStorage.getItem('language') || 'en';
 let courses, course, current, generation = 0, pending, stopRun;
 const t = (en, ru) => lang === 'ru' ? ru : en;
@@ -9,7 +9,7 @@ const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
 })[x]);
 const tr = obj => escapeText(obj[lang]);
 const done = (c, s) => localStorage.getItem(`done-${c.id}-${s.id}`) === '1';
-const mark = s => localStorage.setItem(`done-${course.id}-${s.id}`, '1');
+const mark = s => { localStorage.setItem(`done-${course.id}-${s.id}`, '1'); updateProgress(); };
 const route = (c, s) => `#${c.id}/${s.id}`;
 const kind = step => ({
   lesson:t('Lesson','Урок'), lab:t('Python lab','Практикум Python'), exam:t('Final exam','Экзамен')
@@ -67,38 +67,69 @@ function recover(c) {
     }
   };
 }
-function syllabus(c, active, status) {
-  return `<div class="syllabus">${c.steps.map((s,i) => {
-    const free = s.kind === 'lesson', completed = done(c,s), open = status === 'paid';
-    const badge = free ? t('Free','Бесплатно') : open ? t('Open','Открыто') : t('With purchase','По покупке');
-    return `<a href="${route(c,s)}" class="step ${s === active?'current':''}" data-step="${s.id}">
-      <span class="num">${completed?'✓':String(i+1).padStart(2,'0')}</span>
-      <div><span class="meta">${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</div>
-      ${active?'':`<span class="tag ${free||open?'free':''}">${badge}</span><span class="arr">→</span>`}</a>`;
-  }).join('')}</div>`;
+function setTheme(value) {
+  document.documentElement.dataset.theme = value;
+  localStorage.setItem('theme',value);
+  const dark = value === 'dark';
+  const theme = $('#theme');
+  theme.textContent = dark ? '☀' : '☾';
+  theme.title = dark ? t('Light theme','Светлая тема') : t('Dark theme','Тёмная тема');
+  theme.setAttribute('aria-label',theme.title);
+  theme.onclick = () => setTheme(dark?'light':'dark');
+}
+function syllabus(c, active) {
+  return `<nav class="syllabus" aria-label="${t('Course outline','Программа курса')}">${c.steps.map((s,i) =>
+    `<a href="${route(c,s)}" class="step ${s === active?'current':''}" data-step="${s.id}"
+      ${s===active?'aria-current="step"':''}>
+      <span class="num">${done(c,s)?'✓':String(i+1).padStart(2,'0')}</span>
+      <span><span class="meta">${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</span></a>`
+  ).join('')}</nav>`;
+}
+function updateProgress() {
+  const count = course.steps.filter(s=>done(course,s)).length;
+  $('#progress').textContent = t('Completed','Пройдено')+` · ${count}/${course.steps.length}`;
+  for (const step of course.steps) {
+    if (done(course,step)) $(`[data-step="${step.id}"] .num`).textContent = '✓';
+  }
 }
 function catalog(c,status) {
   const total = c.steps.reduce((sum,s) => sum + s.minutes,0);
   const started = c.steps.some(s => done(c,s));
   const next = c.steps.find(s => !done(c,s)) || c.steps[0];
   const label = started ? t('Continue','Продолжить') : t('Start for free','Начать бесплатно');
-  return `<section><div class="hero"><div>
-    <span class="eyebrow">${tr(c.label)} · ${total} ${t('min','мин')} · Python</span>
-    <h1>${tr(c.title)}</h1><p>${tr(c.intro)}</p>${link(c,next,label)}
-    </div></div><div class="row between"><h2>${t('Course outline','Программа курса')}</h2>
-    <span class="small">${status === 'paid'?t('Access granted','Доступ открыт'):t('Full course','Весь курс')+' · '+money(c)}</span></div>
-    ${syllabus(c,null,status)}</section>`;
+  return `<article class="article-feed-item hero">
+    <a class="article-preview-link" href="${route(c,next)}" aria-label="${tr(c.title)}">
+      <img class="article-preview-image" src="/coast.svg" width="600" height="355" alt="${tr(c.title)}"></a>
+    <div class="article-preview-copy">
+      <div class="article-preview-meta"><span>${tr(c.label)}</span><span>Python</span>
+      <span>${total} ${t('min','мин')}</span><span>${status==='paid'?t('Access granted','Доступ открыт'):money(c)}</span></div>
+      <h2><a href="${route(c,next)}">${tr(c.title)}</a></h2>
+      <p>${tr(c.intro)}</p>
+      <a class="article-read-more" href="${route(c,next)}">${label} →</a>
+    </div>
+  </article>`;
+}
+function figure(url, text) {
+  return `<figure><button class="article-lightbox-trigger" type="button" aria-label="${t('Enlarge','Увеличить')}">
+    <img src="${url}" alt="${escapeText(text)}"></button><figcaption>${escapeText(text)}</figcaption></figure>`;
+}
+function formula(step) {
+  const label = escapeText(step.formula);
+  const match = /^x̄ = \(([\d +]+)\) \/ (\d+) = ([\d.]+)$/.exec(step.formula);
+  if (!match) return label;
+  const sum = match[1].split(' + ').map(n=>`<mn>${n}</mn>`).join('<mo>+</mo>');
+  return `<math display="block" aria-label="${label}"><mover><mi>x</mi><mo>¯</mo></mover><mo>=</mo>
+    <mfrac><mrow>${sum}</mrow><mn>${match[2]}</mn></mfrac><mo>=</mo><mn>${match[3]}</mn></math>`;
 }
 function nextStep(s) {
   const next = course.steps[course.steps.indexOf(s)+1];
-  return next ? link(course,next,tr(next.title)) : `<a href="#catalog">${t('Catalog','Каталог')}</a>`;
+  return next ? link(course,next,t("Next","Дальше")+" · "+tr(next.title)) : `<a href="#catalog">${t('Catalog','Каталог')}</a>`;
 }
 function lesson(s) {
   const q = s.quiz;
   $('#body').innerHTML = `<p>${tr(s.text)}</p>
-    <div class="pulses" role="img" aria-label="${s.samples.join(', ')}">${s.samples.map(n =>
-      `<div><span>${'<i></i>'.repeat(n)}</span>${n}</div>`).join('')}</div>
-    <p class="formula">${escapeText(s.formula)}</p>
+    ${figure(`/pulse-${course.id}-${s.id}.svg`,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+s.samples.join(', '))}
+    <div class="formula">${formula(s)}</div>
     <h2>${t('Quick check','Проверьте себя')}</h2><p>${tr(q.question)}</p>
     <form id="quiz"><div class="row">${q.options.map(value =>
       `<label class="choice"><input required type="radio" name="${q.id}" value="${escapeText(value)}">${escapeText(value)}</label>`).join('')}</div>
@@ -169,7 +200,6 @@ function locked(status,id) {
   }
 }
 
-let runtime;
 async function loadRuntime() {
   const manifest = await (await get('/runtime.json')).json();
   const files = {};
@@ -186,9 +216,9 @@ async function loadRuntime() {
   return files;
 }
 async function runPython(code, spec) {
-  runtime ||= loadRuntime().catch(e => {runtime = null; throw e;});
-  const files = await runtime;
-  runtime = null;
+  const view = generation;
+  const files = await loadRuntime();
+  if (view !== generation) return {};
   const tests = spec.examples.map(test => ({samples:spec.samples,...test}));
   return new Promise(resolve => {
     const frame = document.createElement('iframe');
@@ -220,8 +250,8 @@ async function lab(s,base,id) {
   const [,data,edit] = book.cells;
   const intro = new DOMParser().parseFromString(html,'text/html').querySelector('p').textContent;
   $('#body').innerHTML = `<p>${escapeText(intro)}</p>
-    <img src="${base}${s.id}.svg" alt="${spec.samples.join(', ')}">
-    <span class="meta">01 · ${t('Data','Данные')}</span><pre>${escapeText(data.source)}</pre>
+    ${figure(base+s.id+'.svg',t('Second beacon','Второй маяк')+' · '+spec.samples.join(', '))}
+    <span class="meta">01 · ${t('Data','Данные')}</span><pre><code>${escapeText(data.source)}</code></pre>
     <label class="meta" for="edit">02 · ${t('Your solution','Ваше решение')}</label>
     <textarea spellcheck="false" id="edit" autocapitalize="off"></textarea>
     <div class="row"><button id="run" class="runner">▷ ${t('Run both cells','Запустить обе ячейки')}</button>
@@ -286,7 +316,14 @@ async function exam(s,base,id) {
         `<p><input name="${q.id}" inputmode="decimal" aria-label="${tr(q.text)}" required maxlength="20" placeholder="${t('Enter a number','Введите число')}"></p>`}
       </div>`).join('')}
     <button id="submit">${t('Submit exam','Сдать экзамен')}</button></form><div id="score"></div>`;
-  $('#exam').onsubmit = async event => {
+  const draft = `attempt-${course.id}-${s.id}`;
+  const form = $('#exam');
+  const previous = JSON.parse(sessionStorage.getItem(draft) || '{}');
+  for (const q of spec.questions) {
+    if (previous[q.id] !== undefined) form.elements.namedItem(q.id).value = previous[q.id];
+  }
+  form.oninput = () => sessionStorage.setItem(draft,JSON.stringify(Object.fromEntries(new FormData(form))));
+  form.onsubmit = async event => {
     event.preventDefault();
     const answers = Object.fromEntries(new FormData(event.target));
     try {
@@ -294,8 +331,9 @@ async function exam(s,base,id) {
       if (id !== generation) return;
       const summary = `${t('Score','Результат')} · ${result.score} / ${result.total} · ${t('Pass mark','Порог')} ${result.threshold} / ${result.total}`;
       if (result.passed) {
+        sessionStorage.removeItem(draft);
         mark(s);
-        $('article').innerHTML = `<div class="success"><div class="seal">✓</div>
+        $('#body').innerHTML = `<div class="success"><div class="seal">✓</div>
           <h1>${t('Course completed','Курс пройден')}</h1><h3>${tr(course.title)}</h3><p>${summary}</p>
           <a class="btn" href="#catalog">${t('Back to catalog','В каталог')}</a></div>`;
       } else {
@@ -312,16 +350,22 @@ async function exam(s,base,id) {
 async function render() {
   const id = ++generation;
   clearTimeout(pending);
+  articleEffects.stop();
+  setTheme(localStorage.getItem("theme") || "dark");
   stopRun?.();
   document.documentElement.lang = lang;
-  $('#catalog').textContent = t('Catalog','Каталог');
+  $('#catalog').textContent = t('← All courses','← Все курсы');
+  $('.brand-button').href = t('https://fuzzy-technologies.com/','https://fuzzy-technologies.com/ru/');
+  $('.article-lightbox__close').setAttribute('aria-label',t('Close','Закрыть'));
   $('#recover').textContent = t('Use a key','Ввести ключ');
   $('#privacy').textContent = storageNote();
   for (const locale of ['en','ru']) {
+    $('#'+locale).classList.toggle('active',lang === locale);
     $('#'+locale).setAttribute('aria-pressed',String(lang === locale));
     $('#'+locale).onclick = () => {lang=locale;localStorage.setItem('language',lang);render();};
   }
   courses ||= await (await get('/catalog.json')).json();
+  if (id !== generation) return;
   if (['#success','#fail'].includes(location.hash)) {
     const back = sessionStorage.getItem('returnTo') || '#catalog';
     if (location.hash === '#fail') sessionStorage.setItem('failed',back.slice(1).split('/')[0]);
@@ -332,6 +376,9 @@ async function render() {
   current = course.steps.find(s=>s.id === key);
   $('#recover').onclick = () => recover(course);
   main.replaceChildren();
+  document.body.classList.toggle('reading-page',Boolean(current));
+  $('#catalog').hidden = !current;
+  document.title = (current ? current.title[lang]+' · ' : '') + 'Fuzzy Technologies Academy';
   scrollTo(0,0);
   if (!current) {
     const cards = await Promise.all(courses.map(async c => {
@@ -339,19 +386,32 @@ async function render() {
       if (state.key) showKey(state.key);
       return catalog(c,state.status);
     }));
-    if (id === generation) main.innerHTML = cards.join('');
+    if (id !== generation) return;
+    main.innerHTML = `<section class="articles-heading">
+      <p class="eyebrow">Fuzzy Technologies</p>
+      <h1>${t('Academy','Академия')}</h1>
+      <div class="team-banner-wrap"><img class="team-banner" src="/team.webp" width="960" height="329"
+        alt="${t('Fuzzy Technologies team','Команда Fuzzy Technologies')}"></div>
+      <p class="hero-lead">${t('Self-paced courses with hands-on exercises and instant feedback.',
+          'Курсы для самостоятельного обучения с практикой и автоматической проверкой.')}</p>
+      </section><div class="article-feed">${cards.join('')}</div>`;
+    articleEffects.catalog();
     return;
   }
   const status = await post('status');
   if (status.key) showKey(status.key);
   if (id !== generation) return;
-  main.innerHTML = `<div class="layout"><aside>
-    <a class="plain" href="#catalog">← ${tr(course.title)}</a>${syllabus(course,current,status.status)}
+  main.innerHTML = `<article class="article-content">
+    <p class="eyebrow"><a href="#catalog">${tr(course.label)} · ${tr(course.title)}</a></p>
+    <h1>${tr(current.title)}</h1>
+    <div class="quiet between"><span>${kind(current)} · ${current.minutes} ${t('min','мин')}</span>
+      <span id="progress"></span></div>
+    ${syllabus(course,current)}
+    <div id="body"></div>
     ${status.status==='paid'?`<details><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>
-      ${simple(t('Replace key','Заменить ключ'),'rotate')}</details>`:''}</aside>
-    <article><span class="eyebrow">${tr(course.label)} · ${kind(current)}</span>
-    <h1>${tr(current.title)}</h1><div id="body"></div></article></div>`;
+      ${simple(t('Replace key','Заменить ключ'),'rotate')}</details>`:''}</article>`;
+  updateProgress();
   if ($('#rotate')) $('#rotate').onclick = async () => showKey((await post('rotate')).key);
   const base = `/api/${course.id}/files/`;
   if (current.kind === 'lesson') lesson(current);

@@ -1,28 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action https://auth.robokassa.ru; script-src 'self'; img-src 'self' blob: data:">
   <title>Fuzzy Technologies Academy</title>
+  <link rel="icon" href="/FTech-mark-mini.svg">
+  <link rel="stylesheet" href="/brand.css">
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/effects.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
-  <header><nav>
-    <a class="brand" href="#catalog">
-      <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
-        <rect width="40" height="40" rx="11" fill="#073f3c"/>
-        <path d="M8 29 18 10H32M13 30 20 17H29M20 30 24 23H32" fill="none" stroke="#ccfc7e" stroke-width="3"/>
-      </svg>
-      <span>Fuzzy Technologies<b>Academy</b></span>
-    </a>
-    <a id="catalog" href="#catalog"></a>
-    <button class="plain" id="recover"></button>
-    <div class="langs"><button id="en">EN</button><button id="ru">RU</button></div>
-  </nav></header>
-  <main aria-live="polite"></main>
+  <main>
+    <header class="site-header">
+      <h1 class="site-title"><a href="#catalog"><img class="site-mark" src="/FTech-mark-mini.svg" alt=""><span class="brand-name">Fuzzy Technologies</span></a></h1>
+      <div class="site-actions">
+        <nav class="language-switch" aria-label="Language">
+          <button id="en" lang="en">EN</button>
+          <button id="ru" lang="ru">RU</button>
+          <button id="theme"></button>
+        </nav>
+        <a class="brand-button" href="https://fuzzy-technologies.com/" target="_blank" rel="noopener">
+          <img src="/FuzzyTechnologies-Logo-registered.svg" alt="Fuzzy Technologies®" width="1000" height="180">
+        </a>
+      </div>
+    </header>
+    <div class="article-index-link article-index-link--top">
+      <a id="catalog" href="#catalog"></a>
+      <button class="plain" id="recover"></button>
+    </div>
+    <div id="view" aria-live="polite"></div>
+    <footer><span>Fuzzy Technologies Academy</span><span id="privacy"></span></footer>
+  </main>
   <dialog id="modal"></dialog>
-  <footer>Fuzzy Technologies Academy <span id="privacy"></span></footer>
+  <dialog id="zoom" class="article-lightbox">
+    <div class="article-lightbox__stage">
+      <img class="article-lightbox__image" alt="">
+      <span class="digital-glitch-overlay article-lightbox__opening-glitch" aria-hidden="true"></span>
+    </div>
+    <button class="article-lightbox__close" aria-label="Close">×</button>
+  </dialog>
 </body>
 </html>

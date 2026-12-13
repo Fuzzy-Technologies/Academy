@@ -5,6 +5,7 @@ import ast
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -15,7 +16,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build"
-WEB = ("index.html", "app.js", "style.css", "runner.html", "coast.svg")
+WEB = (
+    "index.html", "app.js", "style.css", "runner.html", "coast.svg", "brand.css", "effects.js",
+    "team.webp", "FTech-mark-mini.svg", "FuzzyTechnologies-Logo-registered.svg",
+)
+FONT = "https://registry.npmjs.org/@fontsource-variable/fira-code/-/fira-code-5.2.7.tgz"
 ARCHIVE = "https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz"
 DIGEST = "89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343"
 PART = 1_400_000
@@ -33,6 +38,25 @@ def Runtime(public):
 
     if hashlib.sha256(cache.read_bytes()).hexdigest() != DIGEST:
         raise ValueError("Invalid Pyodide archive. Remove .cache/pyodide.tgz and retry.")
+
+    font = cache.with_name("fira-code.tgz")
+
+    if not font.exists():
+        with urllib.request.urlopen(FONT, timeout=90) as response:
+            font.write_bytes(response.read())
+
+    print("Fira Code 5.2.7", hashlib.sha256(font.read_bytes()).hexdigest())
+
+    with tarfile.open(font) as tar:
+        for name in ("latin", "cyrillic", "LICENSE"):
+            path = "LICENSE" if name == "LICENSE" else f"files/fira-code-{name}-wght-normal.woff2"
+            file = tar.extractfile("package/" + path)
+
+            if file is None:
+                raise ValueError("Missing font component")
+
+            dest = "Fira-Code-OFL.txt" if name == "LICENSE" else name + ".woff2"
+            (public / dest).write_bytes(file.read())
 
     parts: dict[str, list[str]] = {}
 
@@ -71,6 +95,9 @@ def Select(record, names):
 
     if set(record) != set(names.split()):
         raise ValueError(f"Expected only {names}")
+
+    if names == "en ru" and not all(isinstance(value, str) and value.strip() for value in record.values()):
+        raise ValueError("Both translations must be plain strings")
 
     return record
 
@@ -134,21 +161,41 @@ def Render(book, quarto):
     return f"<p>{intro}</p><pre><code>{data}</code></pre><pre><code>{edit}</code></pre>"
 
 
-def Chart(values):
-    """Render a private data illustration only from bounded numeric observations."""
+def Chart(values, pulses=False):
+    """Render diagrams from the same observations that students see in their lesson."""
 
     if not 1 <= len(values) <= 16 or not all(type(v) is int and 0 <= v <= 1000 for v in values):
         raise ValueError("Invalid chart values")
 
-    bars = ""
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="210" viewBox="0 0 1000 210">',
+             '<rect width="1000" height="210" fill="#0b131e"/>',
+             '<path stroke="#55e7ff" opacity=".14" d="M0 48H1000M0 96H1000M0 144H1000"/>']
+    width = 1000 / len(values)
 
-    for i, value in enumerate(values):
-        x = i * 70
-        height = 66 * value / max(1, max(values))
-        bars += f'<rect x="{x + 9}" y="{100-height}" width="52" height="{height}" rx="5" fill="#087568"/>'
-        bars += f'<text x="{x+35}" y="{93-height}" text-anchor="middle" font-family="sans-serif">{value}</text>'
+    for index, value in enumerate(values):
+        x = width * (index + 0.5)
 
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {70*len(values)} 108">{bars}</svg>'
+        if index:
+            parts.append(f'<path d="M{x-width/2} 20v170" stroke="#55e7ff" opacity=".3" stroke-dasharray="4 5"/>')
+
+        if pulses:
+            unit = width * .74 / max(values + [1])
+            path = f"M{x-width*.41} 130H{x-unit*value/2}"
+
+            for _ in range(value):
+                path += f"h{unit*.25}v-80h{unit*.5}v80h{unit*.25}"
+
+            parts.append(f'<path d="{path}H{x+width*.41}" fill="none" stroke="#55e7ff" stroke-width="4"/>')
+
+        else:
+            height = 115 * value / max(1, max(values))
+            parts.append(f'<rect x="{x-width*.23}" y="{146-height}" width="{width*.46}" height="{height}" '
+                         'rx="5" fill="#55e7ff" opacity=".85"/>')
+
+        parts.append(f'<text x="{x}" y="190" font-family="monospace" font-size="32" fill="#5dff8d" '
+                     f'text-anchor="middle">{value}</text>')
+
+    return "".join(parts) + "</svg>"
 
 
 def BuildCourse(folder, target, quarto):
@@ -164,7 +211,18 @@ def BuildCourse(folder, target, quarto):
     if not re.fullmatch(r"[1-9]\d{0,5}\.\d\d", course["price"]):
         raise ValueError("Invalid price")
 
+    if not course["steps"] or course["steps"][0]["kind"] != "lesson":
+        raise ValueError("The introduction must be free")
+
+    for field in ("title", "intro", "label"):
+        Select(course[field], "en ru")
+
     for step in course["steps"]:
+        Select(step["title"], "en ru")
+
+        if type(step["minutes"]) is not int or step["minutes"] < 1:
+            raise ValueError("Expected a positive duration")
+
         key = CheckId(step["id"])
         kind = step["kind"]
 
@@ -179,13 +237,20 @@ def BuildCourse(folder, target, quarto):
             Select(step["quiz"], "id options correct question hint why")
             CheckId(step["quiz"]["id"])
 
-            if step["quiz"]["correct"] not in step["quiz"]["options"]:
+            if (not isinstance(step["formula"], str) or not 1 <= len(step["samples"]) <= 8
+                    or not all(type(v) is int and 0 <= v <= 12 for v in step["samples"])):
+                raise ValueError("Expected a formula and small pulse counts")
+
+            if (not all(isinstance(v, str) for v in step["quiz"]["options"])
+                    or step["quiz"]["correct"] not in step["quiz"]["options"]):
                 raise ValueError("Invalid quiz")
 
             for field in ("hint", "why", "question"):
                 Select(step["quiz"][field], "en ru")
 
             Select(step["text"], "en ru")
+            chart = target / "public" / f"pulse-{slug}-{key}.svg"
+            chart.write_text(Chart(step["samples"], pulses=True), encoding="utf-8")
             continue
 
         Select(step, base)
@@ -206,13 +271,21 @@ def BuildCourse(folder, target, quarto):
 
                 Select(question["text"], "en ru")
 
-                for option in question.get("options", {}).values():
-                    Select(option, "en ru")
+                if question["kind"] == "choice":
+                    if question["answer"] not in question["options"] or len(question["options"]) < 2:
+                        raise ValueError("Unreachable choice answer")
+
+                    for option, label in question["options"].items():
+                        CheckId(option)
+                        Select(label, "en ru")
+
+                elif not re.fullmatch(r"-?[0-9]{1,12}([.][0-9]{1,8})?", question["answer"]):
+                    raise ValueError("Unreachable numeric answer")
 
                 keys[key][qid] = [question.pop("answer"), question.pop("review")]
                 Select(question, "id kind text options" if question["kind"] == "choice" else "id kind text")
 
-            if not 1 <= spec["threshold"] <= len(keys[key]):
+            if type(spec["threshold"]) is not int or not 1 <= spec["threshold"] <= len(keys[key]):
                 raise ValueError("Invalid pass threshold")
 
         else:
@@ -222,8 +295,17 @@ def BuildCourse(folder, target, quarto):
             data = Student(notebook, "en")["cells"][1]["source"]
             spec["samples"] = ast.literal_eval(data.splitlines()[0].removeprefix("flashes = "))
 
+            if len(spec["examples"]) != 2:
+                raise ValueError("Provide two public examples for this lab template")
+
             for index, example in enumerate(spec["examples"]):
                 Select(example, "samples expected" if index else "expected")
+                values = example.get("samples", spec["samples"])
+
+                if (not isinstance(values, list) or not values
+                        or not all(type(v) in (float, int) and math.isfinite(v) for v in values)
+                        or not math.isclose(example["expected"], sum(values) / len(values), abs_tol=1e-8)):
+                    raise ValueError("Invalid public mean check")
 
             (dest / f"{key}.svg").write_text(Chart(spec["samples"]), encoding="utf-8")
 
@@ -234,10 +316,6 @@ def BuildCourse(folder, target, quarto):
                 (dest / f"{key}-{lang}.html").write_text(rendered, encoding="utf-8")
 
         Write(dest / f"{key}.json", spec)
-
-    for step in course["steps"]:
-        for field in [step["title"], course["title"], course["intro"], course["label"]]:
-            Select(field, "en ru")
 
     return course, keys
 

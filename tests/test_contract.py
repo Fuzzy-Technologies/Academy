@@ -178,7 +178,7 @@ def test_AllowlistAndExam(tmp_path):
 
     for folder in (public, paid):
         for file in folder.iterdir():
-            if file.suffix == ".bin":
+            if file.suffix in (".bin", ".webp", ".woff2"):
                 continue
 
             text = file.read_text(encoding="utf-8")
@@ -216,3 +216,17 @@ def test_PublisherRefusesUnknownFields(tmp_path):
         Build(source, tmp_path / "dist", runtime=False)
 
     assert not (tmp_path / "dist").exists()
+
+
+def test_UnreachableQuestionBlocksPublish(tmp_path):
+    """An author mistake must not make independent completion impossible."""
+
+    source = tmp_path / "sources"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/watch.json"
+    spec = Read(path)
+    spec["questions"][0]["answer"] = "missing-option"
+    Write(path, spec)
+
+    with pytest.raises(ValueError, match="Unreachable choice"):
+        Build(source, tmp_path / "dist", runtime=False)
