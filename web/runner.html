@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'none'">
+<title>Offline Python worker</title>
+<script type="text/plain" id="program">
+self.onmessage = async ({data}) => {
+  const {files, code, tests} = data;
+  // Only runtime bytes supplied by the parent. CSP also blocks native network requests.
+  self.fetch = async url => {
+    const name = String(url).split('/').pop();
+    if (!Object.hasOwn(files, name)) throw Error('Offline');
+    return new Response(files[name], {headers:{'Content-Type':name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream'}});
+  };
+  let output = '';
+  const print = line => { output = (output + line + '\n').slice(-2000); };
+  try {
+    const py = await loadPyodide({indexURL:'https://offline.invalid/', stdout:print, stderr:print});
+    py.runPython(code);
+    for (const test of tests) {
+      const actual = py.runPython('Average(' + JSON.stringify(test.samples) + ')');
+      if (typeof actual !== 'number' || Math.abs(actual - test.expected) > 1e-8 || !Number.isFinite(actual)) {
+        postMessage({output, failed: test.samples, actual: String(actual).slice(0,100)});
+        return;
+      }
+    }
+    postMessage({output, ok:true});
+  } catch (e) {
+    postMessage({error:String(e).split('\n').slice(-4).join('\n').slice(-500),output});
+  }
+};
+</script>
+<script>
+addEventListener('message', event => {
+  if (event.source !== parent || !event.ports[0]) return;
+  const port = event.ports[0], files = event.data.files;
+  const blob = new Blob([files['pyodide.js'],'\n',files['pyodide.asm.js'],'\n',
+    document.getElementById('program').textContent],{type:'text/javascript'});
+  const src = URL.createObjectURL(blob);
+  const worker = new Worker(src);
+  function finish(data) {
+    worker.terminate();
+    URL.revokeObjectURL(src);
+    port.postMessage(data);
+  }
+  worker.onmessage = e => finish(e.data);
+  worker.onerror = e => finish({error:e.message || 'Worker error'});
+  worker.postMessage(event.data, Object.values(files));
+}, {once:true});
+</script>

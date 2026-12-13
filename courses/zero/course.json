@@ -1,0 +1,36 @@
+{
+  "id": "zero",
+  "price": "99.00",
+  "title": {"en": "The lighthouse signal", "ru": "Сигнал маяка"},
+  "label": {"en": "Course 0", "ru": "Курс № 0"},
+  "intro": {
+    "en": "Read a light signal, write your first Python function and check your findings on a new set of observations.",
+    "ru": "Расшифруйте световой сигнал, напишите функцию на Python и проверьте себя на новых наблюдениях."
+  },
+  "steps": [
+    {
+      "id": "flash", "kind": "lesson", "minutes": 3,
+      "title": {"en": "Counting flashes", "ru": "Считаем вспышки"},
+      "text": {
+        "en": "On Lumen Island a rotating beacon sends bursts of light. In three equal intervals we saw 2, 4 and 6 flashes. What if we spread them evenly? Add the counts, then divide by the number of intervals. This is the arithmetic mean.",
+        "ru": "На острове Люмен вращается маяк. За три равных промежутка времени мы заметили 2, 4 и 6 вспышек. Сколько было бы в каждом промежутке, если распределить их поровну? Сложим числа и разделим сумму на количество промежутков. Это и есть среднее арифметическое."
+      },
+      "samples": [2,4,6],
+      "formula": "x̄ = (2 + 4 + 6) / 3 = 4",
+      "quiz": {
+        "id": "even", "options":["3","5","15"], "correct":"5",
+        "question": {"en": "The next counts are 3, 5 and 7. What is the mean?", "ru": "В следующий раз насчитали 3, 5 и 7 вспышек. Чему равно среднее?"},
+        "hint": {"en":"There are 15 flashes in total. Share them equally among three intervals. Try again.", "ru":"Всего 15 вспышек. Разделите их поровну между тремя промежутками и попробуйте ещё раз."},
+        "why": {"en":"Right! Each interval would get 15 ÷ 3 = 5 flashes. Now automate this in Python.", "ru":"Верно! На каждый промежуток приходится 15 ÷ 3 = 5 вспышек. Теперь автоматизируем расчёт на Python."}
+      }
+    },
+    {
+      "id":"beacon","kind":"lab","minutes":6,
+      "title":{"en":"A function for the beacon","ru":"Функция для маяка"}
+    },
+    {
+      "id":"watch","kind":"exam","minutes":3,
+      "title":{"en":"Your night watch","ru":"Ночная вахта"}
+    }
+  ]
+}

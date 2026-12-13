@@ -1,0 +1,121 @@
+"""Test-stage Cloud Functions adapter for API Gateway payload format 1.0."""
+
+import base64
+import json
+import os
+from functools import cache
+from pathlib import Path
+
+from .api import Academy, Reply
+from .payments import Merchant
+
+
+class YdbTx:
+    """Map the pilot repository to parameterized YQL in one serializable transaction."""
+
+    def __init__(self, session, tx):
+        """Keep prepared statements on the current session."""
+
+        self.session = session
+        self.tx = tx
+
+    def Get(self, key):
+        """Read a single order, key digest index or session."""
+
+        query = self.session.prepare("DECLARE $k AS Utf8; SELECT v FROM records WHERE k=$k;")
+        rows = self.tx.execute(query, {"$k": key})[0].rows
+
+        return json.loads(rows[0].v) if rows else None
+
+    def Put(self, key, value):
+        """Apply changes inside the transaction, including key rotation."""
+
+        query = self.session.prepare(
+            "DECLARE $k AS Utf8; DECLARE $v AS Utf8; UPSERT INTO records (k,v) VALUES ($k,$v);"
+        )
+        self.tx.execute(query, {"$k": key, "$v": json.dumps(value)})
+
+    def Orders(self):
+        """Fail closed before exceeding the small pilot's snapshot capacity."""
+
+        result = self.tx.execute("SELECT v FROM records WHERE k LIKE 'o:%' LIMIT 501;")[0]
+
+        if result.truncated or len(result.rows) > 500:
+            raise ValueError("Use a paginated snapshot export for this database")
+
+        return [json.loads(row.v) for row in result.rows]
+
+
+class Ydb:
+    """Reuse a bounded connection pool across warm invocations."""
+
+    def __init__(self, endpoint):
+        """Use workload identity in Cloud Functions, short-lived credentials for operations."""
+
+        import ydb
+
+        self.driver = ydb.Driver(connection_string=endpoint, credentials=ydb.credentials_from_env_variables())
+        self.driver.wait(timeout=8, fail_fast=True)
+        self.pool = ydb.SessionPool(self.driver, size=2)
+
+    def Run(self, operation):
+        """Retry only database work. Do not fetch objects inside a transaction."""
+
+        def Execute(session):
+            """Commit explicitly to avoid unfinished transaction logging."""
+
+            tx = session.transaction()
+
+            try:
+                result = operation(YdbTx(session, tx))
+                tx.commit()
+
+                return result
+
+            except Exception:
+                tx.rollback()
+                raise
+
+        return self.pool.retry_operation_sync(Execute)
+
+
+@cache
+def Service():
+    """Only serve the test merchant from the read-only, scoped course mount."""
+
+    origin = os.environ["ACADEMY_ORIGIN"]
+
+    if not origin.startswith("https://"):
+        raise ValueError("HTTPS required")
+
+    config = json.loads(Path("server.json").read_bytes())
+
+    return Academy(Ydb(os.environ["ACADEMY_YDB"]), config, Merchant.Test(),
+                   lambda key: (Path("/function/storage/paid") / key).read_bytes(), origin)
+
+
+def Handler(event, context):
+    """Do not log transport data or expose internal exceptions."""
+
+    try:
+        path = event["path"]
+        headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+        body = event.get("body") or ""
+        raw = base64.b64decode(body, validate=True) if event.get("isBase64Encoded") else body.encode()
+
+        if path in ("/success", "/fail"):
+            reply = Reply(b"", status=303, headers={"Location": "/#" + path[1:]})
+
+        else:
+            reply = Service().Handle(event["httpMethod"], path, headers, raw)
+
+    except Exception:
+        reply = Reply(b"{}", status=503)
+
+    return {
+        "statusCode": reply.status,
+        "headers": {"Content-Type": reply.mime + "; charset=utf-8", "Cache-Control": "no-store",
+                    "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+                    "Content-Security-Policy": "default-src 'none'; sandbox", **reply.headers},
+        "body": base64.b64encode(reply.body).decode(), "isBase64Encoded": True,
+    }

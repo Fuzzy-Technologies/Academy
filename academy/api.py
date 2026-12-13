@@ -1,0 +1,246 @@
+"""One course entitlement per purchase, with no learner profile or score log."""
+
+import json
+import re
+import secrets
+import time
+from dataclasses import dataclass, field
+from decimal import Decimal
+from http.cookies import SimpleCookie
+from urllib.parse import parse_qs
+
+from .payments import Digest, Refused
+
+TTL = 30 * 86400
+TYPES = {"json": "application/json", "ipynb": "application/x-ipynb+json",
+         "html": "text/html", "svg": "image/svg+xml", "js": "text/javascript",
+         "css": "text/css", "bin": "application/octet-stream"}
+
+
+@dataclass
+class Reply:
+    """Transport-independent HTTP response."""
+
+    body: bytes
+    mime: str = "application/json"
+    status: int = 200
+    headers: dict = field(default_factory=dict)
+
+
+def Json(**fields):
+    """Encode only explicitly selected fields."""
+
+    return Reply(json.dumps(fields).encode())
+
+
+def Session(tx, name, invoice, reply, secure):
+    """Issue a fresh random session, including upon recovery on another device."""
+
+    token = secrets.token_urlsafe(32)
+    tx.Put("s:" + Digest(token), {"order": invoice, "expires": int(time.time()) + TTL})
+    cookie = f"{name}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={TTL}"
+    reply.headers["Set-Cookie"] = cookie + ("; Secure" if secure else "")
+
+    return reply
+
+
+def Grade(questions, exam, answers):
+    """Return a score and topics to revisit, never expected answers."""
+
+    if not isinstance(answers, dict) or set(answers) != set(questions):
+        raise Refused
+
+    review = []
+    score = 0
+
+    for question in exam["questions"]:
+        key = question["id"]
+        expected, topic = questions[key]
+        given = answers[key]
+
+        if not isinstance(given, str):
+            raise Refused
+
+        if question["kind"] == "number":
+            if not re.fullmatch(r"-?[0-9]{1,12}([.,][0-9]{1,8})?", given):
+                raise Refused
+
+            correct = Decimal(given.replace(",", ".")) == Decimal(expected)
+
+        else:
+            correct = given in question["options"] and given == expected
+
+        if correct:
+            score += 1
+
+        else:
+            review.append(topic)
+
+    return Json(score=score, threshold=exam["threshold"], total=len(questions),
+                passed=score >= exam["threshold"], review=list(dict.fromkeys(review)))
+
+
+class Academy:
+    """Apply identical access rules in the local server and Cloud Functions."""
+
+    def __init__(self, store, config, merchant, read, origin):
+        """Inject the database, trusted manifest, payment adapter and private reader."""
+
+        self.db = store
+        self.courses = {c["id"]: c for c in config["courses"]}
+        self.exams = config["exams"]
+        self.merchant = merchant
+        self.read = read
+        self.origin = origin
+        self.secure = origin.startswith("https://")
+
+    def Handle(self, method, path, headers, raw=b""):
+        """Accept form posts only for notifications, never for a browser session."""
+
+        try:
+            if len(raw) > 16384:
+                raise Refused
+
+            if method == "POST" and path == "/api/result":
+                fields = parse_qs(raw.decode(), keep_blank_values=True, max_num_fields=40)
+
+                if any(len(v) != 1 for v in fields.values()):
+                    raise Refused
+
+                form = {k: v[0] for k, v in fields.items()}
+                ack = self.db.Run(lambda tx: self.merchant.Confirm(tx, form))
+
+                return Reply(ack.encode(), "text/plain")
+
+            route = re.fullmatch(r"/api/([a-z0-9-]+)/([a-z]+)(?:/([a-z0-9-]+\.[a-z]+))?", path)
+
+            if not route or route[1] not in self.courses:
+                return Reply(b"{}", status=404)
+
+            slug, action, file = route.groups()
+            name = ("__Host-" if self.secure else "") + "academy-" + slug
+            cookie = SimpleCookie(headers.get("cookie", ""))
+            sid = Digest(cookie[name].value if name in cookie else "")
+            payload = {}
+
+            if method == "POST":
+                if (headers.get("origin") != self.origin or file
+                        or headers.get("content-type", "").split(";")[0] != "application/json"):
+                    raise Refused
+
+                payload = json.loads(raw)
+
+                if not isinstance(payload, dict):
+                    raise Refused
+
+            elif method != "GET" or action != "files" or not file:
+                raise Refused
+
+            reply = self.db.Run(lambda tx: self.Act(tx, slug, name, sid, action, payload))
+
+            if action == "files":
+                return self.Material(slug, file)
+
+            if action == "exam":
+                step = payload["step"]
+                exam = json.loads(self.Material(slug, step + ".json").body)
+
+                return Grade(self.exams[slug][step], exam, payload.get("answers"))
+
+            return reply
+
+        except (Refused, ValueError, UnicodeError, RecursionError):
+            return Reply(b"{}", status=403)
+
+    def Material(self, slug, file):
+        """Allow only exact published lesson artifacts of the entitled course."""
+
+        for step in self.courses[slug]["steps"]:
+            suffixes = {"lab": (".json", ".svg", "-en.html", "-ru.html", "-en.ipynb", "-ru.ipynb"),
+                        "exam": (".json",)}.get(step["kind"], ())
+
+            if any(file == step["id"] + suffix for suffix in suffixes):
+                mime = TYPES[file.split(".")[-1]]
+
+                return Reply(self.read(slug + "/" + file), mime)
+
+        raise Refused
+
+    def Act(self, tx, slug, name, sid, action, payload):
+        """Resolve rights on every request, including requests from existing sessions."""
+
+        link = tx.Get("s:" + sid)
+        order = None
+
+        if action == "recover":
+            token = payload.get("key")
+
+            if not isinstance(token, str) or not re.fullmatch("[a-zA-Z0-9_-]{43}", token):
+                raise Refused
+
+            digest = Digest(token)
+            invoice = tx.Get("r:" + digest)
+            order = tx.Get("o:" + invoice) if invoice else None
+
+            if not order or order.get("hash") != digest or order["status"] != "paid":
+                raise Refused
+
+        elif link and link["expires"] > time.time():
+            order = tx.Get("o:" + link["order"])
+
+        if order and (order["course"] != slug or order["mode"] != self.merchant.Mode()):
+            raise Refused
+
+        state = order["status"] if order else "locked"
+
+        if action == "recover" and order:
+            return Session(tx, name, order["id"], Json(status="paid"), self.secure)
+
+        if action == "order":
+            if state == "pending":
+                return Json(status=state, checkout=self.merchant.Checkout(order))
+
+            if state == "paid":
+                return Json(status=state)
+
+            invoice = str(secrets.randbelow(900_000_000) + 100_000_000)
+
+            if tx.Get("o:" + invoice):
+                raise Refused
+
+            order = dict(id=invoice, course=slug, status="pending", mode=self.merchant.Mode(),
+                         amount=self.courses[slug]["price"])
+            tx.Put("o:" + invoice, order)
+            reply = Json(status="pending", checkout=self.merchant.Checkout(order))
+
+            return Session(tx, name, invoice, reply, self.secure)
+
+        if action == "simulate" and self.merchant.local and order and state == "pending":
+            if payload.get("success") is True:
+                self.merchant.Confirm(tx, self.merchant.Simulate(order))
+
+            else:
+                order["status"] = "failed"
+                tx.Put("o:" + order["id"], order)
+
+            return Json(accepted=True)
+
+        if action == "status" and (not order or state != "paid" or "hash" in order):
+            return Json(status=state, simulator=self.merchant.local)
+
+        if not order or state != "paid":
+            raise Refused
+
+        if action in ("status", "rotate"):
+            token = secrets.token_urlsafe(32)
+            order["hash"] = Digest(token)
+            tx.Put("r:" + order["hash"], order["id"])
+            tx.Put("o:" + order["id"], order)
+
+            return Json(status="paid", key=token)
+
+        if action == "files" or (action == "exam" and isinstance(payload.get("step"), str)
+                                 and payload["step"] in self.exams[slug]):
+            return Json()
+
+        raise Refused

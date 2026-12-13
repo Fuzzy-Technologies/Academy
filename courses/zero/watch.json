@@ -1,0 +1,18 @@
+{
+  "threshold": 2,
+  "questions": [
+    {
+      "id":"units", "kind":"choice", "answer":"count", "review":"flash",
+      "text":{"en":"To find the mean, what should you divide the total by?", "ru":"На что нужно разделить сумму наблюдений, чтобы найти среднее?"},
+      "options":{
+        "peak":{"en":"The largest value","ru":"На наибольшее значение"},
+        "count":{"en":"The number of observations","ru":"На количество наблюдений"},
+        "first":{"en":"The first value","ru":"На первое значение"}
+      }
+    },
+    {
+      "id":"shift", "kind":"number", "answer":"6.5", "review":"beacon",
+      "text":{"en":"You recorded 2, 6, 8 and 10 flashes. What is the mean?", "ru":"За вахту вы насчитали 2, 6, 8 и 10 вспышек. Чему равно среднее?"}
+    }
+  ]
+}

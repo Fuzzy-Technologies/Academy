@@ -1,0 +1,19 @@
+[project]
+name = "fuzzy-technologies-academy"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = []
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+exclude = ["build", ".venv", ".cache", ".local"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["academy"]
+check_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
