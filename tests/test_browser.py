@@ -215,6 +215,7 @@ def test_VisualMatrix(tmp_path):
                 page.close()
 
     assert len(list(output.glob("*-0[123]-*.png"))) == 24
+    (output / "index.html").write_text(Path("tests/gallery.html").read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def test_EffectBoundaries(tmp_path):
@@ -256,3 +257,4 @@ def test_EffectBoundaries(tmp_path):
         page.wait_for_timeout(2100)
         assert page.locator(".text-glitch-target, .is-corrupting").count() == 0
         context.close()
+        page.video.path().replace(output / "catalog.webm")

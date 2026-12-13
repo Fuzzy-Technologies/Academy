@@ -50,13 +50,13 @@ def Runtime(public):
     with tarfile.open(font) as tar:
         for name in ("latin", "cyrillic", "LICENSE"):
             path = "LICENSE" if name == "LICENSE" else f"files/fira-code-{name}-wght-normal.woff2"
-            file = tar.extractfile("package/" + path)
+            component = tar.extractfile("package/" + path)
 
-            if file is None:
+            if component is None:
                 raise ValueError("Missing font component")
 
             dest = "Fira-Code-OFL.txt" if name == "LICENSE" else name + ".woff2"
-            (public / dest).write_bytes(file.read())
+            (public / dest).write_bytes(component.read())
 
     parts: dict[str, list[str]] = {}
 

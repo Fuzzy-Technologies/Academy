@@ -1,0 +1,69 @@
+# Adding a course
+
+The authoring unit is a folder under `courses/` in this private repository.
+English is the source. Adapt the localized fields in Russian in the same commit.
+Use a stable ID that starts with a lowercase ASCII letter and contains only
+lowercase letters, digits and hyphens. Never recycle an ID for a different product.
+
+## Try a second product locally
+
+From the checkout run the following in a Python shell.
+
+```python
+from pathlib import Path
+from shutil import copytree
+from academy.build import Read, Write
+
+source = Path("courses/zero")
+dest = Path("courses/south")
+copytree(source, dest)
+manifest = dest / "course.json"
+Write(manifest, dict(Read(manifest), id="south",
+    title={"en": "South beacon", "ru": "Южный маяк"},
+    label={"en": "Course 1", "ru": "Курс № 1"}))
+```
+
+Rebuild and restart. Both products now appear. Try the second lab with the first
+purchase. It must still be locked. The automated test uses a temporary folder.
+Do not commit the duplicate.
+
+## Edit one step
+
+- For another free step, insert a copy of the lesson object in `course.json`.
+  Change its ID, quiz ID, localized text, observations, formula, options, correct
+  option, hint and explanation. The pulse diagram accepts small counts up to 12.
+  The free quiz is for practice and its answer is intentionally public.
+- A lab uses `<step>.ipynb` and `<step>.json`. Keep two localized markdown
+  cells `en` and `ru`, one `data` cell beginning with a literal `flashes` list
+  and an `edit` cell implementing `Average(values)`. Start with a useful mistake.
+  The chart derives from the first line. The first example checks the displayed
+  data. The other example should include fractional output and another length.
+  These are visible formative checks. The browser never decides exam results.
+- An exam uses `<step>.json`. Set a point threshold. Each choice or numeric
+  question has a stable ID, localized prompt, one answer and a review step ID.
+  Use an earlier step for review. Numeric grading accepts a comma or period,
+  compares exact decimals and rejects non-finite numbers. Hints contain no key.
+- The pilot template targets one numeric skill. A new task family, chart type,
+  rich Markdown or multi-cell kernel requires an engine extension. A new
+  language variant does not need another dataset, solution or grading rule.
+
+## Publication
+
+Run `python -m academy.build`. The standard library path escapes plain text.
+With Quarto 1.8.25 available, `python -m academy.build --quarto` uses
+`quarto pandoc` on a reconstructed student notebook without executing code.
+Review both visible markdown cells and starter code. Do not put secrets in
+visible text. The builder cannot infer whether a sentence is confidential.
+
+The public directory contains the shell, open course data, corporate assets,
+the OFL font and a chunked Pyodide runtime. The paid directory contains only
+student files and exam prompts. `server.json` stays in the function bundle.
+Never upload the build root, CI captures or original notebooks to a public bucket.
+Run the README checks on the final build and inspect the rendered lessons.
+
+The student receives a two-code-cell notebook. The page reads the sanitized
+HTML, uses the dataset cell and edits the second cell. One isolated worker is
+discarded per run. It has no Academy DOM, cookie API, session keys or network
+access. A learner can still copy visible materials or fake local progress.
+A dedicated JupyterLite build adds a file browser, local storage and kernel
+lifecycle. The pilot does not need those to teach one function.
