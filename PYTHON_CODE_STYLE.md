@@ -17,7 +17,10 @@ and external formats. Do not rename a stored field for cosmetic consistency.
 Give each module, class, function and method a concise English docstring.
 Leave a blank line after the function docstring, between logical phases,
 before a new control block following completed work and between independent
-branches. Keep a single short block together. Separate module definitions
+branches. Always leave a blank line immediately before a standalone `else:`
+or `continue`, including a loop with a single `continue` in its branch.
+The index check enforces these separators. Conditional expressions and
+examples embedded in strings are unaffected. Separate module definitions
 with two blank lines. Prefer clear type hints on public interfaces, pathlib,
 context managers and explicit exceptions with their original causes.
 
