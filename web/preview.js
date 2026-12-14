@@ -4,11 +4,11 @@
 // may ever enter the simulator. No credentials, payment tokens or identity.
 window.academyPreview = async (action, data, course) => {
   if (course.id !== 'zero' || course.access !== 'demo') throw Error('Unsupported static operation');
-  const status = localStorage.getItem('demo-order') || 'new';
+  const status = academyStorage.getItem('demo-order') || 'new';
   if (action === 'status') return {status,simulator:true};
-  if (action === 'order') localStorage.setItem('demo-order','pending');
+  if (action === 'order') academyStorage.setItem('demo-order','pending');
   else if (action === 'simulate' && status === 'pending') {
-    localStorage.setItem('demo-order',data.success?'paid':'failed');
+    academyStorage.setItem('demo-order',data.success?'paid':'failed');
   } else if (action === 'exam' && status === 'paid' && data.step === 'watch') {
     const {threshold,examples} = await (await get('/practice/check.json')).json();
     const review = [];

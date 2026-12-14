@@ -6,9 +6,10 @@ import tempfile
 from pathlib import Path
 
 from .build import DIST, ROOT, Build, Read, Write
+from .information import Information
 
 
-def Static(demo=False, dist=DIST, source=ROOT / "courses"):
+def Static(demo=False, dist=DIST, source=ROOT / "courses", provider_path=None):
     """Build fresh from public sources only, excluding every paid product and service."""
 
     destination = dist / ("demo" if demo else "pages")
@@ -56,8 +57,9 @@ def Static(demo=False, dist=DIST, source=ROOT / "courses"):
 
         Write(site / "catalog.json", courses)
         shutil.copyfile(ROOT / "web/Fuzzy-Technologies-Academy.png", site / "Fuzzy-Technologies-Academy.png")
+        Information(site, static=True, provider_path=provider_path)
         index = site / "index.html"
-        html = index.read_text(encoding="utf-8").replace('lang="en" data-theme', 'lang="ru" data-static data-theme')
+        html = index.read_text(encoding="utf-8").replace('lang="en" data-theme', 'lang="en" data-static data-theme')
         html = html.replace('form-action https://auth.robokassa.ru', "form-action 'none'")
 
         if demo:
@@ -79,4 +81,6 @@ def Static(demo=False, dist=DIST, source=ROOT / "courses"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", action="store_true")
-    Static(parser.parse_args().demo)
+    parser.add_argument("--provider", type=Path)
+    args = parser.parse_args()
+    Static(args.demo, provider_path=args.provider)

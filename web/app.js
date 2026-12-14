@@ -2,15 +2,15 @@
 const $ = s => document.querySelector(s);
 const main = $('#view'), modal = $('#modal');
 const standalone = document.documentElement.hasAttribute('data-static');
-let lang = localStorage.getItem('language') || document.documentElement.lang;
+let lang = firstLanguage();
 let courses, upcoming, course, current, generation = 0, pending, stopRun;
 const t = (en, ru) => lang === 'ru' ? ru : en;
 const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[x]);
 const tr = obj => escapeText(obj[lang]);
-const done = (c, s) => localStorage.getItem(`done-${c.id}-${s.id}`) === '1';
-const mark = s => { localStorage.setItem(`done-${course.id}-${s.id}`, '1'); updateProgress(); };
+const done = (c, s) => academyStorage.getItem(`done-${c.id}-${s.id}`) === '1';
+const mark = s => { academyStorage.setItem(`done-${course.id}-${s.id}`, '1'); updateProgress(); };
 const route = (c, s) => `#${c.id}/${s.id}`;
 const kind = step => ({
   lesson:t('Lesson','Урок'), lab:t('Python lab','Практикум Python'), exam:t('Final exam','Экзамен')
@@ -80,6 +80,12 @@ function emailForm(c,status,bind) {
     <form id="emailForm">
       <label>${bind?t('Email','Почта'):t('Previously verified email','Ранее подтверждённая почта')}
       <input id="email" type="email" autocomplete="off" maxlength="254" required></label>
+      ${bind?`<label class="small consent-line">
+        <input id="email-consent" type="checkbox" required>
+        <span>${t('I agree to the use of my email to recover access to this course.','Соглашаюсь на обработку почты для восстановления доступа к этому курсу.')}
+        <a target="_blank" rel="noopener" href="/consent-${lang}.html">${t('Read consent','Текст согласия')}</a></span>
+      </label>`:''}
+      <p class="small"><a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy policy','Политика обработки данных')}</a></p>
       <p><button id="sendCode">${t('Send code','Получить код')}</button></p>
     </form>
     <form id="codeForm" hidden>
@@ -96,6 +102,7 @@ function emailForm(c,status,bind) {
   $('#again').onclick = () => emailForm(c,status,bind);
   entry.onsubmit = async event => {
     event.preventDefault();
+    if (bind && $('#email-consent').checked) data.consent = '2026-12-14';
     data.email = $('#email').value.trim();
     const button = $('#sendCode');
     button.disabled = true;
@@ -145,16 +152,6 @@ async function recover(c) {
       if ($('#issue')) $('#issue').innerHTML = notice(t('Check your key and course.','Проверьте ключ и выбранный курс.'));
     }
   };
-}
-function setTheme(value) {
-  document.documentElement.dataset.theme = value;
-  localStorage.setItem('theme',value);
-  const dark = value === 'dark';
-  const theme = $('#theme');
-  theme.textContent = dark ? '☀' : '☾';
-  theme.title = dark ? t('Light theme','Светлая тема') : t('Dark theme','Тёмная тема');
-  theme.setAttribute('aria-label',theme.title);
-  theme.onclick = () => setTheme(dark?'light':'dark');
 }
 function syllabus(c, active) {
   return `<nav class="syllabus" aria-label="${t('Course outline','Программа курса')}">${c.steps.map((s,i) =>
@@ -310,7 +307,7 @@ function locked(status,id) {
   }
   const sim = status.simulator;
   const waiting = status.status === 'pending';
-  const failed = status.status === 'failed' || (waiting && sessionStorage.getItem('failed') === course.id);
+  const failed = status.status === 'failed' || (waiting && academySession.getItem('failed') === course.id);
   const message = failed ? t('Payment failed','Платёж не прошёл') :
     waiting ? t('Waiting for confirmation','Ждём подтверждения') :
     status.status === 'revoked' ? t('Access revoked','Доступ отозван') : '';
@@ -321,6 +318,9 @@ function locked(status,id) {
     'Одна покупка открывает все шаги и обновления курса. Можно учиться в любом порядке, без регистрации.')}</p>
     <span class="tag">${sim?t('Local simulator · no money','Локальный имитатор · без списаний'):t('Robokassa · test mode','Robokassa · тестовый режим')}</span>
     ${message?notice(message):''}
+    <p class="small"><a target="_blank" rel="noopener" href="/offer-${lang}.html">${t('Public offer','Публичная оферта')}</a> ·
+      <a target="_blank" rel="noopener" href="/refunds-${lang}.html">${t('Payment and refunds','Оплата и возврат')}</a> ·
+      <a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy','Персональные данные')}</a></p>
     <div class="row">${waiting && sim ?
       `<button id="pay">${t('Simulate success','Подтвердить оплату')}</button>${simple(t('Simulate failure','Отклонить платёж'),'reject')}` :
       `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${Number(course.price)} ₽</button>`}
@@ -330,8 +330,8 @@ function locked(status,id) {
   if ($('#have')) $('#have').onclick = () => recover(course);
   if ($('#buy')) $('#buy').onclick = async event => {
     event.target.disabled = true;
-    sessionStorage.setItem('returnTo', location.hash);
-    sessionStorage.removeItem('failed');
+    academySession.setItem('returnTo', location.hash);
+    academySession.removeItem('failed');
     const order = await post('order');
     if (order.checkout?.url) checkoutForm(order.checkout);
     else render();
@@ -426,9 +426,9 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
 .venv/bin/python -m jupyterlab</pre></details>
     <div class="row">${nextStep(s)}</div>`;
   const editor = $('#edit');
-  editor.value = localStorage.getItem(draft) ?? edit.source;
+  editor.value = academyStorage.getItem(draft) ?? edit.source;
   editor.oninput = () => {
-    localStorage.setItem(draft,editor.value);
+    academyStorage.setItem(draft,editor.value);
     $('#output').replaceChildren();
   };
   $('#download').onclick = () => {
@@ -477,11 +477,11 @@ async function exam(s,base,id) {
     <button id="submit">${t('Submit exam','Сдать экзамен')}</button></form><div id="score"></div>`;
   const draft = `attempt-${course.id}-${s.id}`;
   const form = $('#exam');
-  const previous = JSON.parse(sessionStorage.getItem(draft) || '{}');
+  const previous = JSON.parse(academySession.getItem(draft) || '{}');
   for (const q of spec.questions) {
     if (previous[q.id] !== undefined) form.elements.namedItem(q.id).value = previous[q.id];
   }
-  form.oninput = () => sessionStorage.setItem(draft,JSON.stringify(Object.fromEntries(new FormData(form))));
+  form.oninput = () => academySession.setItem(draft,JSON.stringify(Object.fromEntries(new FormData(form))));
   form.onsubmit = async event => {
     event.preventDefault();
     const answers = Object.fromEntries(new FormData(event.target));
@@ -490,7 +490,7 @@ async function exam(s,base,id) {
       if (id !== generation) return;
       const summary = `${t('Score','Результат')} · ${result.score} / ${result.total} · ${t('Pass mark','Порог')} ${result.threshold} / ${result.total}`;
       if (result.passed) {
-        sessionStorage.removeItem(draft);
+        academySession.removeItem(draft);
         mark(s);
         const finished = complete(course);
         const remaining = course.steps.filter(step => !done(course,step));
@@ -518,7 +518,7 @@ async function render() {
   if ($('#zoom').open) $('#zoom').close();
   clearTimeout(pending);
   articleEffects.stop();
-  setTheme(localStorage.getItem("theme") || "dark");
+  appearance(lang);
   stopRun?.();
   document.documentElement.lang = lang;
   $('#catalog').textContent = t('← All courses','← Все курсы');
@@ -529,15 +529,15 @@ async function render() {
   for (const locale of ['en','ru']) {
     $('#'+locale).classList.toggle('active',lang === locale);
     $('#'+locale).setAttribute('aria-pressed',String(lang === locale));
-    $('#'+locale).onclick = () => {lang=locale;localStorage.setItem('language',lang);render();};
+    $('#'+locale).onclick = () => {lang=locale;academyStorage.setItem('language',lang);render();};
   }
   if (!courses) {
     [courses,upcoming] = await Promise.all(['/catalog.json','/upcoming.json'].map(async url=>(await get(url)).json()));
   }
   if (id !== generation) return;
   if (['#success','#fail'].includes(location.hash)) {
-    const back = sessionStorage.getItem('returnTo') || '#catalog';
-    if (location.hash === '#fail') sessionStorage.setItem('failed',back.slice(1).split('/')[0]);
+    const back = academySession.getItem('returnTo') || '#catalog';
+    if (location.hash === '#fail') academySession.setItem('failed',back.slice(1).split('/')[0]);
     history.replaceState(null,'','/'+back);
   }
   const [slug,key] = location.hash.slice(1).split('/');

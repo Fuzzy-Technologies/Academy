@@ -5,7 +5,7 @@
 function snapshot(c) {
   const drafts = [];
   for (const step of c.steps.filter(s=>s.kind==='lab')) {
-    const saved = localStorage.getItem(`draft-${c.id}-${step.id}`);
+    const saved = academyStorage.getItem(`draft-${c.id}-${step.id}`);
     if (saved !== null) drafts.push([step.id,saved]);
   }
   return {version:1,course:c.id,done:c.steps.filter(s=>done(c,s)).map(s=>s.id),drafts};
@@ -18,14 +18,14 @@ function restoreSnapshot(c,data) {
         && c.steps.some(s=>s.id===pair[0] && s.kind==='lab'))) throw Error('Invalid snapshot');
   const changes = new Map(data.done.map(id=>[`done-${c.id}-${id}`,'1']));
   for (const [id,code] of data.drafts) changes.set(`draft-${c.id}-${id}`,code);
-  const old = Array.from(changes.keys(),key=>[key,localStorage.getItem(key)]);
+  const old = Array.from(changes.keys(),key=>[key,academyStorage.getItem(key)]);
   if (old.some(([key,val])=>key.startsWith('draft-') && val!==null && val!==changes.get(key))
       && !confirm(t('Replace the conflicting drafts on this device?','Заменить отличающиеся черновики на этом устройстве?'))) return false;
   try {
-    for (const [key,val] of changes) localStorage.setItem(key,val);
+    for (const [key,val] of changes) academyStorage.setItem(key,val);
   } catch (error) {
-    for (const [key] of old) localStorage.removeItem(key);
-    for (const [key,val] of old) if (val!==null) localStorage.setItem(key,val);
+    for (const [key] of old) academyStorage.removeItem(key);
+    for (const [key,val] of old) if (val!==null) academyStorage.setItem(key,val);
     throw error;
   }
   return true;
@@ -65,11 +65,11 @@ function courseTools(c,status,view) {
         'Сбросить прогресс и черновики этого курса на устройстве? Доступ и сохранённые копии останутся.');
     if (!confirm(message)) return;
     for (const s of c.steps) {
-      localStorage.removeItem(`done-${c.id}-${s.id}`);
-      localStorage.removeItem(`draft-${c.id}-${s.id}`);
-      sessionStorage.removeItem(`attempt-${c.id}-${s.id}`);
+      academyStorage.removeItem(`done-${c.id}-${s.id}`);
+      academyStorage.removeItem(`draft-${c.id}-${s.id}`);
+      academySession.removeItem(`attempt-${c.id}-${s.id}`);
     }
-    if (simulator) localStorage.removeItem('demo-order');
+    if (simulator) academyStorage.removeItem('demo-order');
     if (location.hash===route(c,c.steps[0])) render();
     else location.hash=route(c,c.steps[0]);
   };
@@ -117,14 +117,14 @@ function courseTools(c,status,view) {
             note.textContent=t('File prepared.','Файл подготовлен.');
           } else {
             if (bytes.length>11500) throw Error('Size');
-            const receipt = await post('save',{revision:Number(localStorage.getItem(revision)||0),
+            const receipt = await post('save',{revision:Number(academyStorage.getItem(revision)||0),
               packet:btoa(String.fromCharCode(...bytes))},c);
             if (receipt.conflict) {
               note.textContent=t('A newer copy exists. Save a local file, then load the current copy.',
                 'На сервере есть новая версия. Сохраните локальный файл, затем загрузите копию.');
               return;
             }
-            localStorage.setItem(revision,String(receipt.revision));
+            academyStorage.setItem(revision,String(receipt.revision));
             note.textContent=t('Encrypted copy saved.','Зашифрованная копия сохранена.');
           }
         } else {
@@ -141,7 +141,7 @@ function courseTools(c,status,view) {
             note.textContent=t('Import cancelled.','Загрузка отменена.');
             return;
           }
-          if (result) localStorage.setItem(revision,String(result.revision));
+          if (result) academyStorage.setItem(revision,String(result.revision));
           modal.close();
           await render();
           if (course===c && $('#course-tools')) $('#course-tools').insertAdjacentHTML('beforeend',

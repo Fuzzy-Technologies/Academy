@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 
 from .payments import Digest, Refused
 
+CONSENT = "2026-12-14"
+
 
 @dataclass(repr=False)
 class Message:
@@ -58,6 +60,9 @@ class Recovery:
         bind = payload.get("purpose") == "bind"
 
         if payload.get("purpose") not in ("bind", "restore"):
+            raise Refused
+
+        if bind and payload.get("consent") != CONSENT:
             raise Refused
 
         address, tag = self.Identity(payload, mode, slug)
@@ -122,6 +127,7 @@ class Recovery:
         if bind:
             tx.Put(index, order["id"])
             order["email_tag"] = tag
+            order["email_consent"] = dict(version=CONSENT, confirmed=now)
             tx.Put("o:" + order["id"], order)
             # Allow the owner to test recovery immediately after verification.
             tx.Put("cool:" + tag, 0)

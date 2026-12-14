@@ -120,3 +120,18 @@ discarded per run. It has no Academy DOM, cookie API, session keys or network
 access. A learner can still copy visible materials or fake local progress.
 A dedicated JupyterLite build adds a file browser, local storage and kernel
 lifecycle. The pilot does not need those to teach one function.
+
+## Public information pages
+
+Edit both editions under `web/info/` together. The build renders each document
+as standalone HTML with its own address, language links and a printable layout.
+Only approved link destinations are supported. Each draft describes the current
+test boundary. Check the draft status, course description, real price, availability,
+duration, support contacts, data flows and retention before a commercial release.
+Personal publication details must stay outside the source tree, tests and CI.
+
+The browser checks an explicit language choice first, then a saved preference.
+An optional country hint in the first-party navigation response takes priority
+over device language and time zone. The static fallback is approximate.
+The application does not send an IP lookup to a third party. Storage notice
+dismissal is independent from optional, versioned recovery email consent.

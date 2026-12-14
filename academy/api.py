@@ -345,6 +345,7 @@ class Academy:
             return Progress(tx, order["id"], action, payload)
 
         if action == "unlink" and order.get("email_tag"):
+            order.pop("email_consent", None)
             tx.Put("e:" + order.pop("email_tag"), None)
             tx.Put("restore:" + order["id"], {})
             tx.Put("o:" + order["id"], order)

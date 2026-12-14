@@ -1,38 +1,38 @@
 [
   {
-    "id": "history",
-    "cover": "history",
-    "free": false,
+    "id": "trading",
+    "cover": "trading",
+    "free": true,
     "related": null,
-    "journal": true,
+    "journal": false,
     "title": {
-      "en": "History of Math with Mansur",
-      "ru": "История математики с Мансуром Гильмуллиным"
+      "en": "Automated Trading Fundamentals",
+      "ru": "Основы автоматической торговли"
     },
     "topic": {
-      "en": "History",
-      "ru": "История"
+      "en": "Algorithmic trading",
+      "ru": "Алготрейдинг"
     },
     "intro": {
-      "en": "How did Babylonians count? How did people solve equations before the equals sign? Try historical problems using the methods of their time.",
-      "ru": "Как считали в Вавилоне и решали уравнения до появления знака равенства? Разберём старинные задачи так, как их решали в своё время."
+      "en": "A free course featuring Fuzzy Technologies trading robots. Connect an Expert Advisor to MetaTrader and test it on a demo account.",
+      "ru": "Бесплатный курс на примере роботов Fuzzy Technologies. Подключим советника к MetaTrader и проверим его работу на демосчёте."
     },
     "description": {
-      "en": "Follow the journey from clay tablets to symbolic algebra. Compare ancient solutions with modern ones and meet the people behind familiar notation.",
-      "ru": "Проследим путь от глиняных табличек до буквенной алгебры. Сравним старинные решения с современными и узнаем, чьи идеи стоят за привычными обозначениями."
+      "en": "Go from installing an Expert Advisor to reading its activity log. We plan to add labs as new robots are released and offer a course certificate after the final assessment.",
+      "ru": "Пройдём путь от установки советника до разбора журнала его работы. По мере выхода новых роботов будем добавлять практикумы. После итоговой проверки планируем выдавать сертификат о прохождении курса."
     },
     "topics": [
       {
-        "en": "Numbers and numeral systems of the ancient world",
-        "ru": "Числа и системы счисления древнего мира"
+        "en": "Install and configure an Expert Advisor in MetaTrader",
+        "ru": "Установка и настройка советника в MetaTrader"
       },
       {
-        "en": "Euclid’s geometric constructions",
-        "ru": "Геометрические построения Евклида"
+        "en": "Check settings in the Strategy Tester",
+        "ru": "Проверка параметров в тестере стратегий"
       },
       {
-        "en": "From word problems to algebraic symbols",
-        "ru": "От словесных задач к символам алгебры"
+        "en": "Start, monitor and stop the robot on a demo account",
+        "ru": "Запуск на демосчёте, контроль и остановка робота"
       }
     ]
   },
@@ -111,39 +111,39 @@
     ]
   },
   {
-    "id": "trading",
-    "cover": "trading",
-    "free": true,
+    "id": "history",
+    "cover": "history",
+    "free": false,
     "related": null,
-    "journal": false,
+    "journal": true,
     "title": {
-      "en": "Automated Trading Fundamentals",
-      "ru": "Основы автоматической торговли"
+      "en": "History of Math with Mansur",
+      "ru": "История математики с Мансуром Гильмуллиным"
     },
     "topic": {
-      "en": "Algorithmic trading",
-      "ru": "Алготрейдинг"
+      "en": "History",
+      "ru": "История"
     },
     "intro": {
-      "en": "A free course featuring Fuzzy Technologies trading robots. Connect an Expert Advisor to MetaTrader and test it on a demo account.",
-      "ru": "Бесплатный курс на примере роботов Fuzzy Technologies. Подключим советника к MetaTrader и проверим его работу на демосчёте."
+      "en": "How did Babylonians count? How did people solve equations before the equals sign? Try historical problems using the methods of their time.",
+      "ru": "Как считали в Вавилоне и решали уравнения до появления знака равенства? Разберём старинные задачи так, как их решали в своё время."
     },
     "description": {
-      "en": "Go from installing an Expert Advisor to reading its activity log. We plan to add labs as new robots are released and offer a course certificate after the final assessment.",
-      "ru": "Пройдём путь от установки советника до разбора журнала его работы. По мере выхода новых роботов будем добавлять практикумы. После итоговой проверки планируем выдавать сертификат о прохождении курса."
+      "en": "Follow the journey from clay tablets to symbolic algebra. Compare ancient solutions with modern ones and meet the people behind familiar notation.",
+      "ru": "Проследим путь от глиняных табличек до буквенной алгебры. Сравним старинные решения с современными и узнаем, чьи идеи стоят за привычными обозначениями."
     },
     "topics": [
       {
-        "en": "Install and configure an Expert Advisor in MetaTrader",
-        "ru": "Установка и настройка советника в MetaTrader"
+        "en": "Numbers and numeral systems of the ancient world",
+        "ru": "Числа и системы счисления древнего мира"
       },
       {
-        "en": "Check settings in the Strategy Tester",
-        "ru": "Проверка параметров в тестере стратегий"
+        "en": "Euclid’s geometric constructions",
+        "ru": "Геометрические построения Евклида"
       },
       {
-        "en": "Start, monitor and stop the robot on a demo account",
-        "ru": "Запуск на демосчёте, контроль и остановка робота"
+        "en": "From word problems to algebraic symbols",
+        "ru": "От словесных задач к символам алгебры"
       }
     ]
   }

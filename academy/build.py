@@ -14,10 +14,12 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+from .information import Information
+
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build"
 WEB = (
-    "shop.js", "shop.json", "lessons.js", "progress.js", "Fuzzy-Technologies-Academy.webp",
+    "shell.js", "shop.js", "shop.json", "lessons.js", "progress.js", "Fuzzy-Technologies-Academy.webp",
     "journal-algebra-cover.webp", "journal-algebra-gift.webp", "journal-algebra-paperback.webp",
     "journal-history-cover.webp", "journal-equations-cover.webp", "journal-calendar-2026.webp",
     "journal-road-of-life.webp",
@@ -462,7 +464,7 @@ def BuildCourse(folder, target, quarto):
     return course, keys
 
 
-def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
+def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provider_path=None):
     """Stage outputs before replacing the previous known artifact set."""
 
     with tempfile.TemporaryDirectory(dir=dist.parent) as temp:
@@ -476,6 +478,8 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
 
         for file in WEB:
             shutil.copyfile(ROOT / "web" / file, public / file)
+
+        Information(public, provider_path=provider_path)
 
         for cover in COVERS:
             shutil.copyfile(ROOT / "web" / f"{cover}.svg", public / f"{cover}.svg")
@@ -511,4 +515,6 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--quarto", action="store_true")
-    Build(quarto=parser.parse_args().quarto)
+    parser.add_argument("--provider", type=Path)
+    args = parser.parse_args()
+    Build(quarto=args.quarto, provider_path=args.provider)

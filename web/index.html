@@ -9,6 +9,7 @@
   <link rel="icon" href="/FTech-mark-mini.svg">
   <link rel="stylesheet" href="/brand.css">
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/shell.js"></script>
   <script defer src="/effects.js"></script>
   <script defer src="/markdown-it.min.js"></script>
   <script defer src="/katex.min.js"></script>
@@ -37,8 +38,17 @@
       <button class="plain" id="recover" hidden></button>
     </div>
     <div id="view" aria-live="polite"></div>
-    <footer><span>Fuzzy Technologies Academy</span></footer>
+    <footer class="info-footer">
+      <span>Fuzzy Technologies Academy</span>
+      <!-- information -->
+    </footer>
   </main>
+  <aside class="storage-strip" hidden>
+    <div lang="ru"><span><!-- notice-ru --> <a href="/cookies-ru.html">Подробнее</a></span>
+      <button type="button">Понятно</button></div>
+    <div lang="en"><span><!-- notice-en --> <a href="/cookies-en.html">Learn more</a></span>
+      <button type="button">Got it</button></div>
+  </aside>
   <dialog id="modal"></dialog>
   <dialog id="zoom" class="article-lightbox">
     <div class="article-lightbox__stage">

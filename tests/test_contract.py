@@ -324,6 +324,10 @@ def test_OptionalRecovery(tmp_path, monkeypatch):
     assert Client(path).Send("mail", **bind).status == 403
     assert other.Send("mail", **bind).status == 403
     key = owner.Buy()
+    assert owner.Send("mail", **bind).status == 403
+    assert owner.Send("mail", **bind, consent="expired").status == 403
+    assert not sent
+    bind["consent"] = recovery.CONSENT
     assert owner.Send("mail", **bind).status == 200
     assert owner.Send("mail", **bind).status == 200 and len(sent) == 1
     assert sent[0].address == address and sent[0].lang == "ru" and sent[0].bind
@@ -334,6 +338,7 @@ def test_OptionalRecovery(tmp_path, monkeypatch):
     assert other.Send("verify", **restore, code=code).status == 403
     assert owner.Send("verify", **bind, code="a"*24).status == 403
     assert owner.Send("verify", **bind, code=code).status == 200
+    assert Export(owner.api.db)["orders"][0]["email_consent"] == dict(version=recovery.CONSENT, confirmed=now[0])
     assert owner.Send("verify", **bind, code=code).status == 403
     assert other.Send("mail", **restore).body == unknown.body
     first = sent[-1].code
@@ -365,6 +370,7 @@ def test_OptionalRecovery(tmp_path, monkeypatch):
     owner.Send("unlink")
     assert Device().Send("verify", **restore, code=sent[-1].code).status == 403
     assert "email_tag" not in Export(owner.api.db)["orders"][0]
+    assert "email_consent" not in Export(owner.api.db)["orders"][0]
 
     with pytest.raises(ValueError):
         Device(tmp_path / "old.db").api.db.Run(
@@ -504,7 +510,7 @@ def test_AnnouncementsAreNotProducts(tmp_path):
     from academy.build import Upcoming
 
     items = Read(DIST / "public/upcoming.json")
-    assert [item["id"] for item in items] == ["history", "algebra", "data", "trading"]
+    assert [item["id"] for item in items] == ["trading", "algebra", "data", "history"]
     assert [item["id"] for item in items if item["free"]] == ["trading"]
     client = Client(tmp_path / "catalog.db")
 
@@ -622,3 +628,72 @@ def test_StaticPublicationBoundary(tmp_path):
     site = Static(dist=tmp_path, source=source)
     assert (site / "materials/zero/beacon-en.ipynb").is_file()
     assert (site / "pulse-zero-flash.svg").is_file()
+
+
+def test_DocumentEditions(tmp_path):
+    """Ensure the legal copy matches the build and every internal document link resolves."""
+
+    import re
+
+    from academy.information import EDITION, PAGES
+    from academy.preview import Static
+    from academy.recovery import CONSENT
+
+    assert EDITION == CONSENT and EDITION in (ROOT / "web/app.js").read_text(encoding="utf-8")
+    demo = Static(demo=True, dist=tmp_path)
+    public = DIST / "public"
+
+    for folder in (demo, public):
+        for lang in ("ru", "en"):
+            for name in PAGES:
+                markup = (folder / f"{name}-{lang}.html").read_text(encoding="utf-8")
+                assert f'<html lang="{lang}"' in markup
+                assert not any(token in markup for token in ("[server]", "[static]", "/app.js", "/api/", "mailto:"))
+                assert not re.search(r"\d{12}|\]\([a-z]+\)", markup)
+                assert '<script defer src="/shell.js"></script>' in markup
+                assert all((folder / href).is_file() for href in re.findall('href="/([^"?]+)"', markup))
+
+        policy = (folder / "privacy-ru.html").read_text(encoding="utf-8")
+        assert ("нет серверной регистрации" in policy) == (folder == demo)
+        assert ("действует тестовый сервер" in policy) == (folder == public)
+
+
+def test_IsolatedProviderDetails(tmp_path):
+    """Assemble a synthetic owner preview without modifying public source or default output."""
+
+    from academy.information import PAGES, Provider
+    from academy.preview import Static
+
+    source = tmp_path / "provider.json"
+    values = dict(ru="Тестовый Исполнитель", en="Example Provider", tax_id="0" * 12,
+                  email="contact@example.test")
+    Write(source, values)
+    site = Static(demo=True, dist=tmp_path, provider_path=source)
+
+    for locale in ("en", "ru"):
+        for slug in PAGES:
+            text = (site / f"{slug}-{locale}.html").read_text(encoding="utf-8")
+            count = 2 if slug in ("offer", "privacy") else 1
+            assert text.count(values[locale]) == count
+            assert text.count(values["tax_id"]) == count
+            assert text.count("mailto:contact@example.test") == count
+            assert "tel:" not in text and "[identity]" not in text
+            bottom = text.split("<footer")[1]
+            assert bottom.count(f'href="/offer-{locale}.html"') == 1
+
+    assert (site / "index.html").read_text(encoding="utf-8").count("mailto:contact@example.test") == 2
+
+    for changes in (dict(tax_id="12"), dict(en="<tag>"), dict(email="bad"), dict(home="x"),
+                    dict(phone="invalid")):
+        Write(source, dict(values, **changes))
+
+        with pytest.raises(ValueError):
+            Provider(source)
+
+    with pytest.raises(ValueError, match="outside"):
+        Provider(ROOT / "web/shop.json")
+
+    site = Static(demo=True, dist=tmp_path)
+
+    for file in site.glob("*.html"):
+        assert "contact@example.test" not in file.read_text(encoding="utf-8")

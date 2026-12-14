@@ -243,3 +243,57 @@ iframe {display:none}
 #archive[hidden] {display:none}
 #modal #passphrase {margin:.5rem 0}
 #transfer-note {color:var(--cyan);font-size:.9rem}
+
+/* Shared information pages and low-profile storage notice. */
+html[lang=ru] :is(.info-footer,.storage-strip) > [lang=en],
+html[lang=en] :is(.info-footer,.storage-strip) > [lang=ru],
+.storage-strip[hidden] {display:none}
+.info-footer {gap:.75rem;align-items:flex-start}
+.info-footer > span {color:var(--text);font-weight:600}
+.info-footer nav {display:flex;flex-wrap:wrap;column-gap:1.35rem;row-gap:.3rem}
+.info-footer a,.storage-strip a {color:var(--cyan);text-shadow:none}
+.info-footer a {display:inline-flex;align-items:center;min-height:32px}
+.info-footer a:hover,.storage-strip a:hover {color:var(--pink)}
+.storage-strip {
+  position:sticky;bottom:0;z-index:5;isolation:isolate;border-top:1px solid var(--border-soft);
+  background:var(--panel);color:var(--text);font-size:.79rem;line-height:1.45
+}
+.storage-strip > div {max-width:980px;margin:auto;padding:.42rem 1.25rem calc(.42rem + env(safe-area-inset-bottom));
+  display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.storage-strip button {flex:none;border:1px solid var(--border);color:var(--cyan);background:none;
+  padding:.3rem .65rem;min-height:34px;text-shadow:none}
+.storage-strip a {white-space:nowrap;text-decoration:underline;text-underline-offset:.18em}
+html:has(.storage-strip:not([hidden])) {scroll-padding-bottom:6rem}
+.information {overflow-wrap:anywhere;line-height:1.73;max-width:78ch;margin-inline:auto}
+.information .between {margin:1rem 0 2.2rem;font-size:.86rem}
+.information time {color:var(--muted)}
+.information h2 {margin-top:2rem;color:var(--cyan);line-height:1.35}
+.information p {margin-block:.85rem 1rem}
+.information p a {text-decoration:underline;text-underline-offset:3px}
+.information .btn {margin-top:1.4rem}
+html[data-document=offer] .information h1+p {padding:.75rem 1rem;background:var(--panel);border-left:2px solid var(--pink)}
+.language-switch a {display:inline-flex;align-items:center;justify-content:center;min-width:2.25rem;height:42px;
+  padding:0 .4rem;border:1px solid var(--border-soft);border-radius:5px;text-align:center}
+.consent-line {display:flex;gap:.65rem;align-items:flex-start;margin-top:.85rem;line-height:1.55}
+.consent-line input {height:1.1rem;width:1.1rem;flex:none;margin:.16rem 0;accent-color:var(--cyan)}
+@media(max-width:680px) {
+  .info-footer nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .85rem;width:100%}
+  .storage-strip > div {gap:.75rem;padding-inline:.9rem}
+  .storage-strip {font-size:.76rem}
+  .information .between {margin-bottom:1rem;font-size:.8rem}
+  .information {font-size:.94rem}
+}
+@media print {
+  .storage-strip,.info-footer,.site-actions,.information .between a,.information .btn {display:none!important}
+  html,body,main,.information,.information * {color:#000!important;background:white!important;text-shadow:none!important;
+    box-shadow:none!important;animation:none!important}
+  .information h1,.information h2 {break-after:avoid}
+  .information {max-width:none;line-height:1.4}
+}
+
+.provider {display:grid;gap:.22rem;width:100%;padding-block:.8rem;border-block:1px solid var(--border-soft);
+  font-size:.86rem;color:var(--text);line-height:1.55;overflow-wrap:anywhere}
+.provider strong {color:var(--text-strong);font-size:1rem}
+.provider > div {display:flex;flex-wrap:wrap;column-gap:1.35rem;margin-top:.3rem}
+.provider > div a {display:inline-flex;align-items:center;min-height:32px}
+.info-footer .provider {border-top:none;padding-top:0}

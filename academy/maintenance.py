@@ -22,6 +22,7 @@ def Revoke(tx, invoice):
     order["status"] = "revoked"
     order.pop("hash", None)
     if order.get("email_tag"):
+        order.pop("email_consent", None)
         tx.Put("e:" + order.pop("email_tag"), None)
 
     tx.Put("o:" + invoice, order)
@@ -60,6 +61,7 @@ def Restore(tx, snapshot, ledger):
             order["status"] = "revoked"
             order.pop("hash", None)
             order.pop("email_tag", None)
+            order.pop("email_consent", None)
 
         elif status != order["status"]:
             raise ValueError("Resolve status discrepancy offline")

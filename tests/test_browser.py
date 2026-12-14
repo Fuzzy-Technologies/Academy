@@ -343,6 +343,10 @@ def test_EmailAcrossDevices(tmp_path):
         assert page.evaluate("document.querySelector('dialog').scrollWidth <= innerWidth")
         address = "learner@example.test"
         page.fill("#email", address)
+        expect(page.locator("#email-consent")).not_to_be_checked()
+        page.click("#sendCode")
+        expect(page.locator("#code")).to_be_hidden()
+        page.check("#email-consent")
         page.click("#sendCode")
         page.wait_for_selector("#code")
         preview = tmp_path / "latest-code.txt"
@@ -567,7 +571,7 @@ def test_StaticShopAndTransfer(tmp_path):
     draft = "print('private draft')"
 
     with Running(tmp_path, root) as (server, browser):
-        first = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+        first = browser.new_page(viewport={"width": 1280, "height": 900}, locale="ru-RU", reduced_motion="reduce")
         requests = []
         first.on("request", lambda request: requests.append(request.url))
         first.goto(server.origin)
@@ -723,3 +727,116 @@ def test_IndependentLabAndMath(tmp_path):
         page.click("#run")
         expect(page.locator("#output .ok")).to_contain_text("All checks passed", timeout=30000)
         expect(page.locator("#output pre")).to_contain_text("29")
+
+
+def test_FirstVisitAndPrivacy(tmp_path):
+    """Select the edition locally, honour a first-party signal and keep manual preferences."""
+
+    with Running(tmp_path) as (server, browser):
+        for zone, language, expected in (
+            ("Europe/Moscow", "en-US", "ru"),
+            ("Asia/Kamchatka", "en-GB", "ru"),
+            ("Europe/Paris", "ru-RU", "ru"),
+            ("Europe/London", "en-GB", "en"),
+        ):
+            page = browser.new_page(timezone_id=zone, locale=language)
+            requests = []
+            page.on("request", lambda request: requests.append(request.url))
+            page.goto(server.origin)
+            expect(page.locator(".article-feed-item")).to_have_count(5)
+            expect(page.locator("html")).to_have_attribute("lang", expected)
+            assert page.locator(".article-feed-item h2 a").evaluate_all(
+                "items => items.map(item=>item.hash)"
+            ) == ["#preview/trading", "#preview/algebra", "#preview/data", "#preview/history", "#zero/flash"]
+            expect(page.locator("footer nav:visible a")).to_have_count(7)
+            expect(page.locator(".storage-strip")).to_be_visible()
+            assert not page.context.cookies()
+            assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+            assert all(url.startswith(server.origin + "/") for url in requests)
+            page.click(".storage-strip button:visible")
+            page.click("#en")
+            page.reload()
+            expect(page.locator(".shop-link")).to_have_text("Our shop")
+            expect(page.locator(".storage-strip")).to_be_hidden()
+            page.goto(server.origin + "/?lang=ru#shop")
+            expect(page.locator(".section-title h1")).to_have_text("Наш магазин")
+            assert page.url == server.origin + "/#shop"
+            page.close()
+
+        page = browser.new_page(locale="en-US", timezone_id="America/New_York")
+
+        def Country(route):
+            """Model an optional country header from the same first-party edge."""
+
+            response = route.fetch()
+            route.fulfill(response=response, headers={**response.headers, "Server-Timing": 'country;desc="RU"'})
+
+        page.route(server.origin + "/", Country)
+        page.goto(server.origin)
+        expect(page.locator(".shop-link")).to_have_text("Наш магазин")
+        page.click("#en")
+        page.reload()
+        expect(page.locator(".shop-link")).to_have_text("Our shop")
+        blocked = browser.new_page(locale="ru-RU")
+        blocked.add_init_script("""for (const name of ['localStorage','sessionStorage']) {
+            Object.defineProperty(window,name,{get(){throw new DOMException('Blocked','SecurityError')}});
+        }""")
+        blocked.goto(server.origin)
+        expect(blocked.locator(".shop-link")).to_have_text("Наш магазин")
+        blocked.click("#en")
+        blocked.click(".demo-link")
+        expect(blocked.locator("#check")).to_be_visible()
+
+
+def test_InformationPages(tmp_path):
+    """Exercise all footer destinations in both themes and with and without scripts."""
+
+    from academy.information import PAGES
+
+    output = Path("build/screens")
+    output.mkdir(exist_ok=True)
+
+    with Running(tmp_path) as (server, browser):
+        for lang, width in (("ru", 375), ("en", 1366)):
+            page = browser.new_page(viewport=dict(width=width, height=820), locale=lang,
+                                    is_mobile=width < 700, reduced_motion="reduce")
+            page.goto(server.origin)
+            expect(page.locator(".shop-link")).to_be_visible()
+            Capture(page, output / f"notice-{lang}.png")
+            page.click(".storage-strip button:visible")
+
+            for slug in PAGES:
+                path = f"/{slug}-{lang}.html"
+                page.click(f'footer nav:visible a[href="{path}"]')
+                expect(page.locator(".information h1")).to_be_visible()
+                expect(page.locator("html")).to_have_attribute("lang", lang)
+                expect(page.locator(".storage-strip")).to_be_hidden()
+                assert page.url == server.origin + path
+                expect(page.locator("footer nav:visible a")).to_have_count(len(PAGES))
+                expect(page.locator("#buy,#restart,#transfer,#recover")).to_have_count(0)
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                page.click("#theme")
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+                if slug in ("offer", "privacy"):
+                    Capture(page, output / f"info-{slug}-{lang}.png")
+
+            other = "en" if lang == "ru" else "ru"
+            page.click(f'.language-switch a[lang="{other}"]')
+            expect(page.locator("html")).to_have_attribute("lang", other)
+            assert page.url.endswith(f"/disclaimer-{other}.html")
+            page.click(".information .btn")
+            expect(page.locator(".shop-link")).to_be_visible()
+            expect(page.locator("html")).to_have_attribute("lang", other)
+            page.click(".demo-link")
+            page.click('[data-step="beacon"]')
+            expect(page.locator(f'#body a[href="/offer-{other}.html"]')).to_be_visible()
+            expect(page.locator(f'#body a[href="/refunds-{other}.html"]')).to_be_visible()
+            page.close()
+
+        plain = browser.new_page(java_script_enabled=False)
+        plain.goto(server.origin + "/offer-ru.html")
+        expect(plain.locator(".information")).to_contain_text("Проект условий")
+        plain.click('.language-switch a[lang="en"]')
+        expect(plain.locator(".information")).to_contain_text("Draft terms")
+        expect(plain.locator(".storage-strip")).to_be_hidden()

@@ -66,6 +66,9 @@ def CheckFile(name: str, data: bytes) -> list[str]:
 
     path = PurePosixPath(name.lower())
 
+    if path.name in {"provider.json", "operator.json"} or re.search(rb'"tax_id"\s*:\s*"[0-9]{12}"', data):
+        return ["provider publication details must stay outside the source tree"]
+
     if BLOCKED.intersection(path.parts) or SENSITIVE.search(path.name):
         return ["local, generated or sensitive path"]
 
