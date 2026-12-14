@@ -131,7 +131,7 @@ def Progress(tx, invoice, action, payload):
 class Academy:
     """Apply identical access rules in the local server and Cloud Functions."""
 
-    def __init__(self, store, config, merchant, read, origin, recovery=None, deliver=None):
+    def __init__(self, store, config, merchant, read, origin, recovery=None, deliver=None, authorize_order=None):
         """Inject the database, trusted manifest, payment adapter and private reader."""
 
         self.db = store
@@ -144,6 +144,7 @@ class Academy:
         self.secure = origin.startswith("https://")
         self.recovery = recovery
         self.deliver = deliver
+        self.authorize_order = authorize_order
 
     def Handle(self, method, path, headers, raw=b"", deliver=None):
         """Accept form posts only for notifications, never for a browser session."""
@@ -209,6 +210,9 @@ class Academy:
 
             if action == "mail" and not (deliver or self.deliver):
                 raise Refused
+
+            if action == "order" and self.authorize_order:
+                self.authorize_order(slug, self.courses[slug], headers)
 
             reply = self.db.Run(lambda tx: self.Act(tx, slug, name, sid, action, payload))
 
@@ -305,6 +309,14 @@ class Academy:
             return Session(tx, name, order["id"], Json(status="paid"), self.secure)
 
         if action == "order":
+            if self.authorize_order:
+                # A shared write key serializes different clients and function instances.
+                # A restored order also consumes the allowance, even without the marker.
+                if tx.Get("stage:ordered") is not None or tx.Orders():
+                    raise Refused
+
+                tx.Put("stage:ordered", True)
+
             if state == "pending":
                 return Json(status=state, checkout=self.merchant.Checkout(order))
 

@@ -675,9 +675,12 @@ async function render() {
     <div id="course-tools"></div>
     ${!standalone && status.status==='paid'?`<details id="access-tools"><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>
-      ${simple(t('Replace key','Заменить ключ'),'rotate')}
-      ${status.email && !status.linked?simple(t('Add recovery email','Добавить почту для восстановления'),'bindEmail'):''}
-      ${status.linked?`<p class="small">${t('Recovery email verified.','Почта для восстановления подтверждена.')}</p>${simple(t('Unlink email','Отвязать почту'),'unlink')}`:''}</details>`:''}</article>`;
+      ${status.linked?`<p class="small">${t('Recovery email verified.','Почта для восстановления подтверждена.')}</p>`:''}
+      <div class="row">
+        ${simple(t('Replace key','Заменить ключ'),'rotate')}
+        ${status.email && !status.linked?simple(t('Add recovery email','Добавить почту для восстановления'),'bindEmail'):''}
+        ${status.linked?simple(t('Unlink email','Отвязать почту'),'unlink'):''}
+      </div></details>`:''}</article>`;
   updateProgress();
   courseTools(course,status,id);
   if ($('#rotate')) $('#rotate').onclick = async event => {

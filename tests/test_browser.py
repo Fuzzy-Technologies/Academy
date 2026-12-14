@@ -1,6 +1,7 @@
 """Real offline Chromium walkthrough, including Python/WebAssembly."""
 
 import json
+import re
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -49,13 +50,83 @@ def NextLessons(page, touch=False):
     press("#feedback a")
 
 
+def CheckSpacing(page, selector, count):
+    """Measure actual action edges, including controls on consecutive wrapped rows."""
+
+    controls = page.locator(selector)
+    expect(controls).to_have_count(count)
+    page.evaluate("document.fonts.ready")
+    boxes = controls.evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().toJSON())")
+    gap = 12 if page.viewport_size["width"] <= 680 else 16
+
+    for index, box in enumerate(boxes):
+        assert box["height"] > 0 and box["width"] > 0
+
+        for previous in boxes[:index]:
+            horizontal = max(previous["left"] - box["right"], box["left"] - previous["right"])
+            vertical = max(previous["top"] - box["bottom"], box["top"] - previous["bottom"])
+            assert max(horizontal, vertical) >= gap - 0.5, (selector, boxes)
+
+    return boxes
+
+
+def test_PartialExamSpacing(tmp_path):
+    """Pass the exam with both labs outstanding and check the catalog action on its own row."""
+
+    with Running(tmp_path) as (server, browser):
+        for lang in ("ru", "en"):
+            page = browser.new_page(reduced_motion="reduce")
+            page.goto(server.origin + f"/?lang={lang}#zero")
+            page.locator(".outline-step").evaluate_all("""steps => steps.slice(0, 3).forEach(step =>
+                localStorage.setItem('done-zero-'+step.dataset.step, '1'))""")
+            page.click('.course-outline [data-step="watch"]')
+            page.click("#buy")
+            page.click("#pay")
+            page.click("#saved")
+            page.check('[value="count"]')
+
+            for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
+                page.fill(f'[name="{name}"]', value)
+
+            page.click("#submit")
+            expect(page.locator(".success h1")).to_have_text("Экзамен сдан" if lang == "ru" else "Exam passed")
+            expect(page.locator(".success")).to_contain_text("4 / 4")
+            expect(page.locator("#progress")).to_contain_text("4/6")
+            expect(page.locator(".success .row a")).to_have_count(2)
+
+            for theme in ("dark", "light"):
+                expect(page.locator("html")).to_have_attribute("data-theme", theme)
+
+                for width in (320, 375, 680, 681, 1093, 1366):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    first, second, back = CheckSpacing(page, ".success a", 3)
+                    assert back["top"] - max(first["bottom"], second["bottom"]) >= 11.5
+
+                    if width == 320:
+                        assert second["top"] > first["bottom"]
+
+                    if width == 1366:
+                        assert first["right"] < second["left"]
+
+                    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+                page.locator(".success .row a").last.focus()
+                page.keyboard.press("Tab")
+                expect(page.locator('.success a[href="#catalog"]')).to_be_focused()
+                assert page.locator(".success a:focus-visible").evaluate("a => getComputedStyle(a).outlineStyle != 'none'")
+
+                if theme == "dark":
+                    page.click("#theme")
+
+            page.close()
+
+
 def test_MobileRetryAndRead(tmp_path):
     """A phone-sized touch browser can answer, retry and download without Python."""
 
     with Running(tmp_path) as (server, browser):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
-        page.goto(server.origin)
-        page.tap("#ru")
+        page.goto(server.origin + "/?lang=ru")
         page.tap("[data-start]")
         page.tap("#begin")
         page.tap('[value="15"]')
@@ -106,7 +177,7 @@ def test_UnaidedCourse(tmp_path):
         page = browser.new_page()
         requests = []
         page.on("request", lambda r: requests.append(r.url))
-        page.goto(server.origin)
+        page.goto(server.origin + "/?lang=en")
         assert page.request.get(server.origin + "/api/zero/files/beacon-en.ipynb").status == 403
         assert page.request.get(server.origin + "/server.json").status == 404
         assert page.request.get(server.origin + "/paid/zero/beacon-en.html").status == 404
@@ -181,9 +252,10 @@ def test_UnaidedCourse(tmp_path):
         expect(page.locator("#progress")).to_contain_text("6/6")
 
         other = browser.new_page()
-        other.goto(server.origin + "/#zero/watch")
+        other.goto(server.origin + "/?lang=en#zero/watch")
         expect(other.locator("#buy")).to_be_visible()
         other.click("#have")
+        CheckSpacing(other, "#token, #restore button", 2)
         other.fill("#token", key)
         other.click("#restore button")
         expect(other.locator("#exam")).to_be_visible()
@@ -224,8 +296,7 @@ def test_VisualMatrix(tmp_path):
                                         is_mobile=mobile, reduced_motion="reduce")
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
-                page.goto(server.origin)
-                page.click("#" + locale)
+                page.goto(server.origin + f"/?lang={locale}")
                 page.wait_for_selector(".article-feed-item")
                 assert page.evaluate("document.documentElement.lang") == locale
                 assert page.locator(".text-glitch-target, .is-corrupting").count() == 0
@@ -299,8 +370,7 @@ def test_EffectBoundaries(tmp_path):
         context = browser.new_context(viewport={"width": 1200, "height": 960}, reduced_motion="no-preference",
                                       record_video_dir=output, record_video_size={"width": 1200, "height": 960})
         page = context.new_page()
-        page.goto(server.origin)
-        page.click("#ru")
+        page.goto(server.origin + "/?lang=ru")
         page.wait_for_selector(".team-banner-wrap .is-corrupting", state="attached", timeout=8000)
         page.wait_for_timeout(320)
         page.screenshot(path=output / "banner-pulse.png", full_page=True)
@@ -337,8 +407,7 @@ def test_EmailAcrossDevices(tmp_path):
 
     with Running(tmp_path) as (server, browser):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
-        page.goto(server.origin)
-        page.click("#ru")
+        page.goto(server.origin + "/?lang=ru")
         expect(page.locator(".demo")).to_contain_text("Это демо-проект для знакомства с механикой курсов и отладки.")
         expect(page.locator(".demo")).to_contain_text("Не покупайте его")
         page.click("[data-start]")
@@ -374,7 +443,7 @@ def test_EmailAcrossDevices(tmp_path):
         page.click("details:has(#unlink) summary")
         expect(page.locator("#unlink")).to_be_visible()
         other = browser.new_page()
-        other.goto(server.origin + "/#zero/drift")
+        other.goto(server.origin + "/?lang=en#zero/drift")
         other.click("#have")
         other.click("#byEmail")
         other.fill("#email", address)
@@ -408,7 +477,7 @@ def test_FreeCourseWithoutOrder(tmp_path):
         page = browser.new_page()
         calls = []
         page.on("request", lambda r: calls.append(r.url))
-        page.goto(server.origin)
+        page.goto(server.origin + "/?lang=en")
         expect(page.locator(".article-feed-item:not(.upcoming) .article-preview-meta")).to_contain_text("Free")
         expect(page.locator("#recover")).to_be_hidden()
         page.click("[data-start]")
@@ -444,7 +513,7 @@ def test_ExamOnlyCompletion(tmp_path):
 
     with Running(tmp_path, dist) as (server, browser):
         page = browser.new_page()
-        page.goto(server.origin + "/#open/watch")
+        page.goto(server.origin + "/?lang=en#open/watch")
         page.check('[value="count"]')
 
         for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
@@ -468,8 +537,7 @@ def test_AnnouncementsAndBanner(tmp_path):
             mobile = width < 681
             page = browser.new_page(viewport={"width": width, "height": 812}, has_touch=mobile,
                                     is_mobile=mobile, reduced_motion="reduce")
-            page.goto(server.origin)
-            page.click("#" + locale)
+            page.goto(server.origin + f"/?lang={locale}")
             expect(page.locator(".brand-name")).to_have_text("Fuzzy Technologies Academy")
             expect(page.locator(".upcoming")).to_have_count(4)
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -558,7 +626,7 @@ def test_MathOnlyCourse(tmp_path):
         page = browser.new_page()
         calls = []
         page.on("request", lambda request: calls.append(request.url))
-        page.goto(server.origin)
+        page.goto(server.origin + "/?lang=en")
         expect(page.locator("[data-start]")).to_have_count(1)
         expect(page.locator(".demo-link, #recover:visible")).to_have_count(0)
         expect(page.locator(".article-feed")).not_to_contain_text("Python")
@@ -571,7 +639,7 @@ def test_MathOnlyCourse(tmp_path):
         page.click("#ru")
         expect(page.locator("#progress")).to_have_text("Курс пройден · 1/1")
         assert not any("/api/" in url or "pyodide" in url or "pulse-" in url for url in calls)
-        page.goto(server.origin + "/#zero/beacon")
+        page.goto(server.origin + "/?lang=ru#zero/beacon")
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit")).to_have_count(0)
 
@@ -595,7 +663,7 @@ def test_StaticShopAndTransfer(tmp_path):
         first = browser.new_page(viewport={"width": 1280, "height": 900}, locale="ru-RU", reduced_motion="reduce")
         requests = []
         first.on("request", lambda request: requests.append(request.url))
-        first.goto(server.origin)
+        first.goto(server.origin + "/?lang=ru")
         expect(first.locator(".shop-link")).to_have_text("Наш магазин")
         expect(first.locator("#restart, #privacy")).to_have_count(0)
         expect(first.locator("#recover")).to_be_hidden()
@@ -606,7 +674,19 @@ def test_StaticShopAndTransfer(tmp_path):
         Capture(first, tmp_path / "shop-ru.png")
         first.click(".product:first-of-type .book-art > button")
         expect(first.locator("#zoom img")).to_have_attribute("alt", "Библия математика")
+        assert first.locator(".book-art img[data-original]").count() == 7
+        original = first.locator("#original")
+        expect(original).to_have_text("Открыть оригинал ↗")
+        expect(original).to_have_attribute("rel", "noopener noreferrer")
+        pattern = r"https://storage\.yandexcloud\.kz/history-math-media-kz/originals/[a-f0-9]{64}/"
+
+        for image in first.locator(".book-art img").all():
+            stem = image.get_attribute("src").removeprefix("/journal-").removesuffix(".webp")
+            assert re.fullmatch(pattern + re.escape(stem) + r"\.(jpg|png)", image.get_attribute("data-original"))
+
+        expect(original).to_have_attribute("href", re.compile(pattern + r"algebra-cover\.png$"))
         first.keyboard.press("Escape")
+        expect(original).not_to_have_attribute("href", re.compile(".+"))
         first.click("#catalog")
         first.click(".demo-link")
         first.click("#begin")
@@ -633,7 +713,7 @@ def test_StaticShopAndTransfer(tmp_path):
         first.click('.article-read-more[href="#preview/history"]')
         expect(first.locator(".announcement")).to_be_visible()
         expect(first.locator("#restart, #transfer")).to_have_count(0)
-        first.goto(server.origin + "/#zero/watch")
+        first.goto(server.origin + "/?lang=ru#zero/watch")
         first.check('[value="count"]')
 
         for name, value in (("shift", "6,5"), ("radio", "9"), ("blackout", "3")):
@@ -644,11 +724,15 @@ def test_StaticShopAndTransfer(tmp_path):
         expect(first.locator("#progress")).to_contain_text("2/6")
         assert all("/api/" not in url and url.startswith(server.origin) for url in requests)
         second = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
-        second.goto(server.origin + "/#shop")
-        second.tap("#en")
+        second.goto(server.origin + "/?lang=en#shop")
         second.tap("#theme")
         expect(second.locator(".section-title h1")).to_have_text("Our shop")
         Capture(second, tmp_path / "shop-en-mobile.png")
+        second.tap(".variants button >> nth=0")
+        expect(second.locator("#original")).to_have_text("Open original ↗")
+        expect(second.locator("#original")).to_have_attribute("href", re.compile(pattern + r"algebra-gift\.jpg$"))
+        CheckSpacing(second, "#zoom img, #original, #zoom button", 3)
+        second.tap(".article-lightbox__close")
         second.tap("#catalog")
         second.tap(".demo-link")
         second.tap("#begin")
@@ -683,7 +767,7 @@ def test_EncryptedTransferAfterRecovery(tmp_path):
         first = browser.new_page()
         second = browser.new_page()
         password = "only a test phrase"
-        first.goto(server.origin + "/#zero/beacon")
+        first.goto(server.origin + "/?lang=en#zero/beacon")
         first.click("#buy")
         first.click("#pay")
         key = first.inner_text("#key")
@@ -694,7 +778,7 @@ def test_EncryptedTransferAfterRecovery(tmp_path):
         first.click("#modal summary")
         first.click("#push")
         expect(first.locator("#transfer-note")).to_contain_text("copy saved")
-        second.goto(server.origin + "/#zero/beacon")
+        second.goto(server.origin + "/?lang=en#zero/beacon")
         second.click("#have")
         second.fill("#token", key)
         second.click("#restore button")
@@ -743,7 +827,7 @@ def test_IndependentLabAndMath(tmp_path):
 
     with Running(tmp_path, dist) as (server, browser):
         page = browser.new_page()
-        page.goto(server.origin + "/#vectors/beacon")
+        page.goto(server.origin + "/?lang=en#vectors/beacon")
         expect(page.locator(".prose math mtable")).to_be_visible()
         expect(page.locator(".prose code")).to_have_text("$raw$")
         expect(page.locator("#body img")).to_have_count(0)
@@ -828,7 +912,7 @@ def test_InformationPages(tmp_path):
         for lang, width in (("ru", 375), ("en", 1366)):
             page = browser.new_page(viewport=dict(width=width, height=820), locale=lang,
                                     is_mobile=width < 700, reduced_motion="reduce")
-            page.goto(server.origin)
+            page.goto(server.origin + f"/?lang={lang}")
             expect(page.locator(".shop-link")).to_be_visible()
             Capture(page, output / f"notice-{lang}.png")
             page.click(".storage-strip button:visible")
@@ -871,9 +955,9 @@ def test_InformationPages(tmp_path):
 
         plain = browser.new_page(java_script_enabled=False)
         plain.goto(server.origin + "/offer-ru.html")
-        expect(plain.locator(".information")).to_contain_text("Проект условий")
+        expect(plain.locator(".information")).to_contain_text("Исполнитель лично")
         plain.click('.language-switch a[lang="en"]')
-        expect(plain.locator(".information")).to_contain_text("Draft terms")
+        expect(plain.locator(".information")).to_contain_text("The instructor")
         expect(plain.locator(".storage-strip")).to_be_hidden()
 
         for locale in ("en", "ru"):
@@ -889,7 +973,7 @@ def test_CourseOverview(tmp_path):
         page = browser.new_page(locale="ru-RU")
         requests = []
         page.on("request", lambda request: requests.append(request.url))
-        page.goto(server.origin + "/#zero")
+        page.goto(server.origin + "/?lang=ru#zero")
         expect(page.locator(".course-lead h1")).to_have_text("Сигнал маяка")
         expect(page.locator(".course-lead")).to_contain_text("23 мин")
         expect(page.locator("#begin")).to_have_text("Начать курс")
@@ -924,7 +1008,7 @@ def test_CompletedCourseLayout(tmp_path):
         page = browser.new_page(locale="ru-RU", reduced_motion="reduce")
         # Simulate the cached stylesheet from before the course overview existed.
         page.route("**/style.css", lambda route: route.fulfill(content_type="text/css", body=".cover{display:block}"))
-        page.goto(server.origin + "/#zero")
+        page.goto(server.origin + "/?lang=ru#zero")
         steps = page.locator(".outline-step")
         expect(steps).to_have_count(6)
         steps.evaluate_all("""rows => rows.forEach(row => localStorage.setItem('done-zero-'+row.dataset.step, '1'))""")
@@ -962,8 +1046,7 @@ def test_SelfServiceKeyReplacement(tmp_path):
     with Running(tmp_path) as (server, browser):
         first = browser.new_page(locale="en-US")
         second = browser.new_page(locale="ru-RU")
-        url = server.origin + "/#zero/beacon"
-        first.goto(url)
+        first.goto(server.origin + "/?lang=en#zero/beacon")
         icon = first.request.get(server.origin + "/favicon.ico")
         assert icon.status == 200 and icon.headers["content-type"].startswith("image/x-icon")
         expect(first.locator(".demo")).to_contain_text("Explore how courses work in this demo")
@@ -973,17 +1056,21 @@ def test_SelfServiceKeyReplacement(tmp_path):
         first.click("#saved")
         first.click("#recover")
         expect(first.locator("#rotate")).to_be_focused()
+        CheckSpacing(first, "#rotate, #bindEmail", 2)
         first.click("#rotate")
         new = first.inner_text("#key")
         assert new != old
         first.click("#saved")
-        second.goto(url)
+        second.goto(server.origin + "/?lang=ru#zero/beacon")
         second.click("#have")
         expect(second.locator("#modal")).to_contain_text("Почта не нужна")
+        second.set_viewport_size({"width": 375, "height": 812})
+        CheckSpacing(second, "#token, #restore button", 2)
         second.fill("#token", old)
         second.click("#restore button")
         expect(second.locator("#issue")).to_contain_text("Проверьте ключ")
         expect(second.locator("#edit")).to_have_count(0)
+        second.set_viewport_size({"width": 1024, "height": 900})
         second.fill("#token", new)
         second.click("#restore button")
         expect(second.locator("#edit")).to_be_visible()

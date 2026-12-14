@@ -285,6 +285,7 @@
   const zoom = document.querySelector('#zoom');
   const overlay = zoom.querySelector('.digital-glitch-overlay');
   const large = zoom.querySelector('img');
+  const original = zoom.querySelector('#original');
   for (let n=0; n<6; n++) {
     const fragment = document.createElement('i');
     fragment.className = 'digital-glitch-fragment';
@@ -326,6 +327,11 @@
     const active = gate;
     large.src = image.src;
     large.alt = image.alt;
+    original.hidden = !image.dataset.original;
+    if (!original.hidden) {
+      original.href = image.dataset.original;
+      original.textContent = document.documentElement.lang === 'ru' ? 'Открыть оригинал ↗' : 'Open original ↗';
+    }
     zoom.setAttribute('aria-label',image.alt);
     zoom.showModal();
     zoom.classList.add('is-open');
@@ -343,13 +349,15 @@
   }
 
   zoom.addEventListener('click', e => {
-    if (e.target !== large) zoom.close();
+    if (e.target !== large && e.target !== original) zoom.close();
   });
   zoom.onclose = () => {
     stopOpening();
     zoom.classList.remove('is-open');
     document.documentElement.classList.remove('article-lightbox-open');
     large.removeAttribute('src');
+    original.removeAttribute('href');
+    original.hidden = true;
   };
   document.addEventListener('click',event => {
     const trigger = event.target.closest('.article-lightbox-trigger');

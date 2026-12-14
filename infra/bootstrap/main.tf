@@ -38,7 +38,7 @@ resource "yandex_resourcemanager_folder" "test" {
 resource "yandex_storage_bucket" "state" {
   folder_id = yandex_resourcemanager_folder.test.id
   bucket    = var.state_bucket
-  acl       = "private"
+  # The provider creates private buckets. Keep anonymous reads and listing disabled.
   versioning {
     enabled = true
   }

@@ -120,3 +120,30 @@ def test_TransactionBoundaries():
 
         transaction.rollback.assert_called_once()
         transaction.commit.assert_not_called()
+
+
+def test_CloudCheckoutRequiresInvitation(tmp_path, monkeypatch):
+    """Fail closed on an enabled test function without the private stage invitation."""
+
+    from academy.store import SQLite
+
+    monkeypatch.chdir(DIST)
+    monkeypatch.setenv("ACADEMY_ORIGIN", "https://academy.example")
+    monkeypatch.setenv("ACADEMY_CHECKOUT", "robokassa-test")
+    monkeypatch.setenv("ACADEMY_YDB", "stub")
+    monkeypatch.setenv("ROBO_TEST_LOGIN", "shop")
+    monkeypatch.setenv("ROBO_TEST_FIRST", "test-one")
+    monkeypatch.setenv("ROBO_TEST_SECOND", "test-two")
+    monkeypatch.delenv("ACADEMY_SENDER", raising=False)
+    monkeypatch.delenv("ACADEMY_ORDER_DIGEST", raising=False)
+    monkeypatch.setattr(cloud, "Ydb", lambda endpoint: SQLite(tmp_path / "stage.db"))
+    cloud.Service.cache_clear()
+
+    try:
+        event = dict(path="/api/zero/order", httpMethod="POST", body="{}",
+                     headers={"content-type": "application/json", "origin": "https://academy.example"})
+        assert cloud.Handler(event, None)["statusCode"] == 403
+        assert not cloud.Service().db.Run(lambda tx: tx.Orders())
+
+    finally:
+        cloud.Service.cache_clear()

@@ -1,13 +1,16 @@
 """Test-stage Cloud Functions adapter for API Gateway payload format 1.0."""
 
 import base64
+import hmac
 import json
 import os
+import re
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 
 from .api import Academy, Reply
-from .payments import Merchant
+from .payments import Digest, Merchant, Refused
 from .recovery import Recovery
 
 
@@ -118,6 +121,25 @@ class Ydb:
         return self.pool.retry_operation_sync(Execute)
 
 
+def AuthorizeOrder(slug, course, headers):
+    """Allow only an invited browser in the short window for one synthetic order."""
+
+    token = headers.get("x-academy-test", "")
+    expected = os.getenv("ACADEMY_ORDER_DIGEST", "")
+    start = os.getenv("ACADEMY_ORDER_START", "")
+
+    if (slug != "zero" or course["access"] != "demo" or course["price"] != "10.00"
+            or not re.fullmatch("[a-f0-9]{64}", token) or not re.fullmatch("[a-f0-9]{64}", expected)
+            or not hmac.compare_digest(Digest(token), expected)
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", start)):
+        raise Refused
+
+    elapsed = datetime.now(UTC) - datetime.fromisoformat(start)
+
+    if not timedelta(0) <= elapsed < timedelta(minutes=15):
+        raise Refused
+
+
 @cache
 def Service():
     """Only serve the test merchant from the read-only, scoped course mount."""
@@ -134,7 +156,8 @@ def Service():
     merchant = Merchant.Test() if os.environ.get("ACADEMY_CHECKOUT") == "robokassa-test" else None
 
     return Academy(Ydb(os.environ["ACADEMY_YDB"]), config, merchant,
-                   lambda key: (Path("/function/storage/paid") / key).read_bytes(), origin, recovery)
+                   lambda key: (Path("/function/storage/paid") / key).read_bytes(), origin, recovery,
+                   authorize_order=AuthorizeOrder)
 
 
 def Handler(event, context):

@@ -18,8 +18,8 @@
       "ru": "Бесплатный курс на примере роботов Fuzzy Technologies. Подключим советника к MetaTrader и проверим его работу на демосчёте."
     },
     "description": {
-      "en": "Go from installing an Expert Advisor to reading its activity log. We plan to add labs as new robots are released and offer a course certificate after the final assessment.",
-      "ru": "Пройдём путь от установки советника до разбора журнала его работы. По мере выхода новых роботов будем добавлять практикумы. После итоговой проверки планируем выдавать сертификат о прохождении курса."
+      "en": "Install an Expert Advisor, run a test on a demo account and learn to spot setup errors in the activity log.",
+      "ru": "Установим советника, проверим его на демосчёте и научимся находить ошибки настройки по журналу работы."
     },
     "topics": [
       {
@@ -129,8 +129,8 @@
       "ru": "Как считали в Вавилоне и решали уравнения до появления знака равенства? Разберём старинные задачи так, как их решали в своё время."
     },
     "description": {
-      "en": "Follow the journey from clay tablets to symbolic algebra. Compare ancient solutions with modern ones and meet the people behind familiar notation.",
-      "ru": "Проследим путь от глиняных табличек до буквенной алгебры. Сравним старинные решения с современными и узнаем, чьи идеи стоят за привычными обозначениями."
+      "en": "Follow the journey from clay tablets to symbolic algebra. Compare ancient solutions with modern ones and meet the people behind familiar notation. Complete the required assignments and pass the final exam to receive an Academy certificate as a PDF with a verification link. It’s included in the course price.",
+      "ru": "Проследим путь от глиняных табличек до буквенной алгебры. Сравним старинные решения с современными и узнаем, чьи идеи стоят за привычными обозначениями. После выполнения обязательных заданий и сдачи итогового экзамена вы сможете получить PDF-сертификат Академии со ссылкой для проверки. Он входит в стоимость курса."
     },
     "topics": [
       {

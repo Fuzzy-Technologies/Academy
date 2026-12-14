@@ -6,34 +6,35 @@ Fuzzy Technologies is a research and software development team. Our Academy brin
 
 Choose a topic and work at your own pace. Lessons include exercises, hints and automatic feedback. In coding labs, Python runs in your desktop browser.
 
-The [catalog](catalog) lists both available and upcoming courses. An “Under construction” card is a preview. You cannot enroll or pay for it yet.
+Browse the [catalog](catalog) to see what you’ll learn, how long each course takes and how to track your progress. Courses marked “Under construction” are not open for enrollment.
 
-## Team and authors
+## Your instructor
 
-Our mathematics courses bring together original material from the Academy and the editorial team of [Mathematics with Mansur](journal). Explore our other projects on the [Fuzzy Technologies website](company).
+Your instructor creates the course materials and teaches you through the lessons. Worked examples and feedback on common mistakes let you study on your own schedule. Find more problems and essays in [Mathematics with Mansur](journal) or explore our other projects at [Fuzzy Technologies](company).
 
-## Contact
+## Continuing on another device
 
-[server] To reopen a course, choose “Restore access” and use your saved key. If you still have access on another device, open “Access granted” there to get a new key. Never share keys or codes.
-[static] This demo runs in your browser. Use an encrypted file to move your progress to another device. No account or email is required.
+Choose “Restore access” and enter your saved key. If you lose it, open “Access granted” on a device where you still have access and get a new key. To take your completed steps and drafts with you, save an encrypted copy of your progress.
 
-The Academy is running a pilot. Course payments are closed.
+## Contact the provider
 
 # offer | Course terms | Terms for individual course purchases
 
-Draft terms for future course purchases. Course sales are closed. Exploring the demo, taking free lessons and trying the practice checkout cost nothing. None of these actions creates a purchase agreement.
+These terms apply when you purchase a course from Fuzzy Technologies Academy for your own use. You can browse the catalog and take free lessons at no charge.
 
-## What you would be buying
+## What your purchase includes
 
-You would be buying personal access to one self-paced course from the service provider identified on our [About us page](contact). Fuzzy Technologies Academy is the name of the service.
+The instructor listed on the [About us page](contact) is your service provider. The instructor personally creates the materials and teaches the course. You get individual online access to the lessons, exercises and automatic feedback.
 
-Before checkout, the course page will list the lessons and exercises, language, device requirements, price, when access starts and how long it lasts. Those details are part of your agreement. A course cannot go on sale until they are available.
+The course page lists the curriculum, language, device requirements, price, start date and length of access. These details form part of your agreement.
 
-Exercises use automatic feedback. Instructor review, individual coaching or a certificate is included only when the course page specifically offers it.
+You study at your own pace. Individual coaching and instructor feedback on your work are included only when listed on the course page.
+
+If a certificate is available, the course page explains how to earn it and what it costs. For a free course, a certificate is a separate, optional purchase where offered. You can finish all free lessons without purchasing one.
 
 ## Reviewing and paying for an order
 
-You can check your selection, make corrections and save a copy of the terms before you pay. When sales open, paying the full price of a specific order means you accept the terms displayed for that order. The agreement starts when you pay.
+You can review your selection, make changes and save a copy of the terms before you pay. Paying the full price of your order means you accept the terms displayed for that purchase. Your agreement starts when you pay.
 
 The total is shown in Russian rubles (RUB). Robokassa handles a single payment on its secure payment page. There is no subscription or automatic renewal. The provider issues a receipt as required by law.
 
@@ -49,7 +50,7 @@ If confirmation is delayed, keep your receipt and check the status of the existi
 
 You may study the materials and keep personal copies of files offered for download. Do not share access, republish or resell restricted materials without the rights holder’s permission unless the law allows it. Separate licenses for code and other materials still apply.
 
-Keep your access key private and provide accurate information when it is needed to fulfill your order. The provider maintains access for the agreed period, corrects defects and remains responsible for contractors as required by law.
+Keep your access key private and provide accurate information when needed to fulfill your order. The provider maintains access for the agreed period and corrects defects in the service.
 
 ## Cancellations and refunds
 
@@ -71,11 +72,11 @@ These terms cover Academy courses only. Other stores linked from this website se
 
 # refunds | Payment and refunds | Payment, access and refunds
 
-The Academy does not currently take course payments. Test actions do not charge you. Books and other products in [our shop](shop) are sold on external platforms. Check the seller and their terms before buying.
+Our [course terms](offer) cover purchases made through the Academy. For books and other items in [our shop](shop), the seller listed on the external checkout page handles purchases and refunds.
 
 ## Before you pay
 
-These steps apply to future purchases under the [course terms](offer). Check the course, price in rubles, start date and access period. Each purchase is a one-time payment. Enter card information only on Robokassa’s payment page. The Academy will never ask for your card number, CVC or bank verification code.
+Check the course title, curriculum, price in rubles, start date and access period. Each purchase is a one-time payment. Enter card information only on Robokassa’s payment page. The Academy will never ask for your card number, CVC or bank verification code.
 
 ## If you cannot open the course
 
@@ -95,11 +96,11 @@ Describe the issue and, if possible, attach a screenshot with personal details r
 
 # privacy | Privacy | Personal data and privacy
 
-This policy describes the Academy pilot and identifies features that require a server. [Contact the service provider](contact).
+This policy explains what information we use for learning, payments and access recovery, where we store it and how you can manage it. [Contact the service provider](contact).
 
 ## Visiting the site
 
-The host receives your IP address, request time, path and technical browser information to deliver pages, prevent abuse and diagnose problems. Technical log retention depends on the host. ChatGPT manages access to the private preview.
+The host receives your IP address, request time, path and technical browser information to deliver pages, prevent abuse and diagnose problems. Technical log retention depends on the host.
 
 You can choose your language. On a first visit we use a country code supplied by the host if available, or your device language and time zone. The Academy does not ask for coordinates or contact external location services.
 
@@ -107,14 +108,13 @@ You can choose your language. On a first visit we use a country code supplied by
 
 Your language, theme, completed steps, Python drafts and unfinished answers support features you choose to use. See [retention and browser controls](cookies). Python runs on your device. Do not enter personal information, passwords or work secrets in exercises.
 
-[static] This version has no server-side learner registration, email linking or submission of answers and drafts to a learning API. You save and open your own encrypted transfer file.
-[server] This version uses a test server. Use synthetic data only. Do not link personal email to a test order.
+By default, progress and drafts stay in your browser. You can save an encrypted file to move them to another device. Only you know the passphrase.
 
-## Data used by the server edition
+## Payments, course access and grading
 
 To provide and restore access, the server processes order and course identifiers, amount, payment status, session expiry and protected key references. These activities fulfil user requests and, where a contract exists, deliver the agreed service. Mandatory transaction records follow statutory requirements. The Academy does not receive card numbers or CVCs.
 
-After payment, you receive a recovery key for the course. If you lose the key, you can recover access with a code sent to your email address, provided you linked and verified it beforehand. Linking an address is optional and requires [separate consent](consent). An address entered for a payment receipt is not automatically linked to the course.
+You can restore access with your recovery key. If you lose it, you can get a new one on a device where the course is still open. You can also use a one-time code sent to an email address you verified in advance. Linking an address is optional and requires [separate consent](consent). An address entered for a payment receipt is not automatically linked to the course.
 
 When you submit an exam, the server checks your answers and updates counts of attempts, passes and errors by question. It keeps no individual answer history. The result provides learning feedback. At your request, the server can keep the latest encrypted copy of completed steps and drafts. The passphrase stays on your device.
 
@@ -122,15 +122,15 @@ When you submit an exam, the server checks your answers and updates counts of at
 
 Depending on the purpose, we rely on your consent, steps to enter into or fulfill a contract, legal obligations or a legitimate interest in protecting the service while respecting your rights.
 
-Exercises are graded automatically. On the server edition, the system also checks access and handles key and email recovery automatically. You can use a key without giving us your email address. Access to server records is limited by role. HTTPS protects data in transit, and one-time codes expire.
+We check exercises and restore access automatically. You can use a key without giving us your email address. Access to server records is limited by role. HTTPS protects data in transit, and one-time codes expire.
 
 Access records are needed for the duration of access. We store an encrypted copy of your work only if you choose to save one on the server. Once the purpose ends or consent is withdrawn, data must be deleted or anonymized within the applicable time limit unless another lawful reason requires retention, such as accounting or legal claims. An expired code or session can no longer be used. Expiration alone does not erase the record.
 
 ## Recipients and locations
 
-The server design uses Yandex Cloud services in Russia for storage and code delivery, and Robokassa for payments. Each receives data for its own task and acts under instructions or on its own lawful basis. External websites have separate policies.
+We use Yandex Cloud services in Russia for order and access records and for sending recovery codes. Robokassa processes payments. Each service receives the information it needs for its task.
 
-Where data is processed depends on the service and hosting location. The language you choose does not change it. Before any cross-border transfer, the provider must check applicable requirements, notices and safeguards.
+We store full-size public shop images in Kazakhstan. When you select “Open original,” your browser sends your IP address and technical request information directly to the storage service. The link contains no order details, access keys or course results.
 
 ## Your rights
 
@@ -144,15 +144,15 @@ Cookies accompany website requests. Browser storage keeps data on your device. T
 
 ## On your device
 
-When you choose a language or theme, dismiss the notice, complete a step or edit a Python draft, localStorage remembers that action until reset or site data removal. It can also hold the simulated payment state or version number of a saved copy.
+When you choose a language or theme, dismiss the notice, complete a step or edit a Python draft, localStorage remembers that action until you reset it or remove site data. It can also keep track of unlocked practice steps and the version number of a saved copy.
 
 Unsubmitted exam answers and temporary checkout navigation use sessionStorage, which is normally cleared when you close the tab. A successful exam clears the answer form.
 
 ## Access cookies
 
-[static] This static app sets no sign-in cookies of its own. The hosting platform may use its own login and security cookies.
-[server] A test order or recovery sets a technical cookie with a random session identifier for the specific course. Page scripts cannot read it. HTTPS sessions use the Secure flag.
-In the server edition, the access cookie lasts up to 30 days. Keep your recovery key separately. If cookies are blocked, you may need to restore access again.
+When you place an order or restore access, we set a functional cookie with a random session identifier for that course. Page scripts cannot read it. HTTPS sessions use the Secure flag.
+
+The access cookie lasts up to 30 days. Keep your recovery key separately. If you block cookies, you may need to restore access again.
 
 ## Your controls
 
@@ -162,15 +162,13 @@ In the server edition, the access cookie lasts up to 30 days. Keep your recovery
 
 # consent | Recovery email | Consent to use email for course access recovery
 
-[static] This demo does not collect learner email addresses or send codes. The address under [About us](contact) is for contacting the provider.
-
 This consent only covers linking your email address to a specific course. To link it, check the box in the form and verify your address with the code we send you. Reading this page or paying for the course does not grant consent.
 
 ## What I agree to
 
 I ask the service provider listed under [About us](contact) to use my email only to confirm the link and recover access to my selected course. The provider may receive the address, send and verify a one-time code, link a protected identifier to my order and remove that link. This consent does not cover advertising.
 
-When email delivery is enabled, the address and code are sent to Yandex Cloud’s email service. A one-time code is valid for 10 minutes. The server records the consent version and confirmation time. The order record does not store my email in plain text.
+We send your address and code to Yandex Cloud’s email service to deliver the message. A one-time code is valid for 10 minutes. The server records the consent version and confirmation time. The order record does not store my email in plain text.
 
 ## Duration and withdrawal
 
@@ -182,7 +180,7 @@ Consent lasts until I unlink the address, withdraw consent or lose access, which
 
 Courses help you explore topics independently. Your progress depends on practice, prior knowledge and the tools you use. Automated checks evaluate specific examples. Passing them does not establish that a program works for every input.
 
-Completing a course alone does not award a formal qualification or guarantee employment, income or an educational credential.
+An Academy certificate confirms that you completed the course it names. It does not award a degree or professional qualification. Completing a course does not guarantee employment or income.
 
 ## Code and trading examples
 

@@ -687,6 +687,9 @@ def test_DocumentEditions(tmp_path):
                 markup = (folder / f"{name}-{lang}.html").read_text(encoding="utf-8")
                 assert f'<html lang="{lang}"' in markup
                 assert not any(token in markup for token in ("[server]", "[static]", "/app.js", "/api/", "mailto:"))
+                assert not re.search(r"ChatGPT|private preview|draft terms|test server|sales are closed|Academy pilot|"
+                                     r"демоверси|пилот[а-я]* Академии|проект условий|тестовый сервер|приём платежей закрыт",
+                                     markup, re.I)
                 assert not re.search(r"\d{12}|\]\([a-z]+\)", markup)
                 assert 'rel="icon" type="image/x-icon" href="/favicon.ico"' in markup
                 assert f'href="/{stylesheet}"' in markup
@@ -700,7 +703,7 @@ def test_DocumentEditions(tmp_path):
                         assert f'id="{anchor}"' in destination.read_text(encoding="utf-8")
 
             about = (folder / f"about-{lang}.html").read_text(encoding="utf-8")
-            assert ("объединяет авторские материалы" if lang == "ru" else "original material") in about
+            assert ("лично готовит материалы" if lang == "ru" else "Your instructor creates") in about
             assert "Мансура Гильмуллина" not in about and "Mansur Gilmullin" not in about
             policy = (folder / f"privacy-{lang}.html").read_text(encoding="utf-8")
             offer = (folder / f"offer-{lang}.html").read_text(encoding="utf-8")
@@ -722,9 +725,17 @@ def test_DocumentEditions(tmp_path):
             redirect = (folder / f"consent-{lang}.html").read_text(encoding="utf-8")
             assert f'content="0;url=/privacy-{lang}.html#email-consent"' in redirect
 
-        policy = (folder / "privacy-ru.html").read_text(encoding="utf-8")
-        assert ("нет серверной регистрации" in policy) == (folder == demo)
-        assert ("действует тестовый сервер" in policy) == (folder == public)
+            assert ("Исполнитель лично" if lang == "ru" else "The instructor personally") in offer
+            assert ("Казахстане" if lang == "ru" else "Kazakhstan") in policy
+
+        cards = {item["id"]: item for item in Read(folder / "upcoming.json")}
+        history = cards["history"]["description"]
+        assert "PDF" in history["en"] and "PDF" in history["ru"]
+        assert "verification link" in history["en"] and "ссылкой для проверки" in history["ru"]
+
+        for item in cards.values():
+            if item["free"]:
+                assert not re.search("certificate|сертификат|badge|бейдж", str(item), re.I)
 
 
 def test_IsolatedProviderDetails(tmp_path):
@@ -781,3 +792,77 @@ def test_IsolatedProviderDetails(tmp_path):
 
     for file in site.glob("*.html"):
         assert "contact@example.test" not in file.read_text(encoding="utf-8")
+
+
+def test_OneStageOrderAcrossClients(tmp_path, monkeypatch):
+    """Use one expiring invitation, including after a retry, restart or restored order."""
+
+    from datetime import UTC, datetime, timedelta
+
+    from academy import cloud
+
+    token = "b" * 64
+    merchant = Merchant("shop", "test-one", "test-two", False)
+    now = datetime.now(UTC)
+    path = tmp_path / "stage.db"
+
+    def Invite():
+        """Use independent services and cookie jars against the same stage database."""
+
+        device = Client(path, merchant=merchant)
+        device.api.authorize_order = cloud.AuthorizeOrder
+        device.headers["x-academy-test"] = token
+
+        return device
+
+    def Window(minutes):
+        """Set a synthetic start time independently of the workstation time zone."""
+
+        start = (now + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        monkeypatch.setenv("ACADEMY_ORDER_START", start)
+
+    monkeypatch.delenv("ACADEMY_ORDER_START", raising=False)
+    monkeypatch.setenv("ACADEMY_ORDER_DIGEST", hashlib.sha256(token.encode()).hexdigest())
+    first = Invite()
+    assert first.Send("order").status == 403
+
+    for offset in (-16, 5):
+        Window(offset)
+        assert first.Send("order").status == 403
+
+    Window(-1)
+    first.headers.pop("x-academy-test")
+    assert first.Send("order").status == 403
+    first.headers["x-academy-test"] = "a" * 64
+    assert first.Send("order").status == 403
+    first.headers["x-academy-test"] = token
+    first.api.courses["zero"]["price"] = "11.00"
+    assert first.Send("order").status == 403
+    assert not Export(first.api.db)["orders"]
+
+    clients = [Invite() for _ in range(8)]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        replies = list(pool.map(lambda device: device.Send("order"), clients))
+
+    assert sorted(reply.status for reply in replies) == [200] + [403] * 7
+    winner = clients[next(i for i, reply in enumerate(replies) if reply.status == 200)]
+    assert winner.Send("order").status == 403
+    assert Invite().Send("order").status == 403
+    order, = Export(winner.api.db)["orders"]
+    assert order["amount"] == "10.00" and order["mode"] == "robokassa-test"
+    assert winner.Send(FILE).status == 403
+    Window(-20)
+    invoice = order["id"]
+    signature = hashlib.sha256(f"10.00:{invoice}:test-two".encode()).hexdigest()
+    form = dict(InvId=invoice, OutSum="10.00", SignatureValue=signature)
+    assert winner.Confirm(form).body == ("OK" + invoice).encode()
+    assert winner.Send(FILE).status == 200
+    assert winner.Confirm(form).body == ("OK" + invoice).encode()
+    winner.api.db.Run(lambda tx: Revoke(tx, invoice))
+    Window(-1)
+    assert Invite().Send("order").status == 403
+    winner.api.db.Run(lambda tx: tx.Put("stage:ordered", None))
+    assert Invite().Send("order").status == 403
+    assert len(Export(winner.api.db)["orders"]) == 1
+    assert token.encode() not in path.read_bytes()

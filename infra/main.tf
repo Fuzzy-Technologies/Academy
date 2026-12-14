@@ -5,6 +5,18 @@ variable "secret_version_id" {
   description = "Leave empty to deploy a locked preview without merchant credentials."
   default     = ""
 }
+variable "order_start" {
+  type        = string
+  default     = ""
+  description = "UTC start of a 15-minute order window, in YYYY-MM-DDThh:mm:ssZ format."
+}
+
+variable "order_digest" {
+  type        = string
+  default     = ""
+  description = "SHA-256 of a fresh per-run invitation. Never supply the invitation itself."
+}
+
 variable "recovery_sender" {
   type        = string
   description = "Verified Postbox sender in this folder. Empty disables email recovery."
@@ -82,7 +94,7 @@ resource "yandex_storage_bucket" "content" {
   for_each  = local.reader
   folder_id = yandex_iam_service_account.app[each.value].folder_id
   bucket    = "academy-test-${var.folder_id}-${each.key}"
-  acl       = "private"
+  # The provider creates private buckets. Keep anonymous reads and listing disabled.
   dynamic "server_side_encryption_configuration" {
     for_each = each.key == "paid" ? [1] : []
     content {
@@ -169,11 +181,6 @@ resource "yandex_lockbox_secret_iam_binding" "read" {
   }
 }
 
-resource "yandex_logging_group" "errors" {
-  name      = "academy-test-errors"
-  folder_id = yandex_iam_service_account.app["api"].folder_id
-}
-
 resource "yandex_function" "api" {
   folder_id          = var.folder_id
   name               = "academy-test-api"
@@ -183,7 +190,21 @@ resource "yandex_function" "api" {
   execution_timeout  = "15"
   service_account_id = yandex_iam_service_account.app["api"].id
   user_hash          = filesha256("${local.site}/function.zip")
+  lifecycle {
+    precondition {
+      condition = !local.checkout || (
+        can(regex("^https://[a-z0-9-]+([.][a-z0-9-]+)?[.]apigw[.]yandexcloud[.]net$", var.origin)) &&
+        can(regex("^[a-f0-9]{64}$", var.order_digest)) &&
+        can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", var.order_start)) &&
+        try(timecmp(var.order_start, timeadd(plantimestamp(), "15m")) <= 0 &&
+        timecmp(plantimestamp(), timeadd(var.order_start, "15m")) < 0, false)
+      )
+      error_message = "Test checkout requires the isolated gateway, an invitation digest and a current UTC window."
+    }
+  }
   environment = {
+    ACADEMY_ORDER_START      = local.checkout ? var.order_start : ""
+    ACADEMY_ORDER_DIGEST     = local.checkout ? var.order_digest : ""
     ACADEMY_YDB              = yandex_ydb_database_serverless.rights.ydb_full_endpoint
     ACADEMY_ORIGIN           = var.origin
     ACADEMY_CHECKOUT         = local.checkout ? "robokassa-test" : "disabled"
@@ -212,8 +233,7 @@ resource "yandex_function" "api" {
     }
   }
   log_options {
-    min_level    = "ERROR"
-    log_group_id = yandex_logging_group.errors.id
+    disabled = true
   }
   depends_on = [yandex_lockbox_secret_iam_binding.read, yandex_storage_bucket_iam_binding.read, yandex_ydb_table.records, yandex_kms_symmetric_key_iam_binding.decrypt]
 }

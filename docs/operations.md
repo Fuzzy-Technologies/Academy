@@ -42,11 +42,18 @@ The GitHub repository hosts the code and CI. It does not host the commercial ser
   Copy the key once. A session can replace it. Rotation and revocation remove the old key index. Unlinking email
   removes the address lookup. Expired sessions still need scheduled cleanup. Sessions expire after 30 days. Before a live release
   add expired-record cleanup, rate limits and abuse monitoring.
-- Gateway request logs are disabled. Function logs are ERROR only. Use
-  a dedicated group and set one-day retention in the stage before traffic
-  (read-only retention in the pinned Terraform provider). No URL, body,
-  signature, cookie, key, learner input or provider contact values in logs.
-  The local server suppresses request lines.
+- This isolated test disables both gateway and function logging. It does
+  not create a [Cloud Logging group](https://yandex.cloud/ru/docs/logging/migration-to-monium)
+  or enable a paid replacement. Confirm delivery using the signed notification
+  acknowledgment, provider test status, the matching order and restricted
+  file access. If any evidence is missing, stop and reconcile that same order.
+  Keep URLs, request bodies, signatures, cookies, keys, learner input and
+  provider details out of diagnostics. Review monitoring before any live use.
+- Serve heavy public illustrations from the existing Kazakhstan object store.
+  Keep small previews local. An explicit link opens a reviewed, content-addressed
+  original with no referrer. Never put private course files, learner certificates,
+  keys, progress, order records or application backups there. The Academy build
+  and runtime need no credentials for that store.
 
 ## Validation boundary
 
@@ -55,6 +62,47 @@ They do not provision resources, read cloud state, upload private artifacts
 or use cloud identities. Keep all live parameters and operator procedures
 outside the repository. Never attach credentials or raw logs to a PR.
 The synthetic demo is independent of every cloud environment.
+
+Both roots pin the same provider packages for Linux and Windows on x86-64.
+Use `terraform init -backend=false -lockfile=readonly` and `terraform validate`
+in each root for configuration checks without accessing cloud state. When changing the provider, regenerate
+both locks with `terraform providers lock -platform=linux_amd64 -platform=windows_amd64`
+and compare the version, signing key and archive hashes before committing.
+
+## Short test window
+
+For this isolated stage a Test merchant is necessary but insufficient to
+create an order. The order route accepts only Course 0 at the fixed test
+price, an invitation matching the stage digest and a UTC start within
+the last 15 minutes. A serializable transaction reserves the single slot
+in the same commit as the order. Reopening the browser, redeploying a
+function or rotating an invitation cannot free the slot. A restored order
+also blocks issuance. Do not retry an uncertain handoff. Signed notifications
+remain independent of the order window and must still match the stored order.
+
+The 15-minute window only gates order creation. It does not expire
+infrastructure, disable a payment page already issued or cap spending.
+Before provisioning, prove all of the following in a disposable plan.
+
+1. Record a start and a hard stop no later than 24 hours after provisioning
+   begins. Arrange an independent shutdown trigger, an operator fallback
+   and a cost check that includes delayed charges. Skip provisioning if
+   any resource cannot be retired on time.
+2. Check both buckets deny anonymous reads, listing and configuration
+   reads. Check every object ACL and the table permissions independently.
+   No shared state, project, bucket or identity may appear in the plan.
+3. At completion or on failure, disable new orders, reconcile the sole
+   invoice and remove the public entry point and temporary grants.
+   Even if no payment was confirmed, do not reopen the slot.
+4. Review a teardown plan for the disposable resources only. YDB deletion
+   protection and the key lifecycle lock require separate, scoped handling.
+   The bootstrap folder and versioned state bucket are protected too.
+   Retire the workload first, retain state until verification and account
+   for all object versions and any pending key deletion. Never weaken the
+   committed protections or use an unreviewed blanket destroy.
+5. Verify the gateway is unreachable, temporary access is gone and the
+   inventory has no unexpected survivors. Reconcile residual billing after
+   delayed deletions. The repository does not schedule cloud operations.
 
 ## Restore drill
 

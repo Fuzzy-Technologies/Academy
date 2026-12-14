@@ -1,5 +1,7 @@
 # Fuzzy Technologies Academy
 
+![Fuzzy Technologies Academy — Learn, Practice, Explore](assets/FTech-card-Academy.png)
+
 A self-paced course engine with instant feedback, browser-based Python labs
 and a final assessment. **Course 0 is the only active pilot.** All exercises,
 orders and answer keys in this repository are synthetic. Other catalog cards
@@ -7,9 +9,9 @@ are previews. No real courses are being produced or sold during this stage.
 
 [Русский гид](docs/ru.md) · [Course 0 progress](https://github.com/Fuzzy-Technologies/Academy/issues/1) · [Development workflow](DEVELOPMENT_PROTOCOL.md)
 
-![The lighthouse signal. Course 0 with three lessons, two Python labs and an exam. The demo has no charge.](docs/lighthouse-card.png)
-
 ## Try the lighthouse signal
+
+![The lighthouse signal. Course 0 with three lessons, two Python labs and an exam. The demo has no charge.](docs/lighthouse-card.png)
 
 Decode a message from a lighthouse keeper. Count flashes, handle missing
 observations, repair two Python functions and select the correct radio channel.
@@ -78,7 +80,9 @@ which replaces the entire output tree.
 
 The [Academy mark](web/Fuzzy-Technologies-Academy.png) is the source for
 the multi-resolution [site icon](web/favicon.ico). The shop still uses
-a local catalog snapshot and local previews. Existing external stores
+a local catalog snapshot and compact WebP previews. **Open original** links
+to existing public artwork in Kazakhstan Object Storage. The browser only
+contacts the bucket when the reader follows that link. External stores
 handle their own purchases.
 
 After running the local simulator, `python -m academy.admin --lang en` or
