@@ -3,14 +3,13 @@
 import base64
 import hashlib
 import json
-import time
 from urllib.parse import urlencode
 from zipfile import ZipFile
 
 import pytest
 
 from academy import cloud
-from academy.api import Json
+from academy.api import Json, Session
 from academy.build import DIST, Read
 from academy.package import Package, StageRoutes
 from academy.store import SQLite
@@ -235,10 +234,9 @@ def test_GatewayNotification(stage, monkeypatch, capsys):
     assert Notify()["statusCode"] == 403
     order["mode"] = "robokassa-test"
     service.db.Run(lambda tx: tx.Put("o:123", order))
-    session = hashlib.sha256(b"synthetic").hexdigest()
-    service.db.Run(lambda tx: tx.Put("s:" + session, dict(order="123", expires=time.time() + 60)))
-    file = dict(path="/api/zero/files/beacon.json", httpMethod="GET",
-                headers={"Cookie": "__Host-academy-zero=synthetic"})
+    session = service.db.Run(lambda tx: Session(tx, "__Host-academy-zero", order["id"], Json(), secure=True))
+    cookie = session.headers["Set-Cookie"].split(";", 1)[0]
+    file = dict(path="/api/zero/files/beacon.json", httpMethod="GET", headers={"Cookie": cookie})
 
     for path in ("/success", "/fail"):
         assert cloud.Handler(dict(stage, path=path), None)["statusCode"] == 303
