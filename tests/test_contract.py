@@ -667,13 +667,20 @@ def test_DocumentEditions(tmp_path):
     public = DIST / "public"
 
     for folder in (demo, public):
+        css = (folder / "style.css").read_bytes()
+        stylesheet = f"style-{hashlib.sha256(css).hexdigest()[:16]}.css"
+        assert (folder / stylesheet).read_bytes() == css
+        assert f'href="/{stylesheet}"' in (folder / "index.html").read_text(encoding="utf-8")
+
         for lang in ("ru", "en"):
             for name in PAGES:
                 markup = (folder / f"{name}-{lang}.html").read_text(encoding="utf-8")
                 assert f'<html lang="{lang}"' in markup
                 assert not any(token in markup for token in ("[server]", "[static]", "/app.js", "/api/", "mailto:"))
                 assert not re.search(r"\d{12}|\]\([a-z]+\)", markup)
+                assert f'href="/{stylesheet}"' in markup
                 assert '<script defer src="/shell.js"></script>' in markup
+                assert not re.search("самозанят|профессиональный доход|self-employed|оператор|controller", markup, re.I)
                 for href in re.findall('href="/([^"?]+)"', markup):
                     path, _, anchor = href.partition("#")
                     destination = folder / path
@@ -711,7 +718,14 @@ def test_IsolatedProviderDetails(tmp_path):
     for locale in ("en", "ru"):
         for slug in PAGES:
             text = (site / f"{slug}-{locale}.html").read_text(encoding="utf-8")
-            count = int(slug in ("about", "offer", "privacy"))
+            count = int(slug == "about")
+            role = "Исполнитель" if locale == "ru" else "Service provider"
+            status = "Самозанятый" if locale == "ru" else "Self-employed"
+            assert text.count(f"<span>{role}</span>") == count
+            assert text.count(status) == count
+            assert "оператор" not in text.lower() and "controller" not in text.lower()
+            if slug in ("offer", "privacy"):
+                assert f'href="/about-{locale}.html#contacts"' in text
             assert text.count(values[locale]) == count
             assert text.count(values["tax_id"]) == count
             assert text.count("mailto:contact@example.test") == count
@@ -726,7 +740,7 @@ def test_IsolatedProviderDetails(tmp_path):
                 assert text.index('id="contacts"') < text.index('<a class="btn"')
 
     index = (site / "index.html").read_text(encoding="utf-8")
-    assert values["tax_id"] not in index and "mailto:" not in index
+    assert values["tax_id"] not in index and "mailto:" not in index and 'class="provider"' not in index
 
     for changes in (dict(tax_id="12"), dict(en="<tag>"), dict(email="bad"), dict(home="x"),
                     dict(phone="invalid")):

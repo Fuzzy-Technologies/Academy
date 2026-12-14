@@ -912,3 +912,41 @@ def test_CourseOverview(tmp_path):
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit")).to_have_count(0)
         assert not Export(server.app.db)["orders"]
+
+
+def test_CompletedCourseLayout(tmp_path):
+    """Keep the repeat action clear of the cover and every step on a separate row."""
+
+    with Running(tmp_path) as (server, browser):
+        page = browser.new_page(locale="ru-RU", reduced_motion="reduce")
+        # Simulate the cached stylesheet from before the course overview existed.
+        page.route("**/style.css", lambda route: route.fulfill(content_type="text/css", body=".cover{display:block}"))
+        page.goto(server.origin + "/#zero")
+        steps = page.locator(".outline-step")
+        expect(steps).to_have_count(6)
+        steps.evaluate_all("""rows => rows.forEach(row => localStorage.setItem('done-zero-'+row.dataset.step, '1'))""")
+        page.reload()
+        expect(page.locator("#begin")).to_have_text("Повторить курс")
+        expect(page.locator(".course-lead .small")).to_contain_text("6/6")
+
+        for width in (320, 388, 680, 681, 1024):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.evaluate("document.fonts.ready")
+            row = page.locator(".course-lead .row").bounding_box()
+            image = page.locator(".course-lead img").bounding_box()
+            assert row and image
+            if width <= 680:
+                assert image["y"] >= row["y"] + row["height"] + 16
+            else:
+                assert image["x"] >= row["x"] + row["width"] + 16
+
+            assert steps.evaluate_all("""rows => rows.every((row, i) => {
+                const rect = element => element.getBoundingClientRect();
+                const title = row.querySelector('strong');
+                return rect(title.nextElementSibling).top >= rect(title).bottom &&
+                    (!i || rect(row).top >= rect(rows[i-1]).bottom);
+            })""")
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+        page.click("#begin")
+        expect(page.locator(".current")).to_have_attribute("data-step", "flash")

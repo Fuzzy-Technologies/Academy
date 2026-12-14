@@ -1,5 +1,6 @@
 """Build bilingual, directly addressable information pages without sending user data."""
 
+import hashlib
 import html
 import json
 import re
@@ -69,23 +70,20 @@ def Provider(path):
     return fields
 
 
-def Identity(locale, provider, *, about=False):
-    """Distinguish the contracting party from the project and limit published fields."""
-
-    if not provider and not about:
-        return ""
+def AboutContacts(locale, provider):
+    """Render the contact block exclusively on the localized About page."""
 
     ru = locale == "ru"
-    role = ("Исполнитель и оператор персональных данных" if ru else "Service provider and data controller")
+    role = "Исполнитель" if ru else "Service provider"
     status = ("Самозанятый, плательщик налога на профессиональный доход" if ru else
               "Self-employed under the Russian professional income tax regime")
     label = "ИНН" if ru else "Russian tax ID"
     contacts = []
-    details = ""
+    details = '<span class="project-name">Fuzzy Technologies Academy</span>'
 
     if provider:
-        details = (f'<span>{role}</span><strong>{html.escape(provider[locale])}</strong>'
-                   f'<span>{status}</span><span>{label} {provider["tax_id"]}</span>')
+        details += (f'<span>{role}</span><strong>{html.escape(provider[locale])}</strong>'
+                    f'<span>{status}</span><span>{label} {provider["tax_id"]}</span>')
 
         for key, scheme in (("email", "mailto"), ("phone", "tel")):
             if key in provider:
@@ -95,13 +93,9 @@ def Identity(locale, provider, *, about=False):
     channel = "Связаться с командой" if ru else "Contact the team"
     offer = "Публичная оферта" if ru else "Public offer"
     contacts.append(f'<a href="https://t.me/fuzzy_technologies" target="_blank" rel="noopener noreferrer">{channel}</a>')
-    if about:
-        details = '<span class="project-name">Fuzzy Technologies Academy</span>' + details
-        contacts.append(f'<a href="/offer-{locale}.html">{offer}</a>')
+    contacts.append(f'<a href="/offer-{locale}.html">{offer}</a>')
 
-    anchor = ' id="contacts"' if about else ""
-
-    return f'<section class="provider" lang="{locale}"{anchor}>{details}<div>{"".join(contacts)}</div></section>'
+    return f'<section class="provider" lang="{locale}" id="contacts">{details}<div>{"".join(contacts)}</div></section>'
 
 
 def ConsentUrl(locale):
@@ -110,7 +104,7 @@ def ConsentUrl(locale):
     return f"/privacy-{locale}.html#email-consent"
 
 
-def Copy(body, locale, static, identity, heading="h2"):
+def Copy(body, locale, static, heading="h2"):
     """Render headings, paragraphs and reviewed link destinations with escaped text."""
 
     links = {page: f"/{page}-{locale}.html" for page in PAGES}
@@ -131,13 +125,6 @@ def Copy(body, locale, static, identity, heading="h2"):
     for line in body.splitlines():
         if not line or line.startswith("[server] " if static else "[static] "):
             continue
-
-        if line.startswith("[identity] "):
-            if identity:
-                lines.append(identity)
-                continue
-
-            line = line.removeprefix("[identity] ")
 
         line = line.removeprefix("[static] ").removeprefix("[server] ")
         tag = heading if line.startswith("## ") else "p"
@@ -163,12 +150,16 @@ def Information(public, static=False, provider_path=None):
     template = (SOURCE / "index.html").read_text(encoding="utf-8")
     pages = {locale: Load(locale) for locale in ("en", "ru")}
     provider = Provider(provider_path)
-    identities = {locale: Identity(locale, provider) for locale in pages}
     footer = "".join(Footer(lang, items) for lang, items in pages.items())
     notice_ru = ("Браузер запоминает настройки. Хостинг может использовать cookie." if static else
                  "Для работы сайта нужны технические cookie и хранилище браузера.")
     notice_en = ("Your browser remembers settings. The host may use cookies." if static else
                  "This site uses functional cookies and browser storage.")
+    # Keep /style.css for older documents, but never reuse its cache key for new markup.
+    css = (public / "style.css").read_bytes()
+    stylesheet = f"style-{hashlib.sha256(css).hexdigest()[:16]}.css"
+    (public / stylesheet).write_bytes(css)
+    template = template.replace('href="/style.css"', f'href="/{stylesheet}"')
     template = template.replace("<!-- information -->", footer)
     template = template.replace("<!-- notice-ru -->", notice_ru).replace("<!-- notice-en -->", notice_en)
     index.write_text(template, encoding="utf-8")
@@ -195,15 +186,15 @@ def Information(public, static=False, provider_path=None):
 
         for slug in PAGES:
             _, title, body = items[slug]
-            content = Copy(body, locale, static, identities[locale])
+            content = Copy(body, locale, static)
 
             if slug == "about":
-                content += "\n" + Identity(locale, provider, about=True)
+                content += "\n" + AboutContacts(locale, provider)
 
             if slug == "privacy":
                 content += (f'\n<section id="email-consent" tabindex="-1" aria-labelledby="consent-title">'
                             f'<h2 id="consent-title">{heading}</h2>\n'
-                            f'{Copy(terms, locale, static, identities[locale], heading="h3")}\n</section>')
+                            f'{Copy(terms, locale, static, heading="h3")}\n</section>')
 
             nav = header.replace('href="#catalog"', f'href="{home}"').replace(Company("en"), Company(locale))
 
@@ -224,7 +215,7 @@ def Information(public, static=False, provider_path=None):
   <link rel="alternate" hreflang="ru" href="/{slug}-ru.html">
   <link rel="icon" href="/FTech-mark-mini.svg">
   <link rel="stylesheet" href="/brand.css">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/{stylesheet}">
   <script defer src="/shell.js"></script>
 </head>
 <body>

@@ -259,8 +259,8 @@ function overviewPage(c) {
     const mark = s.pass_mark;
     return `${section}<a class="outline-step" href="${route(c,s)}" data-step="${s.id}">
       <span class="num">${done(c,s)?'✓':String(i+1).padStart(2,'0')}</span>
-      <span><strong>${tr(s.title)}</strong>${s.summary?`<span>${tr(s.summary)}</span>`:''}
-      ${mark?`<span class="pass-mark">${t('Pass mark','Порог прохождения')} · ${mark.required} / ${mark.total}</span>`:''}</span>
+      <div><strong>${tr(s.title)}</strong>${s.summary?`<div>${tr(s.summary)}</div>`:''}
+      ${mark?`<div class="pass-mark">${t('Pass mark','Порог прохождения')} · ${mark.required} / ${mark.total}</div>`:''}</div>
       <span class="duration">${s.minutes} ${minutes}</span></a>`;
   }).join('');
   return `<article class="article-content course-overview">
@@ -269,8 +269,8 @@ function overviewPage(c) {
         <p class="eyebrow">${tr(c.label)} · ${tr(c.topic)} · ${duration(c)} ${minutes}</p>
         <h1>${tr(c.title)}</h1>
         <p>${tr(c.overview)}</p>
-        <div class="row"><a class="btn" id="begin" href="${route(c,next)}">${start}</a>
-          <span class="small">${complete(c)?completionTitle():t('Completed','Пройдено')} · ${completed}/${c.steps.length}</span></div>
+        <p class="row"><a class="btn" id="begin" href="${route(c,next)}">${start}</a>
+          <span class="small">${complete(c)?completionTitle():t('Completed','Пройдено')} · ${completed}/${c.steps.length}</span></p>
       </div>
       ${cover(c)}
     </div>

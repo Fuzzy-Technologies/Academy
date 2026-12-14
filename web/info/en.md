@@ -24,7 +24,7 @@ Draft terms for paid courses. Payments are closed. This version is not a binding
 
 ## 1. Provider and customer
 
-[identity] The provider is a self-employed individual registered under the Russian professional income tax regime. The provider’s full name, tax identification number and contact details will appear in the effective terms before sales begin.
+See [About us](contact) for service provider details and contact information.
 
 Fuzzy Technologies Academy is the service name. The customer is an individual purchasing access for personal use.
 
@@ -100,9 +100,7 @@ Describe the issue and, if possible, attach a screenshot with personal details r
 
 # privacy | Privacy | Personal data and privacy
 
-This policy describes the Academy pilot and identifies features that require a server. [About the project and contact information](about).
-
-[identity] Full controller details and a direct contact address will be provided before commercial processing begins.
+This policy describes the Academy pilot and identifies features that require a server. [Contact the service provider](contact).
 
 ## Visiting the site
 
@@ -137,13 +135,13 @@ Access records and the saved copy are needed for the access period. Support corr
 
 The server design uses Yandex Cloud services in Russia for storage and code delivery, and Robokassa for payments. Each receives data for its own task and acts under instructions or on its own lawful basis. External websites have separate policies.
 
-Russian data localisation requirements must be considered for Russian citizens. Foreign hosts may process technical data abroad. Before transferring personal data across borders, the controller must establish the legal basis, required notices and safeguards. Language choice does not determine where data is processed.
+Russian data localisation requirements must be considered for Russian citizens. Foreign hosts may process technical data abroad. The legal basis, required notices and safeguards must be checked before any cross-border transfer. Language choice does not determine where data is processed.
 
 ## Your rights
 
 You can ask for information and a copy of your data, correction, restriction, cessation of processing or erasure where applicable. You may withdraw consent without affecting prior lawful processing. Where the GDPR applies, you may also have rights to object, restrict processing or request data portability.
 
-[Contact the controller](contact). Identify the course and describe your request. Never send a password, one-time code or access key. We may need to confirm your identity to protect your data. You may contact Roskomnadzor, your competent data protection authority or a court.
+[Contact the service provider](contact). Identify the course and describe your request. Never send a password, one-time code or access key. We may need to confirm your identity to protect your data. You may contact Roskomnadzor, your competent data protection authority or a court.
 
 # cookies | Cookies | Cookies and browser storage
 
@@ -175,7 +173,7 @@ This consent only covers linking your email address to a specific course. To lin
 
 ## What I agree to
 
-I ask the provider identified in the [provider details](offer) to use my email only to confirm the link and recover access to my selected course. The provider may receive the address, send and verify a one-time code, link a protected identifier to my order and remove that link. This consent does not cover advertising.
+I ask the service provider listed under [About us](contact) to use my email only to confirm the link and recover access to my selected course. The provider may receive the address, send and verify a one-time code, link a protected identifier to my order and remove that link. This consent does not cover advertising.
 
 When email delivery is enabled, the address and code are sent to Yandex Cloud’s email service. A one-time code is valid for 10 minutes. The server records the consent version and confirmation time. The order record does not store my email in plain text.
 

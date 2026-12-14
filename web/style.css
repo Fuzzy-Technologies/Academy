@@ -170,6 +170,7 @@ iframe {display:none}
 .course-overview {font-size:1rem}
 .course-lead {display:grid;grid-template-columns:1.32fr 1fr;align-items:center;gap:2rem;margin-block:1rem 2rem}
 .course-lead .cover img {height:auto;border-radius:12px}
+.course-lead .row {margin-bottom:0}
 .course-lead .btn {padding-inline:1.4rem}
 .course-overview .demo-info {padding-left:1rem;border-left:2px solid var(--pink);font-size:.92rem}
 .course-outline h3 {color:var(--green);margin:1.5rem 0 .4rem}
@@ -177,7 +178,7 @@ iframe {display:none}
   display:grid;grid-template-columns:2rem minmax(0,1fr) max-content;gap:1rem;align-items:baseline;
   padding:.9rem 0;border-bottom:1px solid var(--border-soft);color:var(--text);font-size:.94rem;text-shadow:none
 }
-.outline-step strong {display:block;color:var(--text-strong);font-size:1rem}
+.outline-step strong {display:block;margin-bottom:.2rem;color:var(--text-strong);font-size:1rem}
 .outline-step .num,.outline-step .pass-mark {color:var(--cyan)}
 .outline-step .pass-mark {display:block;margin-top:.25rem}
 .outline-step .duration {font-size:.875rem;color:var(--muted)}
