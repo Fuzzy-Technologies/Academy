@@ -900,6 +900,63 @@ def test_FirstVisitAndPrivacy(tmp_path):
         expect(blocked.locator("#check")).to_be_visible()
 
 
+def test_MobileStorageNotice(tmp_path):
+    """Keep first-visit content and focused actions clear of the notice, including after dismissal."""
+
+    routes = (("shop", ".book-copy h2", ".edition a"), ("catalog", ".section-title h1", "[data-start]"),
+              ("zero/flash", "#body", "#check"))
+
+    with Running(tmp_path) as (server, browser):
+        for lang in ("ru", "en"):
+            for theme in ("dark", "light"):
+                for route, content, action in routes:
+                    page = browser.new_page(viewport={"width": 375, "height": 900}, is_mobile=True,
+                                            has_touch=True, reduced_motion="reduce")
+
+                    if theme == "light":
+                        page.add_init_script("localStorage.setItem('theme', 'light')")
+
+                    page.goto(server.origin + f"/?lang={lang}#{route}")
+                    target = page.locator(action).first
+                    expect(target).to_be_visible()
+                    expect(page.locator("html")).to_have_attribute("data-theme", theme)
+                    page.evaluate("document.fonts.ready")
+                    strip = page.locator(".storage-strip")
+                    details = strip.locator("a:visible")
+                    dismiss = strip.locator("button:visible")
+                    expect(strip).to_be_in_viewport(ratio=1)
+                    expect(details).to_be_in_viewport(ratio=1)
+                    expect(dismiss).to_be_in_viewport(ratio=1)
+                    assert strip.bounding_box()["y"] + strip.bounding_box()["height"] <= (
+                        page.locator(content).first.bounding_box()["y"]
+                    )
+                    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                    details.focus()
+                    page.keyboard.press("Tab")
+                    expect(dismiss).to_be_focused()
+
+                    for visible in (True, False):
+                        target.focus()
+                        expect(target).to_be_focused()
+                        expect(target).to_be_in_viewport(ratio=1)
+                        assert target.evaluate("""el => {
+                            const rect = el.getBoundingClientRect();
+                            return [rect.top + 1, rect.bottom - 1].every(y =>
+                                el.contains(document.elementFromPoint(rect.x + rect.width / 2, y)));
+                        }""")
+
+                        if visible:
+                            dismiss.focus()
+                            expect(dismiss).to_be_in_viewport(ratio=1)
+                            page.keyboard.press("Enter")
+                            expect(strip).to_be_hidden()
+
+                    page.reload()
+                    expect(target).to_be_visible()
+                    expect(strip).to_be_hidden()
+                    page.close()
+
+
 def test_InformationPages(tmp_path):
     """Exercise all footer destinations in both themes and with and without scripts."""
 

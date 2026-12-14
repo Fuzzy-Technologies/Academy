@@ -278,15 +278,15 @@ html[lang=en] :is(.info-footer,.storage-strip) > [lang=ru],
 .info-footer a {display:inline-flex;align-items:center;min-height:32px}
 .info-footer a:hover,.storage-strip a:hover {color:var(--pink)}
 .storage-strip {
-  position:sticky;bottom:0;z-index:5;isolation:isolate;border-top:1px solid var(--border-soft);
+  margin-bottom:1.8rem;border:1px solid var(--border-soft);border-radius:6px;
   background:var(--panel);color:var(--text);font-size:.79rem;line-height:1.45
 }
-.storage-strip > div {max-width:980px;margin:auto;padding:.42rem 1.25rem calc(.42rem + env(safe-area-inset-bottom));
+.storage-strip > div {padding:.6rem 1rem;
   display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .storage-strip button {flex:none;border:1px solid var(--border);color:var(--cyan);background:none;
   padding:.3rem .65rem;min-height:34px;text-shadow:none}
 .storage-strip a {white-space:nowrap;text-decoration:underline;text-underline-offset:.18em}
-html:has(.storage-strip:not([hidden])) {scroll-padding-bottom:6rem}
+.storage-strip span {min-width:0;overflow-wrap:anywhere}
 .information {overflow-wrap:anywhere;line-height:1.73;max-width:78ch;margin-inline:auto}
 .information .between {margin:1rem 0 2.2rem;font-size:.86rem}
 .information time {color:var(--muted)}
@@ -308,7 +308,8 @@ html[data-document=offer] .information h1+p {padding:.75rem 1rem;background:var(
 .consent-line input {height:1.1rem;width:1.1rem;flex:none;margin:.16rem 0;accent-color:var(--cyan)}
 @media(max-width:680px) {
   .info-footer nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .85rem;width:100%}
-  .storage-strip > div {gap:.75rem;padding-inline:.9rem}
+  .storage-strip > div {gap:.75rem;padding:.65rem .75rem;flex-wrap:wrap}
+  .storage-strip span {flex:1 1 11rem}
   .storage-strip {font-size:.76rem}
   .information .between {margin-bottom:1rem;font-size:.8rem}
   .information {font-size:.94rem}

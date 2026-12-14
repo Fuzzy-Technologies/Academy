@@ -164,7 +164,7 @@ def Information(public, static=False, provider_path=None):
     template = template.replace("<!-- information -->", footer)
     template = template.replace("<!-- notice-ru -->", notice_ru).replace("<!-- notice-en -->", notice_en)
     index.write_text(template, encoding="utf-8")
-    header = template[template.index("<header"):template.index("</header>") + 9]
+    header = template[template.index("<header"):template.index("</aside>") + len("</aside>")]
     bottom = template[template.index("<footer"):template.index('<dialog id="modal"')]
 
     for locale, items in pages.items():
