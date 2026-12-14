@@ -12,3 +12,13 @@ build/
 .terraform/
 *.tfplan
 *.zip
+.coverage*
+coverage/
+private/
+paid/
+*.tfvars.json
+*.tfbackend
+*.pem
+*.p12
+*.key
+.ipynb_checkpoints/

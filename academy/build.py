@@ -204,7 +204,16 @@ def Chart(values, pulses=False):
 def BuildCourse(folder, target, quarto):
     """Split public metadata, authenticated files and server-only keys."""
 
-    course = Select(Read(folder / "course.json"), "id access price label title intro steps")
+    course = Read(folder / "course.json")
+    course.setdefault("completion", "all")
+    Select(course, "id access price label title intro steps completion")
+
+    if course["completion"] not in ("all", "exam"):
+        raise ValueError("Invalid completion policy")
+
+    if course["completion"] == "exam" and sum(step["kind"] == "exam" for step in course["steps"]) != 1:
+        raise ValueError("Exam completion requires exactly one exam")
+
     slug = CheckId(course["id"])
     access = course["access"]
     free = access == "free"

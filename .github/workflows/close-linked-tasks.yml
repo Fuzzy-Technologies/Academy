@@ -1,0 +1,35 @@
+name: Complete linked Tasks
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: complete-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  complete:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Process only explicitly completed native Tasks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I tools/pr_merge_links.py

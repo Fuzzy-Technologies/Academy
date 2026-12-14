@@ -2,8 +2,8 @@
 
 import json
 import threading
-from pathlib import Path
 from contextlib import contextmanager
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -78,6 +78,21 @@ def test_MobileRetryAndRead(tmp_path):
             page.tap("#download")
 
         assert download.value.suggested_filename == "beacon-ru.ipynb"
+        page.tap('[data-step="watch"]')
+        page.check('[value="count"]')
+
+        for name, value in (("shift", "6,5"), ("radio", "9"), ("blackout", "3")):
+            page.fill(f'[name="{name}"]', value)
+
+        page.tap("#submit")
+        expect(page.locator(".success h1")).to_have_text("Экзамен сдан")
+        expect(page.locator("#progress")).to_have_text("Пройдено · 4/6")
+        expect(page.locator("main")).not_to_contain_text("Курс пройден")
+        expect(page.locator(".success .row a")).to_have_count(2)
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.tap('.success a[href="#zero/beacon"]')
+        expect(page.locator("#download")).to_be_visible()
+        expect(page.locator("#run")).to_be_hidden()
 
 
 def test_UnaidedCourse(tmp_path):
@@ -352,7 +367,8 @@ def test_FreeCourseWithoutOrder(tmp_path):
     """Serve the sanitized notebook statically, then grade without a session."""
 
     import shutil
-    from academy.build import Build, ROOT, Read, Write
+
+    from academy.build import ROOT, Build, Read, Write
 
     source, dist = tmp_path / "courses", tmp_path / "site"
     shutil.copytree(ROOT / "courses/zero", source / "open")
@@ -378,6 +394,36 @@ def test_FreeCourseWithoutOrder(tmp_path):
             page.fill(f'[name="{name}"]', value)
 
         page.click("#submit")
-        expect(page.locator(".success")).to_contain_text("Course completed")
+        expect(page.locator(".success h1")).to_have_text("Exam passed")
+        expect(page.locator("#progress")).to_have_text("Completed · 1/6")
+        expect(page.locator(".success .row a")).to_have_count(5)
         assert [url for url in calls if "/api/" in url] == [server.origin + "/api/open/exam"]
         assert not Export(server.app.db)["orders"] and not page.context.cookies()
+
+
+def test_ExamOnlyCompletion(tmp_path):
+    """Respect explicit exam-only completion while retaining actual step counts."""
+
+    import shutil
+
+    from academy.build import ROOT, Build, Read, Write
+
+    source, dist = tmp_path / "courses", tmp_path / "site"
+    shutil.copytree(ROOT / "courses/zero", source / "open")
+    path = source / "open/course.json"
+    Write(path, dict(Read(path), id="open", price="0.00", access="free", completion="exam"))
+    Build(source, dist, runtime=False)
+
+    with Running(tmp_path, dist) as (server, browser):
+        page = browser.new_page()
+        page.goto(server.origin + "/#open/watch")
+        page.check('[value="count"]')
+
+        for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
+            page.fill(f'[name="{name}"]', value)
+
+        page.click("#submit")
+        expect(page.locator(".success h1")).to_have_text("Course completed")
+        expect(page.locator("#progress")).to_have_text("Course completed · 1/6")
+        page.click(".success a")
+        expect(page.locator(".article-read-more")).to_contain_text("Review course")

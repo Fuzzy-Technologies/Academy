@@ -161,9 +161,14 @@ function syllabus(c, active) {
       <span><span class="meta">${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</span></a>`
   ).join('')}</nav>`;
 }
+function complete(c) {
+  const required = c.completion === 'exam' ? c.steps.filter(s => s.kind === 'exam') : c.steps;
+  return required.length > 0 && required.every(s => done(c,s));
+}
+const completionTitle = () => t('Course completed','Курс пройден');
 function updateProgress() {
   const count = course.steps.filter(s=>done(course,s)).length;
-  $('#progress').textContent = t('Completed','Пройдено')+` · ${count}/${course.steps.length}`;
+  $('#progress').textContent = (complete(course) ? completionTitle() : t('Completed','Пройдено'))+` · ${count}/${course.steps.length}`;
   for (const step of course.steps) {
     if (done(course,step)) $(`[data-step="${step.id}"] .num`).textContent = '✓';
   }
@@ -171,8 +176,8 @@ function updateProgress() {
 function catalog(c,status) {
   const total = c.steps.reduce((sum,s) => sum + s.minutes,0);
   const started = c.steps.some(s => done(c,s));
-  const next = c.steps.find(s => !done(c,s)) || c.steps[0];
-  const label = started ? t('Continue','Продолжить') : t('Start for free','Начать бесплатно');
+  const next = complete(c) ? c.steps[0] : c.steps.find(s => !done(c,s)) || c.steps[0];
+  const label = complete(c) ? t('Review course','Повторить курс') : started ? t('Continue','Продолжить') : t('Start for free','Начать бесплатно');
   return `<article class="article-feed-item hero">
     <a class="article-preview-link" href="${route(c,next)}" aria-label="${tr(c.title)}">
       <img class="article-preview-image" src="/coast.svg" width="600" height="355" alt="${tr(c.title)}"></a>
@@ -377,7 +382,8 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
       if (id !== generation || source !== editor.value) return;
       const success = result.ok === true;
       if (success) mark(s);
-      const note = success ? t('Both checks passed. Continue to the next step.','Обе проверки пройдены. Переходите к следующему шагу.') :
+      const note = success ? (complete(course) ? completionTitle() :
+        t('Both checks passed. Continue to the next step.','Обе проверки пройдены. Переходите к следующему шагу.')) :
         (result.failed ? `[${escapeText(result.failed)}] → ${escapeText(result.actual)}. ` : escapeText(result.error || '')) +
         ' '+tr(spec.hint);
       output.innerHTML = `<pre>${escapeText(result.output || '')}</pre>`+notice(note,success);
@@ -417,8 +423,14 @@ async function exam(s,base,id) {
       if (result.passed) {
         sessionStorage.removeItem(draft);
         mark(s);
+        const finished = complete(course);
+        const remaining = course.steps.filter(step => !done(course,step));
+        const title = finished ? completionTitle() : t('Exam passed','Экзамен сдан');
+        const next = finished ? '' : `<p>${t('Steps left to complete this course','Осталось пройти для завершения курса')} · ${remaining.length}</p>
+          <div class="row">${remaining.map(step=>link(course,step,tr(step.title))).join('')}</div>
+          <p class="small">${storageNote()}</p>`;
         $('#body').innerHTML = `<div class="success"><div class="seal">✓</div>
-          <h1>${t('Course completed','Курс пройден')}</h1><h3>${tr(course.title)}</h3><p>${summary}</p>
+          <h1>${title}</h1><h3>${tr(course.title)}</h3><p>${summary}</p>${next}
           <a class="btn" href="#catalog">${t('Back to catalog','В каталог')}</a></div>`;
       } else {
         const links = result.review.map(key => course.steps.find(a=>a.id===key)).map(a=>link(course,a,tr(a.title)));

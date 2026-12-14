@@ -1,5 +1,6 @@
 {
   "id": "zero",
+  "completion": "all",
   "price": "10.00",
   "title": {
     "en": "The lighthouse signal",

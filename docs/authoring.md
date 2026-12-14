@@ -1,13 +1,17 @@
 # Adding a course
 
-The authoring unit is a folder under `courses/` in this private repository.
+The authoring unit is a folder under `courses/` for public course sources.
 English is the source. Adapt the localized fields in Russian in the same commit.
 Use a stable ID that starts with a lowercase ASCII letter and contains only
 lowercase letters, digits and hyphens. Never recycle an ID for a different product.
 
 ## Choose the delivery policy
 
-Store Python source, course JSON and original notebooks in private Git. Select both
+Commit only materials intended for public download. Course 0 is a synthetic
+fixture, including its answers. Keep any non-public originals, tests and paid
+content in a separate private authoring system. Use an isolated build outside
+this repository for such inputs. Before the first push enable the local index
+check described in [Contributing](../CONTRIBUTING.md). Select both
 `access` and `price` in the manifest. The build rejects unknown modes and
 contradictory prices. The browser never receives repository credentials.
 
@@ -17,10 +21,19 @@ contradictory prices. The browser never receives repository credentials.
 | demo | 10.00 in Course 0 | All practice lessons and a bilingual warning | Test-only labs and exam |
 | paid | Positive RUB, two decimal places | Catalog, outline and the first lesson | Later lessons, labs and exam |
 
-The exam key stays in the server bundle in every mode. A free course never
+Student builds omit exam keys in every mode. A public source file remains readable on GitHub. A free course never
 creates a checkout session. The pilot has no live payment adapter, including
 for the paid tier. Changing a published free item to paid cannot retract
 earlier downloads. Use a new product ID for a different product.
+
+## Completion
+
+The optional course field `completion` defaults to `all`. Course 0 uses this
+rule. Passing the exam with two skipped labs shows the score and links to the
+remaining steps. The student can finish them in either order. The alternative
+`exam` requires exactly one exam and treats a passing grade as completion
+while still reporting actual step counts. The browser remembers progress on
+the current device. It is not proof of identity or certification.
 
 ## Try a second product locally
 

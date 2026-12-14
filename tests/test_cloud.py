@@ -53,11 +53,14 @@ def test_PostboxAdapter(monkeypatch):
 
     import sys
     from types import SimpleNamespace
+
     from academy.recovery import Message
 
     sent = []
 
     def Post(url, **options):
+        """Capture the outgoing envelope without sending email."""
+
         sent.append((url, options))
 
         return SimpleNamespace(status_code=200)
@@ -76,3 +79,41 @@ def test_PostboxAdapter(monkeypatch):
         message = request["json"]["Content"]["Simple"]
         assert message["Body"]["Text"]["Data"].startswith("abc\n")
         assert ("Подтвердите" if lang == "ru" else "Recover") in message["Subject"]["Data"]
+
+
+def test_TransactionBoundaries():
+    """Reject truncated exports, commit successful reads and roll back failed work."""
+
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import pytest
+
+    session = Mock()
+    transaction = session.transaction.return_value
+    pool = Mock()
+    pool.retry_operation_sync.side_effect = lambda operation: operation(session)
+    database = cloud.Ydb.__new__(cloud.Ydb)
+    database.pool = pool
+    row = SimpleNamespace(v='{"id":"sample"}')
+    result = SimpleNamespace(rows=[row], truncated=False)
+    transaction.execute.return_value = [result]
+    assert database.Run(lambda tx: tx.Get("o:sample")) == {"id": "sample"}
+    transaction.commit.assert_called_once()
+    transaction.rollback.assert_not_called()
+    database.Run(lambda tx: tx.Put("o:sample", {"id": "sample"}))
+    assert transaction.execute.call_args.args[1]["$k"] == "o:sample"
+    result.rows = []
+    assert database.Run(lambda tx: tx.Get("absent")) is None
+    result.rows = [row] * 500
+    assert len(database.Run(lambda tx: tx.Orders())) == 500
+
+    for result.truncated, count in ((True, 1), (False, 501)):
+        result.rows = [row] * count
+        transaction.reset_mock()
+
+        with pytest.raises(ValueError, match="paginated"):
+            database.Run(lambda tx: tx.Orders())
+
+        transaction.rollback.assert_called_once()
+        transaction.commit.assert_not_called()

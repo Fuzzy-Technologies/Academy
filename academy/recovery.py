@@ -28,6 +28,8 @@ class Recovery:
     preview: bool = False
 
     def __post_init__(self):
+        """Reject undersized digest keys before processing any address."""
+
         if len(self.secret) < 32:
             raise ValueError("A separate random recovery secret is required")
 

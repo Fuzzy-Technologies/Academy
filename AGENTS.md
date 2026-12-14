@@ -1,5 +1,9 @@
 # Academy engineering
 
+Read [the development protocol](DEVELOPMENT_PROTOCOL.md),
+[Python style](PYTHON_CODE_STYLE.md) and [contribution checks](CONTRIBUTING.md).
+This repository and its Actions history are public. Use synthetic data only.
+
 Keep one task on a feature branch from develop and open one PR to develop.
 Record the actual commands and results in that PR. Keep master for explicit
 releases. Never deploy from a PR, publish via Pages, or touch shared folders,
@@ -11,7 +15,7 @@ EN and RU course strings. Preserve shared IDs across languages. Use Python
 UPPER_CASE constants and test_PascalCase tests. Keep framework-required names.
 Separate logical blocks with blank lines. Use Ruff for lint only.
 
-Run the checks in .github/workflows/pilot.yml. Exercise a rejected path for
+Run the checks in .github/workflows/verify.yml. Exercise a rejected path for
 every access change. Never execute submitted code on the server. Keep
 original notebooks, solutions, keys and hidden checks out of student files.
 Do not commit generated outputs, live credentials, exports or Terraform state.

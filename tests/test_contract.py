@@ -10,7 +10,7 @@ import nbformat
 import pytest
 
 from academy.api import Academy
-from academy.build import Build, DIST, ROOT, Read, Write
+from academy.build import DIST, ROOT, Build, Read, Write
 from academy.maintenance import Export, Restore, Revoke
 from academy.payments import Merchant, Refused
 from academy.store import SQLite
@@ -298,8 +298,8 @@ def test_ThreePublicationModes(tmp_path):
 def test_OptionalRecovery(tmp_path, monkeypatch):
     """Check possession, rate limiting, one-time use, unlink, restore and revocation."""
 
-    from academy.recovery import Recovery
     from academy import recovery
+    from academy.recovery import Recovery
 
     now = [2_000_000_000]
     monkeypatch.setattr(recovery.time, "time", lambda: now[0])
@@ -307,6 +307,8 @@ def test_OptionalRecovery(tmp_path, monkeypatch):
     sent = []
 
     def Device(database=path):
+        """Share a synthetic mailbox while keeping sessions separate."""
+
         client = Client(database)
         client.api.recovery = Recovery(b"z" * 32)
         client.api.deliver = sent.append
@@ -398,3 +400,98 @@ def test_DemoPriceChange(tmp_path):
     paid.Buy()
     paid.api.courses["zero"]["price"] = "10.00"
     assert paid.Send(FILE).status == 200 and json.loads(paid.Send("order").body) == {"status": "paid"}
+
+
+def test_CompletionPolicy(tmp_path):
+    """Default to all steps and refuse ambiguous exam-only courses."""
+
+    source, dist = tmp_path / "source", tmp_path / "site"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/course.json"
+    course = Read(path)
+    course.pop("completion")
+    Write(path, course)
+    Build(source, dist, runtime=False)
+    assert Read(dist / "public/catalog.json")[0]["completion"] == "all"
+
+    for policy, steps in (("other", course["steps"]), ("exam", course["steps"][:-1])):
+        Write(path, dict(course, completion=policy, steps=steps))
+
+        with pytest.raises(ValueError, match="completion"):
+            Build(source, dist, runtime=False)
+
+        assert Read(dist / "public/catalog.json")[0]["completion"] == "all"
+
+
+def test_LocalMaintenanceBoundaries(tmp_path, monkeypatch, capsys):
+    """Refuse an occupied restore target and verify the full local recovery path."""
+
+    import sys
+
+    from academy.maintenance import Main
+
+    def Invoke(path, *args):
+        """Run the command with temporary files and no external database."""
+
+        monkeypatch.setattr(sys, "argv", ["maintenance", "--db", str(path), *map(str, args)])
+        Main()
+
+    source, dest = tmp_path / "source.db", tmp_path / "copy.db"
+    snapshot, ledger = tmp_path / "snapshot.json", tmp_path / "ledger.json"
+
+    with pytest.raises(ValueError, match="Missing pilot"):
+        Invoke(source, "export")
+
+    client = Client(source)
+    key = client.Buy()
+    Invoke(source, "export")
+    data = capsys.readouterr().out
+    assert key not in data
+    order, = json.loads(data)["orders"]
+    snapshot.write_text(data, encoding="utf-8")
+    Write(ledger, {order["id"]: order})
+
+    with pytest.raises(ValueError, match="new database"):
+        Invoke(source, "restore", snapshot, ledger)
+
+    Invoke(dest, "restore", snapshot, ledger)
+    restored = Client(dest)
+    assert restored.Send("recover", key=key).status == 200
+    Invoke(dest, "revoke", order["id"])
+    assert restored.Send(FILE).status == 403
+    assert client.Send(FILE).status == 200
+
+    with pytest.raises(ValueError, match="confirmed order"):
+        Invoke(dest, "revoke", "unknown")
+
+
+def test_RuntimeIntegrity(tmp_path, monkeypatch):
+    """Use the verified local archives and refuse damaged binaries before publication."""
+
+    from academy import build
+
+    def Offline(*args, **kwargs):
+        """Fail on any attempt to refetch a cached dependency."""
+
+        pytest.fail("The build must have cached the pinned runtime and font")
+
+    cache = tmp_path / ".cache"
+    cache.mkdir()
+    target = tmp_path / "runtime"
+    target.mkdir()
+
+    for name in ("pyodide.tgz", "fira-code.tgz"):
+        shutil.copyfile(ROOT / ".cache" / name, cache / name)
+
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+    monkeypatch.setattr(build.urllib.request, "urlopen", Offline)
+    build.Runtime(target)
+    manifest = Read(target / "runtime.json")
+    assert set(manifest) == {"pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"}
+    assert all(0 < (target / part).stat().st_size <= build.PART for parts in manifest.values() for part in parts)
+
+    for name, message in (("fira-code.tgz", "Fira Code"), ("pyodide.tgz", "Pyodide")):
+        (cache / name).write_bytes(b"damaged")
+
+        with pytest.raises(ValueError, match=message):
+            build.Runtime(target)

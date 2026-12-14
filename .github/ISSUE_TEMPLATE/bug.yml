@@ -1,0 +1,20 @@
+name: Bug report
+description: Reproduce a problem with synthetic data
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: Omit credentials, recovery data, private content and personal identifiers. Report security issues privately.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps and environment
+      description: Include version, course, language, theme, browser and device where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true
