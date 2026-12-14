@@ -688,15 +688,22 @@ def test_IsolatedProviderDetails(tmp_path):
     for locale in ("en", "ru"):
         for slug in PAGES:
             text = (site / f"{slug}-{locale}.html").read_text(encoding="utf-8")
-            count = 2 if slug in ("offer", "privacy") else 1
+            count = int(slug in ("about", "offer", "privacy"))
             assert text.count(values[locale]) == count
             assert text.count(values["tax_id"]) == count
             assert text.count("mailto:contact@example.test") == count
             assert "tel:" not in text and "[identity]" not in text
             bottom = text.split("<footer")[1]
             assert bottom.count(f'href="/offer-{locale}.html"') == 1
+            assert "provider" not in bottom and "mailto:" not in bottom and "Fuzzy Technologies Academy" not in bottom
+            if slug == "about":
+                contacts = text.split('id="contacts">')[1].split("</section>")[0]
+                assert "Fuzzy Technologies Academy" in contacts and values[locale] in contacts
+                assert "mailto:contact@example.test" in contacts and f'href="/offer-{locale}.html"' in contacts
+                assert text.index('id="contacts"') < text.index('<a class="btn"')
 
-    assert (site / "index.html").read_text(encoding="utf-8").count("mailto:contact@example.test") == 2
+    index = (site / "index.html").read_text(encoding="utf-8")
+    assert values["tax_id"] not in index and "mailto:" not in index
 
     for changes in (dict(tax_id="12"), dict(en="<tag>"), dict(email="bad"), dict(home="x"),
                     dict(phone="invalid")):
@@ -709,6 +716,7 @@ def test_IsolatedProviderDetails(tmp_path):
         Provider(ROOT / "web/shop.json")
 
     site = Static(demo=True, dist=tmp_path)
+    assert (site / "index.html").read_text(encoding="utf-8") == index
 
     for file in site.glob("*.html"):
         assert "contact@example.test" not in file.read_text(encoding="utf-8")

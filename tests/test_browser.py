@@ -825,6 +825,7 @@ def test_InformationPages(tmp_path):
                 expect(page.locator(".storage-strip")).to_be_hidden()
                 assert page.url == server.origin + path
                 expect(page.locator("footer nav:visible a")).to_have_count(len(PAGES))
+                expect(page.locator("footer > :not(nav)")).to_have_count(0)
                 expect(page.locator("#buy,#restart,#transfer,#recover")).to_have_count(0)
                 assert page.evaluate("document.body.scrollWidth <= innerWidth")
                 page.click("#theme")
@@ -832,6 +833,11 @@ def test_InformationPages(tmp_path):
 
                 if slug in ("offer", "privacy"):
                     Capture(page, output / f"info-{slug}-{lang}.png")
+
+                if slug == "refunds":
+                    page.click(f'.information a[href="/about-{lang}.html#contacts"]')
+                    expect(page.locator("#contacts")).to_be_in_viewport()
+                    expect(page.locator(f'#contacts a[href="/offer-{lang}.html"]')).to_be_visible()
 
             other = "en" if lang == "ru" else "ru"
             page.click(f'.language-switch a[lang="{other}"]')

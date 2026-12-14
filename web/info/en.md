@@ -14,7 +14,7 @@ Our mathematics courses bring together original material from the Academy and th
 
 ## Contact
 
-The [Fuzzy Technologies Telegram channel](contact) is the contact point listed on our corporate website. Never post order details, email addresses, codes or access keys in public comments. For a private request, use the provider email in the footer where available, or ask for a private channel first.
+For help with courses or payments, contact us privately. Never post order details, email addresses, codes or access keys in public comments.
 
 The Academy is running a pilot. Course payments are closed.
 
@@ -84,7 +84,7 @@ The following procedure applies to future purchases under the [public offer](off
 
 ## If you cannot open the course
 
-Check the payment status and keep your receipt. Do not repeat the payment. If you have been charged, contact the provider using your order details or the email in the footer. On a new device, use your recovery key or a previously verified email address.
+Check the payment status and keep your receipt. Do not repeat the payment. If you have been charged, [contact the provider](contact). On a new device, use your recovery key or a previously verified email address.
 
 ## How to cancel
 
@@ -143,7 +143,7 @@ Russian data localisation requirements must be considered for Russian citizens. 
 
 You can ask for information and a copy of your data, correction, restriction, cessation of processing or erasure where applicable. You may withdraw consent without affecting prior lawful processing. Where the GDPR applies, you may also have rights to object, restrict processing or request data portability.
 
-Use the controller email in the footer or [other contact options](about). Identify the course and describe your request. Never send a password, one-time code or access key. We may need to confirm your identity to protect your data. You may contact Roskomnadzor, your competent data protection authority or a court.
+[Contact the controller](contact). Identify the course and describe your request. Never send a password, one-time code or access key. We may need to confirm your identity to protect your data. You may contact Roskomnadzor, your competent data protection authority or a court.
 
 # cookies | Cookies | Cookies and browser storage
 
@@ -169,7 +169,7 @@ In the server edition, the access cookie lasts up to 30 days. Keep your recovery
 
 # consent | Recovery email | Consent to use email for course access recovery
 
-[static] This demo does not collect learner email addresses or send codes. The address at the bottom of the page is for contacting the provider.
+[static] This demo does not collect learner email addresses or send codes. The address under [About us](contact) is for contacting the provider.
 
 This consent only covers linking your email address to a specific course. To link it, tick the box in the form and verify your address with the code we send you. Reading this page or paying for the course does not grant consent.
 

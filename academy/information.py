@@ -69,10 +69,10 @@ def Provider(path):
     return fields
 
 
-def Identity(locale, provider, *, footer=False):
+def Identity(locale, provider, *, about=False):
     """Distinguish the contracting party from the project and limit published fields."""
 
-    if not provider:
+    if not provider and not about:
         return ""
 
     ru = locale == "ru"
@@ -81,21 +81,27 @@ def Identity(locale, provider, *, footer=False):
               "Self-employed under the Russian professional income tax regime")
     label = "ИНН" if ru else "Russian tax ID"
     contacts = []
+    details = ""
 
-    for key, scheme in (("email", "mailto"), ("phone", "tel")):
-        if key in provider:
-            value = html.escape(provider[key])
-            contacts.append(f'<a href="{scheme}:{value}">{value}</a>')
+    if provider:
+        details = (f'<span>{role}</span><strong>{html.escape(provider[locale])}</strong>'
+                   f'<span>{status}</span><span>{label} {provider["tax_id"]}</span>')
+
+        for key, scheme in (("email", "mailto"), ("phone", "tel")):
+            if key in provider:
+                value = html.escape(provider[key])
+                contacts.append(f'<a href="{scheme}:{value}">{value}</a>')
 
     channel = "Связаться с командой" if ru else "Contact the team"
     offer = "Публичная оферта" if ru else "Public offer"
     contacts.append(f'<a href="https://t.me/fuzzy_technologies" target="_blank" rel="noopener noreferrer">{channel}</a>')
-    if footer:
+    if about:
+        details = '<span class="project-name">Fuzzy Technologies Academy</span>' + details
         contacts.append(f'<a href="/offer-{locale}.html">{offer}</a>')
 
-    return (f'<section class="provider" lang="{locale}"><span>{role}</span>'
-            f'<strong>{html.escape(provider[locale])}</strong><span>{status}</span>'
-            f'<span>{label} {provider["tax_id"]}</span><div>{"".join(contacts)}</div></section>')
+    anchor = ' id="contacts"' if about else ""
+
+    return f'<section class="provider" lang="{locale}"{anchor}>{details}<div>{"".join(contacts)}</div></section>'
 
 
 def ConsentUrl(locale):
@@ -108,7 +114,7 @@ def Copy(body, locale, static, identity, heading="h2"):
     """Render headings, paragraphs and reviewed link destinations with escaped text."""
 
     links = {page: f"/{page}-{locale}.html" for page in PAGES}
-    links.update(company=Company(locale), contact="https://t.me/fuzzy_technologies", consent=ConsentUrl(locale),
+    links.update(company=Company(locale), contact=f"/about-{locale}.html#contacts", consent=ConsentUrl(locale),
                  journal="https://history-math.org/" + ("ru/" if locale == "ru" else ""),
                  catalog=f"/?lang={locale}#catalog", shop=f"/?lang={locale}#shop")
 
@@ -141,15 +147,13 @@ def Copy(body, locale, static, identity, heading="h2"):
     return "\n".join(lines)
 
 
-def Footer(locale, pages, provider):
-    """Keep the contact route and policy links visible on every screen."""
+def Footer(locale, pages):
+    """Keep the footer independent of the provider profile."""
 
     title = "Документы и контакты" if locale == "ru" else "Information and contacts"
-    entries = [slug for slug in PAGES if slug != "offer" or not provider]
-    links = "".join(f'<a href="/{slug}-{locale}.html">{pages[slug][0]}</a>' for slug in entries)
-    details = Identity(locale, provider, footer=True)
+    links = "".join(f'<a href="/{slug}-{locale}.html">{pages[slug][0]}</a>' for slug in PAGES)
 
-    return f'{details}<nav lang="{locale}" aria-label="{title}">{links}</nav>'
+    return f'<nav lang="{locale}" aria-label="{title}">{links}</nav>'
 
 
 def Information(public, static=False, provider_path=None):
@@ -160,7 +164,7 @@ def Information(public, static=False, provider_path=None):
     pages = {locale: Load(locale) for locale in ("en", "ru")}
     provider = Provider(provider_path)
     identities = {locale: Identity(locale, provider) for locale in pages}
-    footer = "".join(Footer(lang, items, provider) for lang, items in pages.items())
+    footer = "".join(Footer(lang, items) for lang, items in pages.items())
     notice_ru = ("Браузер запоминает настройки. Хостинг может использовать cookie." if static else
                  "Для работы сайта нужны технические cookie и хранилище браузера.")
     notice_en = ("Your browser remembers settings. The host may use cookies." if static else
@@ -173,7 +177,7 @@ def Information(public, static=False, provider_path=None):
 
     for locale, items in pages.items():
         ru = locale == "ru"
-        end = bottom.replace(footer, Footer(locale, items, provider))
+        end = bottom.replace(footer, Footer(locale, items))
         section = "Об Академии" if ru else "Academy information"
         back = "Все курсы" if ru else "All courses"
         date = "14 декабря 2026 г." if ru else "14 December 2026"
@@ -192,6 +196,9 @@ def Information(public, static=False, provider_path=None):
         for slug in PAGES:
             _, title, body = items[slug]
             content = Copy(body, locale, static, identities[locale])
+
+            if slug == "about":
+                content += "\n" + Identity(locale, provider, about=True)
 
             if slug == "privacy":
                 content += (f'\n<section id="email-consent" tabindex="-1" aria-labelledby="consent-title">'

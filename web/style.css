@@ -248,8 +248,7 @@ iframe {display:none}
 html[lang=ru] :is(.info-footer,.storage-strip) > [lang=en],
 html[lang=en] :is(.info-footer,.storage-strip) > [lang=ru],
 .storage-strip[hidden] {display:none}
-.info-footer {gap:.75rem;align-items:flex-start}
-.info-footer > span {color:var(--text);font-weight:600}
+.info-footer {padding-top:.75rem}
 .info-footer nav {display:flex;flex-wrap:wrap;column-gap:1.35rem;row-gap:.3rem}
 .info-footer a,.storage-strip a {color:var(--cyan);text-shadow:none}
 .info-footer a {display:inline-flex;align-items:center;min-height:32px}
@@ -303,4 +302,5 @@ html[data-document=offer] .information h1+p {padding:.75rem 1rem;background:var(
 .provider strong {color:var(--text-strong);font-size:1rem}
 .provider > div {display:flex;flex-wrap:wrap;column-gap:1.35rem;margin-top:.3rem}
 .provider > div a {display:inline-flex;align-items:center;min-height:32px}
-.info-footer .provider {border-top:none;padding-top:0}
+.provider .project-name {font-weight:600;margin-bottom:.5rem}
+.provider#contacts {scroll-margin-top:1rem;break-inside:avoid}
