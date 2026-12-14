@@ -1,0 +1,47 @@
+{
+  "algebra": [
+    {
+      "source": "297db2e2183b76ad52903079c0e6585eab87377a851c8fa4704f8b3a9363ba6d/algebra-cover.png",
+      "file": "journal-algebra-cover.webp",
+      "sha256": "304e0a1376026fd70f79c7461084ce35a4aab09ff21b96b444f460aff222fbbf"
+    },
+    {
+      "source": "9e661e95347e25708b608f7c195b46754b5f2d07416a761b967446017fc6c7bf/algebra-gift.jpg",
+      "file": "journal-algebra-gift.webp",
+      "sha256": "16f2728d4ec0750aee939723b479309c11290378cb1b6a675efdb09a0f1bb166"
+    },
+    {
+      "source": "6b1a7e48de3bedc61777916c780e825f3a05f25dc3148370e52539ecba5525db/algebra-paperback.jpg",
+      "file": "journal-algebra-paperback.webp",
+      "sha256": "8fba6c5b64377843f12387f7b338d9b840437c5ef466e45435cafa6ff1ba56c5"
+    }
+  ],
+  "history": [
+    {
+      "source": "979bfef7786c2c5d60a2771d13edd87f4460c4717ddd01abdf368b4a658126fd/history-cover.png",
+      "file": "journal-history-cover.webp",
+      "sha256": "99485b4f8e0911d315bc18c7ee5b9f234b110c8409093375bb72c9286d376675"
+    }
+  ],
+  "equations": [
+    {
+      "source": "fc1b6a5158537b6ac6d1663ed101591bb61e8bf1e1536e03519f799fe1ad002b/equations-cover.png",
+      "file": "journal-equations-cover.webp",
+      "sha256": "d29edb5f51152187caf27e3902d0e12b09debd3fdb8ac1101eca8790fb7eac25"
+    }
+  ],
+  "calendar-2026": [
+    {
+      "source": "d731bd2a29bbded2ce242830d55cbdd0c89bd2e005b1ccd8c4b545d464e782e7/calendar-2026.jpg",
+      "file": "journal-calendar-2026.webp",
+      "sha256": "2d09b1aad61b3a3bd655174fb69dbafd35b0ec4f0523ac4a0c8e5a9687354f69"
+    }
+  ],
+  "road-of-life": [
+    {
+      "source": "498b71373bd11f5a80688b9cb0d759ba2d07b1a1808221379759efad02cb9c84/road-of-life.jpg",
+      "file": "journal-road-of-life.webp",
+      "sha256": "ae4bed9ac5a49f5c843abbf0122a2086e618eefd5bc94659bd5a4a9c499aebb2"
+    }
+  ]
+}

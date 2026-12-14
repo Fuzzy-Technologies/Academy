@@ -77,6 +77,7 @@ jobs:
           python -m mypy
           node --check web/app.js
           node --check web/effects.js
+          node --check web/shop.js
           python -m academy.build
           python -m academy.package
           python -m coverage run --branch -m pytest -q
@@ -107,8 +108,37 @@ jobs:
             terraform -chdir="$directory" validate
           done
 
+  windows:
+    needs: policy
+    if: needs.policy.outputs.pilot == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - name: Check both Windows provider locks without cloud credentials or state
+        shell: bash
+        run: |
+          set -eu
+          python -m pip install -r requirements-build.txt
+          python -m academy.build
+          python -m academy.package
+          for directory in infra/bootstrap infra; do
+            terraform -chdir="$directory" init -backend=false -lockfile=readonly -input=false
+            terraform -chdir="$directory" validate
+          done
+          git diff --exit-code -- infra
+
   verify:
-    needs: [policy, application]
+    needs: [policy, application, windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -118,9 +148,10 @@ jobs:
           POLICY: ${{ needs.policy.result }}
           PILOT: ${{ needs.policy.outputs.pilot }}
           APPLICATION: ${{ needs.application.result }}
+          WINDOWS: ${{ needs.windows.result }}
         run: |
           test "$POLICY" = success
-          case "$PILOT:$APPLICATION" in
-            true:success|false:skipped) exit 0 ;;
+          case "$PILOT:$APPLICATION:$WINDOWS" in
+            true:success:success|false:skipped:skipped) exit 0 ;;
             *) exit 1 ;;
           esac

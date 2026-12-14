@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 355">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#55e7ff" opacity=".14"/>
+    </pattern>
+    <radialGradient id="sky" cx="47%" cy="45%" r="62%">
+      <stop stop-color="#3e3377"/><stop offset="1" stop-color="#0b182c"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" x2="1" y1=".1" y2=".6">
+      <stop stop-color="#ffecb3"/><stop offset=".43" stop-color="#f8b25e"/>
+      <stop offset=".76" stop-color="#c25e57"/><stop offset="1" stop-color="#ffe2a6"/>
+    </linearGradient>
+    <linearGradient id="ice" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#e0fbff"/><stop offset=".5" stop-color="#6ceaff"/><stop offset="1" stop-color="#2373be"/>
+    </linearGradient>
+    <linearGradient id="rose" x2=".3" y2="1">
+      <stop stop-color="#ff8bbb"/><stop offset=".6" stop-color="#ed48be"/><stop offset="1" stop-color="#9d45cb"/>
+    </linearGradient>
+    <clipPath id="scope"><circle cx="330" cy="177" r="151"/></clipPath>
+    <path id="star" d="M0 -7 2 -2 7 0 2 2 0 7 -2 2 -7 0 -2 -2Z"/>
+    <path id="tick" d="M330 11v7"/>
+  </defs>
+  <rect width="600" height="355" fill="#08101d"/>
+  <rect width="600" height="355" fill="url(#grid)"/>
+  <circle cx="330" cy="177" r="151" fill="url(#sky)" stroke="#55e7ff" opacity=".95"/>
+  <g stroke="#55e7ff" fill="none">
+    <circle cx="330" cy="177" r="166" opacity=".37"/>
+    <path opacity=".5" d="M330 0V355M65 177H552" stroke-dasharray="3 5"/>
+    <circle cx="330" cy="177" r="160" opacity=".45" stroke-dasharray="1 9.05" stroke-width="4"/>
+    <use href="#tick" transform="rotate(0 330 177)"/>
+    <use href="#tick" transform="rotate(30 330 177)"/>
+    <use href="#tick" transform="rotate(60 330 177)"/>
+    <use href="#tick" transform="rotate(90 330 177)"/>
+    <use href="#tick" transform="rotate(120 330 177)"/>
+    <use href="#tick" transform="rotate(150 330 177)"/>
+    <use href="#tick" transform="rotate(180 330 177)"/>
+    <use href="#tick" transform="rotate(210 330 177)"/>
+    <use href="#tick" transform="rotate(240 330 177)"/>
+    <use href="#tick" transform="rotate(270 330 177)"/>
+    <use href="#tick" transform="rotate(300 330 177)"/>
+    <use href="#tick" transform="rotate(330 330 177)"/>
+  </g>
+  <g fill="#55e7ff">
+    <use href="#star" x="137" y="130"/><use href="#star" x="501" y="87"/>
+    <path d="M79 255h8m-4-4v8m442-125h9m-4-4v8M220 40h8m-4-4v8" stroke="#55e7ff"/>
+    <circle cx="468" cy="308" r="2"/><circle cx="178" cy="287" r="2.5"/><circle cx="520" cy="251" r="2"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g clip-path="url(#scope)">
+      <path d="M183 115H477M183 144H477M183 173H477M183 202H477M183 231H477M183 260H477M200 25V331M235 25V331M270 25V331M305 25V331M340 25V331M375 25V331M410 25V331M445 25V331" stroke="#827fe1" opacity=".4"/>
+      <path d="M165 210 203 186 230 195 284 140 340 177 421 133 463 154 507 116" stroke="#ff6bd9" stroke-width="3"/>
+      <path d="M277 315v-51q0-24 29-29h104q29 5 29 29v51Z" fill="#18385f" stroke="#55e7ff" stroke-width="3"/>
+      <path d="M313 319v-69l44 16 42-16v69Z" fill="url(#ice)"/>
+      <path d="M334 282h45v25h-45z" fill="#13325c"/>
+      <path d="M342 290h12m-12 8h26" stroke="#5dff8d" stroke-width="3"/>
+      <path d="M330 221h53v20l-26 13-27-13Z" fill="#182c50" stroke="#55e7ff" stroke-width="2"/>
+    </g>
+    <g transform="translate(356 160) rotate(-8)">
+      <path d="M0-57v-29" stroke="#ff97de" stroke-width="4"/>
+      <circle cy="-91" r="10" fill="#ff5bd8" stroke="#ffe0ff" stroke-width="3"/>
+      <rect x="-100" y="-22" width="200" height="55" rx="14" fill="#a466e4" stroke="#82e4ff" stroke-width="3"/>
+      <rect x="-84" y="-57" width="168" height="124" rx="42" fill="url(#ice)" stroke="#d7faff" stroke-width="3"/>
+      <rect x="-71" y="-32" width="142" height="77" rx="34" fill="#0b1530" stroke="#3b4788" stroke-width="4"/>
+      <rect x="-46" y="-14" width="19" height="33" rx="9" fill="#5dffdc"/>
+      <rect x="27" y="-14" width="19" height="33" rx="9" fill="#5dffdc"/>
+      <path d="M-11 20q11 11 22 0" stroke="#5dffdc" stroke-width="4"/>
+      <path d="M-18 55h36" stroke="#295582" stroke-width="3"/>
+    </g>
+    <g stroke-width="1.7">
+      <path transform="translate(40 270)" stroke="#5dff8d" d="M0 -7V24 M-3 0H3V16H-3Z" fill="#5dff8d"/>
+      <path transform="translate(52 270)" stroke="#ff5bd8" d="M0 -8V19 M-3 0H3V11H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(64 254)" stroke="#5dff8d" d="M0 -9V35 M-3 0H3V27H-3Z" fill="#5dff8d"/>
+      <path transform="translate(76 238)" stroke="#5dff8d" d="M0 -10V24 M-3 0H3V16H-3Z" fill="#5dff8d"/>
+      <path transform="translate(88 238)" stroke="#ff5bd8" d="M0 -7V20 M-3 0H3V12H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(100 221)" stroke="#5dff8d" d="M0 -8V37 M-3 0H3V29H-3Z" fill="#5dff8d"/>
+      <path transform="translate(112 221)" stroke="#ff5bd8" d="M0 -9V14 M-3 0H3V6H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(124 227)" stroke="#ff5bd8" d="M0 -10V24 M-3 0H3V16H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(136 203)" stroke="#5dff8d" d="M0 -7V48 M-3 0H3V40H-3Z" fill="#5dff8d"/>
+      <path transform="translate(148 196)" stroke="#5dff8d" d="M0 -8V15 M-3 0H3V7H-3Z" fill="#5dff8d"/>
+      <path transform="translate(160 196)" stroke="#ff5bd8" d="M0 -9V31 M-3 0H3V23H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(172 219)" stroke="#ff5bd8" d="M0 -10V17 M-3 0H3V9H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(184 228)" stroke="#ff5bd8" d="M0 -7V26 M-3 0H3V18H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(196 240)" stroke="#5dff8d" d="M0 -8V14 M-3 0H3V6H-3Z" fill="#5dff8d"/>
+      <path transform="translate(208 218)" stroke="#5dff8d" d="M0 -9V30 M-3 0H3V22H-3Z" fill="#5dff8d"/>
+      <path transform="translate(220 186)" stroke="#5dff8d" d="M0 -10V40 M-3 0H3V32H-3Z" fill="#5dff8d"/>
+      <path transform="translate(232 186)" stroke="#ff5bd8" d="M0 -7V25 M-3 0H3V17H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(244 173)" stroke="#5dff8d" d="M0 -8V38 M-3 0H3V30H-3Z" fill="#5dff8d"/>
+      <path transform="translate(256 173)" stroke="#ff5bd8" d="M0 -9V24 M-3 0H3V16H-3Z" fill="#ff5bd8"/>
+      <path transform="translate(268 164)" stroke="#5dff8d" d="M0 -10V33 M-3 0H3V25H-3Z" fill="#5dff8d"/>
+    </g>
+    <path d="M37 301C113 260 121 198 175 229S240 190 265 190" stroke="#ffe391" stroke-width="2"/>
+  </g>
+  <use href="#star" x="252" y="90" fill="#5dff8d"/>
+</svg>

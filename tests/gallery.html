@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuzzy Technologies Academy · Курс № 0</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.5 system-ui;margin:0;background:#07090d;color:#edf7fa}
+main{width:min(1366px,96%);margin:1rem auto}h1{font-size:1.4rem;color:#55e7ff}
+nav{display:flex;flex-wrap:wrap;gap:.6rem;position:sticky;top:0;padding:1rem 0;background:#07090dec}
+select,button{padding:.65rem;background:#101820;border:1px solid #55e7ff77;color:#edf7fa;border-radius:4px;font:inherit}
+button[aria-pressed=true]{color:#ff5bd8;border-color:currentColor}img,video{display:block;max-width:100%;margin:auto}
+a{color:#ff5bd8}button{cursor:pointer}p{color:#a7bac5}#shot[hidden],video[hidden]{display:none}
+</style>
+<main>
+<h1>Fuzzy Technologies Academy · Курс № 0</h1>
+<nav>
+<button data-step="01-catalog">Каталог</button>
+<button data-step="08-shop">Магазин</button>
+<button data-step="09-overview">О курсе</button>
+<button data-step="02-lesson">Вспышки</button>
+<button data-step="04-silence">Ноль</button>
+<button data-step="05-fractions">Дроби</button>
+<button data-step="03-lab">Python 1</button>
+<button data-step="06-drift">Python 2</button>
+<button data-step="07-exam">Экзамен</button>
+<select aria-label="Экран" id="device"><option value="desktop">1366 px</option><option value="mobile">375 px</option></select>
+<select aria-label="Язык" id="lang"><option>RU</option><option>EN</option></select>
+<select aria-label="Тема" id="theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select>
+<button data-step="video">Запись глитча</button>
+</nav>
+<p id="note"></p>
+<img id="shot" alt="Снимок страницы курса">
+<video hidden controls muted playsinline src="catalog.webm"></video>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let current="01-catalog";
+function show(){
+  const video=current==="video";
+  $('video').hidden=!video;
+  $('#shot').hidden=video;
+  if(!video){
+    $('video').pause();
+    $('#shot').src=[$('#device').value,$('#lang').value.toLowerCase(),$('#theme').value,current].join('-')+'.png';
+  }
+  $('#note').textContent=video?'Запись Chromium. Обложка, переход к уроку, увеличение рисунка и режим уменьшенного движения.':'Снимок страницы в Chromium. Выберите экран, ширину, язык и тему.';
+  for(const button of document.querySelectorAll('button'))button.setAttribute('aria-pressed',String(current===button.dataset.step));
+}
+document.querySelectorAll('button').forEach(button=>button.onclick=()=>{current=button.dataset.step;show()});
+document.querySelectorAll('select').forEach(el=>el.onchange=()=>{if(current==='video')current='01-catalog';show()});
+show();
+</script>
+</html>
