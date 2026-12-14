@@ -20,9 +20,17 @@
     "en": "Decode the light signal, write a Python function and find out which channel the lighthouse keeper is calling on.",
     "ru": "Расшифруйте световой сигнал, напишите функцию на Python и определите, на каком канале смотритель маяка ждёт ответа."
   },
+  "overview": {
+    "en": "Fog has settled over Lumen Island. The lighthouse keeper is flashing the number of a radio channel. Read the watch log, work out the pattern and write a Python function to decode the next signal.",
+    "ru": "Остров Люмен окутал туман. Смотритель маяка передаёт вспышками номер радиоканала. Вы разберётесь в записях вахтенного журнала, найдёте закономерность и напишете на Python функцию, которая расшифрует следующий сигнал."
+  },
   "steps": [
     {
       "id": "flash",
+      "summary": {
+        "en": "Find the mean number of flashes per interval.",
+        "ru": "Рассчитайте среднее число вспышек за один интервал."
+      },
       "kind": "lesson",
       "minutes": 3,
       "title": {
@@ -63,6 +71,10 @@
     },
     {
       "id": "silence",
+      "summary": {
+        "en": "Distinguish a count of zero from a missing observation.",
+        "ru": "Разберитесь, чем ноль отличается от пропуска в журнале."
+      },
       "kind": "lesson",
       "minutes": 3,
       "title": {
@@ -103,6 +115,10 @@
     },
     {
       "id": "fractions",
+      "summary": {
+        "en": "Use a fractional mean to find the radio channel.",
+        "ru": "Узнайте, как по дробному среднему найти номер канала."
+      },
       "kind": "lesson",
       "minutes": 3,
       "title": {
@@ -138,6 +154,10 @@
     },
     {
       "id": "beacon",
+      "summary": {
+        "en": "Write a function and test it on two sets of readings.",
+        "ru": "Напишите функцию и проверьте её на двух наборах данных."
+      },
       "kind": "lab",
       "minutes": 6,
       "title": {
@@ -147,6 +167,10 @@
     },
     {
       "id": "drift",
+      "summary": {
+        "en": "Fix a division error that sends you to the wrong channel.",
+        "ru": "Исправьте ошибку в делении, из-за которой сбивается номер канала."
+      },
       "kind": "lab",
       "minutes": 5,
       "title": {
@@ -156,6 +180,10 @@
     },
     {
       "id": "watch",
+      "summary": {
+        "en": "Decode a new signal on your own and tune in to the keeper.",
+        "ru": "Самостоятельно расшифруйте новый сигнал и выберите канал связи."
+      },
       "kind": "exam",
       "minutes": 3,
       "title": {

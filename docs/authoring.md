@@ -40,6 +40,13 @@ optional `listed` flag defaults to true. False hides the card and shortcut,
 but direct lesson URLs still work under the original access policy.
 Visibility is not a security control.
 
+Add a bilingual `overview` field to show an introductory page at `#<course-id>`.
+The card title and cover open this page. The main action resumes unfinished work
+after a learner completes a step. Existing `#<course-id>/<step-id>` links still work.
+Each step may include a bilingual `summary`. These fields and the exam pass mark
+are public. Keep solutions and private material out of them. The overview uses
+the course order and durations and never counts as a completed step.
+
 ## Completion
 
 The optional course field `completion` defaults to `all`. Course 0 uses this

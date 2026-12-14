@@ -297,7 +297,12 @@ def BuildCourse(folder, target, quarto):
     course.setdefault("listed", True)
     course.setdefault("topic", {"en": "Practice", "ru": "Практика"})
     course.setdefault("cover", "coast")
-    Select(course, "id access price label title intro steps completion listed topic cover")
+    fields = "id access price label title intro steps completion listed topic cover"
+    if "overview" in course:
+        Select(course["overview"], "en ru")
+        fields += " overview"
+
+    Select(course, fields)
     CheckCard(course)
 
     if type(course["listed"]) is not bool:
@@ -345,6 +350,10 @@ def BuildCourse(folder, target, quarto):
 
         seen.add(key)
         base = "id kind title minutes"
+
+        if "summary" in step:
+            Select(step["summary"], "en ru")
+            base += " summary"
 
         if kind == "lesson":
             step.setdefault("samples", None)
@@ -426,6 +435,9 @@ def BuildCourse(folder, target, quarto):
 
             if type(spec["threshold"]) is not int or not 1 <= spec["threshold"] <= len(keys[key]):
                 raise ValueError("Invalid pass threshold")
+
+            if "overview" in course:
+                step["pass_mark"] = {"required": spec["threshold"], "total": len(keys[key])}
 
         else:
             spec.setdefault("display", None)

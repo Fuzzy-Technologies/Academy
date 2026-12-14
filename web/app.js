@@ -241,20 +241,69 @@ function teamTooltip() {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') $('.team-toggle')?.setAttribute('aria-expanded','false');
 });
+const duration = c => c.steps.reduce((sum,s) => sum + s.minutes,0);
+const courseHome = c => c.overview ? '#'+c.id : route(c,nextLesson(c));
+function overviewPage(c) {
+  const completed = c.steps.filter(s=>done(c,s)).length;
+  const start = complete(c) ? t('Review course','Повторить курс') :
+    completed ? t('Continue','Продолжить') : t('Start course','Начать курс');
+  const next = nextLesson(c);
+  const labs = c.steps.some(s=>s.kind==='lab');
+  const hasExam = c.steps.some(s=>s.kind==='exam');
+  const minutes = t('min','мин');
+  const sections = {
+    lesson:t('Lessons','Уроки'), lab:t('Python labs','Практикумы Python'), exam:t('Final exam','Экзамен')
+  };
+  const outline = c.steps.map((s,i)=>{
+    const section = s.kind!==c.steps[i-1]?.kind ? `<h3>${sections[s.kind]}</h3>` : '';
+    const mark = s.pass_mark;
+    return `${section}<a class="outline-step" href="${route(c,s)}" data-step="${s.id}">
+      <span class="num">${done(c,s)?'✓':String(i+1).padStart(2,'0')}</span>
+      <span><strong>${tr(s.title)}</strong>${s.summary?`<span>${tr(s.summary)}</span>`:''}
+      ${mark?`<span class="pass-mark">${t('Pass mark','Порог прохождения')} · ${mark.required} / ${mark.total}</span>`:''}</span>
+      <span class="duration">${s.minutes} ${minutes}</span></a>`;
+  }).join('');
+  return `<article class="article-content course-overview">
+    <div class="course-lead">
+      <div>
+        <p class="eyebrow">${tr(c.label)} · ${tr(c.topic)} · ${duration(c)} ${minutes}</p>
+        <h1>${tr(c.title)}</h1>
+        <p>${tr(c.overview)}</p>
+        <div class="row"><a class="btn" id="begin" href="${route(c,next)}">${start}</a>
+          <span class="small">${complete(c)?completionTitle():t('Completed','Пройдено')} · ${completed}/${c.steps.length}</span></div>
+      </div>
+      ${cover(c)}
+    </div>
+    <h2>${t('How it works','Как проходит обучение')}</h2>
+    <p>${t('Study at your own pace. Answer a question after each lesson. If you get stuck, read the hint and try again.',
+      'Учитесь в своём темпе. В конце каждого урока ответьте на вопрос. Если ошибётесь, прочитайте подсказку и попробуйте ещё раз.')}</p>
+    ${labs?`<p>${t('Use a computer for the labs. Write and run Python in your browser and check the results immediately. No installation needed.',
+      'Для практикумов понадобится компьютер. Пишите и запускайте код на Python прямо в браузере. Проверка автоматическая, устанавливать ничего не нужно.')}</p>`:''}
+    <p>${c.completion==='exam' ? t('Pass the exam to complete the course.','Чтобы завершить курс, сдайте экзамен.') :
+      t('Complete every step to finish the course.','Для завершения курса пройдите все шаги.')}
+      ${hasExam?t('You can retake the exam as often as you like.','Экзамен можно пересдавать без ограничений.'):''}</p>
+    ${c.access==='demo'?`<p class="demo-info">${warning(c)}${t('The practice checkout is simulated. No money changes hands.',
+      'Тестовая оплата проходит без списания денег.')}</p>`:''}
+    <h2 id="outline-heading">${t('Course outline','Программа курса')}</h2>
+    <nav aria-labelledby="outline-heading" class="course-outline">${outline}</nav>
+  </article>`;
+}
 function catalog(c,status) {
-  const total = c.steps.reduce((sum,s) => sum + s.minutes,0);
+  const total = duration(c);
   const started = c.steps.some(s => done(c,s));
   const next = nextLesson(c);
-  const label = complete(c) ? t('Review course','Повторить курс') : started ? t('Continue','Продолжить') : t('Start for free','Начать бесплатно');
+  const label = complete(c) ? t('Review course','Повторить курс') : started ? t('Continue','Продолжить') :
+    c.overview ? t('About the course','О курсе') : t('Start for free','Начать бесплатно');
+  const home = courseHome(c);
   return `<article class="article-feed-item hero">
-    <a class="article-preview-link" href="${route(c,next)}" aria-label="${tr(c.title)}">
+    <a class="article-preview-link" href="${home}" aria-label="${tr(c.title)}">
       ${cover(c)}</a>
     <div class="article-preview-copy">
       <div class="article-preview-meta"><span>${tr(c.label)}</span><span>${tr(c.topic)}</span>
       <span>${total} ${t('min','мин')}</span><span>${status==='paid'?t('Access granted','Доступ открыт'):money(c)}</span></div>
-      <h2><a href="${route(c,next)}">${tr(c.title)}</a></h2>
+      <h2><a href="${home}">${tr(c.title)}</a></h2>
       <p>${warning(c)}${tr(c.intro)}</p>
-      <a class="article-read-more" data-start href="${route(c,next)}">${label} →</a>
+      <a class="article-read-more" data-start href="${started?route(c,next):home}">${label} →</a>
     </div>
   </article>`;
 }
@@ -544,6 +593,7 @@ async function render() {
   const [slug,key] = location.hash.slice(1).split('/');
   const preview = slug === 'preview' ? upcoming.find(c=>c.id === key) : null;
   const selected = courses.find(c=>c.id === slug);
+  const overview = selected?.overview && !key && slug!=='catalog' ? selected : null;
   course = selected || courses[0];
   current = selected?.steps.find(s=>s.id === key);
   const recoveryCourse = current ? course : courses.find(c => c.listed && c.access !== 'free');
@@ -551,7 +601,7 @@ async function render() {
   $('#recover').onclick = () => recover(recoveryCourse);
   main.replaceChildren();
   const shopping = location.hash === '#shop';
-  const page = preview || current;
+  const page = preview || overview || current;
   document.body.classList.toggle('reading-page',Boolean(page || shopping));
   if (shopping) {
     $('#catalog').hidden = false;
@@ -564,6 +614,10 @@ async function render() {
   $('#catalog').hidden = !page;
   document.title = (page ? page.title[lang]+' · ' : '') + 'Fuzzy Technologies Academy';
   scrollTo(0,0);
+  if (overview) {
+    main.innerHTML = overviewPage(overview);
+    return;
+  }
   if (preview) {
     $('#recover').hidden = true;
     main.innerHTML = previewPage(preview);
@@ -588,7 +642,7 @@ async function render() {
       <div class="catalog-intro">
         <p class="hero-lead">${t('Original, self-paced courses by Fuzzy Technologies with practical exercises and automatic feedback.',
           'Авторские курсы от Fuzzy Technologies для самостоятельного обучения с практикой и автоматической проверкой.')}</p>
-        ${demo ? `<a class="demo-link" href="${route(demo,nextLesson(demo))}">${t('Try the demo','Открыть демо')}<span>${tr(demo.title)}</span></a>` : ''}
+        ${demo ? `<a class="demo-link" href="${courseHome(demo)}">${t('Try the demo','Открыть демо')}<span>${tr(demo.title)}</span></a>` : ''}
       </div>
       </section><div class="article-feed">${upcoming.map(previewCard).join('')}${cards.join('')}</div>`;
     teamTooltip();
@@ -601,7 +655,7 @@ async function render() {
   if (status.status==='disabled') $('#recover').hidden = true;
   if (id !== generation) return;
   main.innerHTML = `<article class="article-content">
-    <p class="eyebrow"><a href="#catalog">${tr(course.label)} · ${tr(course.title)}</a></p>
+    <p class="eyebrow"><a href="${course.overview?courseHome(course):'#catalog'}">${tr(course.label)} · ${tr(course.title)}</a></p>
     <h1>${tr(current.title)}</h1>
     <div class="quiet between"><span>${kind(current)} · ${current.minutes} ${t('min','мин')}</span>
       <span id="progress"></span></div>

@@ -57,6 +57,7 @@ def test_MobileRetryAndRead(tmp_path):
         page.goto(server.origin)
         page.tap("#ru")
         page.tap("[data-start]")
+        page.tap("#begin")
         page.tap('[value="15"]')
         page.tap("#check")
         expect(page.locator("#feedback")).to_contain_text("15")
@@ -110,6 +111,7 @@ def test_UnaidedCourse(tmp_path):
         assert page.request.get(server.origin + "/server.json").status == 404
         assert page.request.get(server.origin + "/paid/zero/beacon-en.html").status == 404
         page.click("[data-start]")
+        page.click("#begin")
         page.click('[value="3"]')
         page.click("#check")
         expect(page.locator("#feedback")).to_contain_text("Share")
@@ -243,6 +245,9 @@ def test_VisualMatrix(tmp_path):
                 page.wait_for_selector(".article-feed-item")
                 BothThemes("01-catalog")
                 page.click("[data-start]")
+                expect(page.locator(".course-outline .outline-step")).to_have_count(6)
+                BothThemes("09-overview")
+                page.click("#begin")
                 page.wait_for_selector("math")
                 page.click(".article-lightbox-trigger")
                 expect(page.locator("#zoom")).to_be_visible()
@@ -280,7 +285,7 @@ def test_VisualMatrix(tmp_path):
                 assert not errors, errors
                 page.close()
 
-    assert len(list(output.glob("*-0[1-8]-*.png"))) == 64
+    assert len(list(output.glob("*-0[1-9]-*.png"))) == 72
     (output / "index.html").write_text(Path("tests/gallery.html").read_text(encoding="utf-8"), encoding="utf-8")
 
 
@@ -303,6 +308,7 @@ def test_EffectBoundaries(tmp_path):
         page.wait_for_timeout(310)
         page.screenshot(path=output / "cover-pulse.png", full_page=True)
         page.click("[data-start]")
+        page.click("#begin")
         page.wait_for_selector("math")
         assert page.locator(".text-glitch-target, .is-corrupting").count() == 0
         page.click(".article-lightbox-trigger")
@@ -335,6 +341,7 @@ def test_EmailAcrossDevices(tmp_path):
         page.click("#ru")
         expect(page.locator(".demo")).to_contain_text("Не покупайте его")
         page.click("[data-start]")
+        page.click("#begin")
         page.click('[data-step="beacon"]')
         page.click("#buy")
         page.click("#pay")
@@ -515,6 +522,9 @@ def test_AnnouncementsAndBanner(tmp_path):
                 page.click("#catalog")
 
             page.click(".demo-link")
+            expect(page.locator("#begin")).to_have_attribute("href", "#zero/flash")
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            page.click("#begin")
             expect(page.locator(".current")).to_have_attribute("data-step", "flash")
             assert not Export(server.app.db)["orders"]
             page.close()
@@ -596,6 +606,7 @@ def test_StaticShopAndTransfer(tmp_path):
         first.keyboard.press("Escape")
         first.click("#catalog")
         first.click(".demo-link")
+        first.click("#begin")
         first.check('[value="5"]')
         first.click("#check")
         first.click('[data-step="beacon"]')
@@ -637,6 +648,7 @@ def test_StaticShopAndTransfer(tmp_path):
         Capture(second, tmp_path / "shop-en-mobile.png")
         second.tap("#catalog")
         second.tap(".demo-link")
+        second.tap("#begin")
         second.tap("#transfer")
         second.fill("#passphrase", "wrong password")
         second.set_input_files("#archive", saved)
@@ -757,7 +769,7 @@ def test_FirstVisitAndPrivacy(tmp_path):
             expect(page.locator(".section-title h1")).to_have_text(heading)
             assert page.locator(".article-feed-item h2 a").evaluate_all(
                 "items => items.map(item=>item.hash)"
-            ) == ["#preview/trading", "#preview/algebra", "#preview/data", "#preview/history", "#zero/flash"]
+            ) == ["#preview/trading", "#preview/algebra", "#preview/data", "#preview/history", "#zero"]
             expect(page.locator("footer nav:visible a")).to_have_count(6)
             expect(page.locator('footer a[href*="consent"]')).to_have_count(0)
             expect(page.locator(".storage-strip")).to_be_visible()
@@ -797,6 +809,7 @@ def test_FirstVisitAndPrivacy(tmp_path):
         expect(blocked.locator(".shop-link")).to_have_text("Наш магазин")
         blocked.click("#en")
         blocked.click(".demo-link")
+        blocked.click("#begin")
         expect(blocked.locator("#check")).to_be_visible()
 
 
@@ -847,6 +860,7 @@ def test_InformationPages(tmp_path):
             expect(page.locator(".shop-link")).to_be_visible()
             expect(page.locator("html")).to_have_attribute("lang", other)
             page.click(".demo-link")
+            page.click("#begin")
             page.click('[data-step="beacon"]')
             expect(page.locator(f'#body a[href="/offer-{other}.html"]')).to_be_visible()
             expect(page.locator(f'#body a[href="/refunds-{other}.html"]')).to_be_visible()
@@ -863,3 +877,38 @@ def test_InformationPages(tmp_path):
             plain.goto(server.origin + f"/consent-{locale}.html")
             expect(plain).to_have_url(server.origin + f"/privacy-{locale}.html#email-consent")
             expect(plain.locator("#email-consent h2")).to_be_in_viewport()
+
+
+def test_CourseOverview(tmp_path):
+    """Keep the introduction public, preserve deep links and resume unfinished work."""
+
+    with Running(tmp_path) as (server, browser):
+        page = browser.new_page(locale="ru-RU")
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.goto(server.origin + "/#zero")
+        expect(page.locator(".course-lead h1")).to_have_text("Сигнал маяка")
+        expect(page.locator(".course-lead")).to_contain_text("23 мин")
+        expect(page.locator("#begin")).to_have_text("Начать курс")
+        expect(page.locator(".course-outline h3")).to_have_text(["Уроки", "Практикумы Python", "Экзамен"])
+        expect(page.locator(".pass-mark")).to_contain_text("4 / 4")
+        expect(page.locator("#buy,#quiz,#edit,#restart,#exam,#recover:visible")).to_have_count(0)
+        assert not any("/api/" in url or "/practice/" in url or "pyodide" in url for url in requests)
+        assert not Export(server.app.db)["orders"]
+        page.click("#en")
+        page.reload()
+        expect(page.locator("#begin")).to_have_text("Start course")
+        expect(page.locator(".course-lead")).to_contain_text("0/6")
+        page.click("#begin")
+        page.check('[value="5"]')
+        page.click("#check")
+        page.click(".article-content .eyebrow a")
+        expect(page.locator(".course-lead")).to_contain_text("1/6")
+        expect(page.locator("#begin")).to_have_attribute("href", "#zero/silence")
+        page.click("#catalog")
+        expect(page.locator("[data-start]")).to_have_attribute("href", "#zero/silence")
+        page.click('.article-preview-link[href="#zero"]')
+        page.click(".course-outline [data-step=beacon]")
+        expect(page.locator("#buy")).to_be_visible()
+        expect(page.locator("#edit")).to_have_count(0)
+        assert not Export(server.app.db)["orders"]

@@ -70,9 +70,9 @@ python -m coverage run --branch -m pytest -q
 python -m coverage report --fail-under=80
 ```
 
-After pytest, open `build/screens/index.html` for the 64 captures of the catalog, shop and six steps.
+After pytest, open `build/screens/index.html` for 72 captures of the catalog, shop, course overview and six steps.
 Upstream application PRs also expose synthetic captures in `academy-screens`
-for up to 14 days. Fork runs omit this artifact. The video visits only the catalog and free lesson.
+for up to 14 days. Fork runs omit this artifact. The video visits the catalog, overview and free lesson.
 
 See the [author guide](docs/authoring.md), [operations](docs/operations.md)
 and [Russian quick start](docs/ru.md). No student or payment data is needed in CI.

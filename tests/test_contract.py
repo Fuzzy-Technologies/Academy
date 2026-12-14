@@ -220,6 +220,29 @@ def test_PublisherRefusesUnknownFields(tmp_path):
     assert not (tmp_path / "dist").exists()
 
 
+def test_OverviewMetadata(tmp_path):
+    """Derive the public pass mark from the exam and reject incomplete copy."""
+
+    source, dist = tmp_path / "sources", tmp_path / "dist"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/course.json"
+    exam = source / "zero/watch.json"
+    Write(exam, dict(Read(exam), threshold=3))
+    Build(source, dist, runtime=False)
+    final = Read(dist / "public/catalog.json")[0]["steps"][-1]
+    assert final["pass_mark"] == dict(required=3, total=4)
+    assert not {"questions", "answer", "review"}.intersection(final)
+    valid = Read(path)
+    for location, key in ((None, "overview"), (0, "summary")):
+        course = Read(path)
+        item = course if location is None else course["steps"][location]
+        item[key] = {"en": "Incomplete"}
+        Write(path, course)
+        with pytest.raises(ValueError):
+            Build(source, dist, runtime=False)
+        Write(path, valid)
+
+
 def test_UnreachableQuestionBlocksPublish(tmp_path):
     """An author mistake must not make independent completion impossible."""
 
