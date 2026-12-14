@@ -1,12 +1,21 @@
 """Exercise the API Gateway envelope without pretending to contact Yandex Cloud."""
 
 import base64
+import hashlib
+import json
+import time
+from urllib.parse import urlencode
 from zipfile import ZipFile
+
+import pytest
 
 from academy import cloud
 from academy.api import Json
-from academy.build import DIST
-from academy.package import Package
+from academy.build import DIST, Read
+from academy.package import Package, StageRoutes
+from academy.store import SQLite
+
+ORIGIN = "https://synthetic.apigw.yandexcloud.net"
 
 
 def test_EnvelopeAndFailures(monkeypatch):
@@ -31,8 +40,8 @@ def test_EnvelopeAndFailures(monkeypatch):
     result = cloud.Handler(event, None)
     assert result["statusCode"] == 200 and result["headers"]["Set-Cookie"].endswith("Secure")
     assert result["headers"]["Cache-Control"] == "no-store"
-    assert cloud.Handler({"path": "/fail"}, None)["headers"]["Location"] == "/#fail"
-    assert cloud.Handler({"path": "/success"}, None)["statusCode"] == 303
+    assert cloud.Handler({"path": "/fail", "httpMethod": "GET"}, None)["headers"]["Location"] == "/#fail"
+    assert cloud.Handler({"path": "/success", "httpMethod": "POST"}, None)["statusCode"] == 303
     assert cloud.Handler({}, None)["statusCode"] == 503
 
 
@@ -46,6 +55,34 @@ def test_FunctionAllowlist():
             "academy/__init__.py", "academy/api.py", "academy/payments.py",
             "academy/cloud.py", "academy/recovery.py", "index.py", "server.json", "requirements.txt",
         }
+
+
+def test_StageRoutes(tmp_path):
+    """Keep the loopback simulator and wildcard operations off the test gateway."""
+
+    Package()
+    routes = Read(DIST / "gateway.json")
+    expected = {"/api/result": ["post"], "/success": ["get", "post"], "/fail": ["get", "post"]}
+
+    for action in ("status", "order", "recover", "rotate", "load", "save", "mail", "verify", "unlink", "exam"):
+        expected["/api/zero/" + action] = ["post"]
+
+    for file in (DIST / "paid/zero").iterdir():
+        expected["/api/zero/files/" + file.name] = ["get"]
+
+    assert routes == expected
+    assert not (DIST / "public/gateway.json").exists()
+    free = StageRoutes([{"id": "second", "access": "free"}], tmp_path)
+    assert set(free) == {"/api/second/exam", "/api/second/status", "/api/result", "/success", "/fail"}
+
+    with pytest.raises(ValueError, match="Course 0"):
+        StageRoutes([{"id": "another", "access": "paid", "price": "10.00"}], tmp_path)
+
+    (tmp_path / "zero").mkdir()
+    (tmp_path / "zero/{path+}").touch()
+
+    with pytest.raises(ValueError, match="artifact"):
+        StageRoutes([{"id": "zero", "access": "demo", "price": "10.00"}], tmp_path)
 
 
 def test_PostboxAdapter(monkeypatch):
@@ -87,8 +124,6 @@ def test_TransactionBoundaries():
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    import pytest
-
     session = Mock()
     transaction = session.transaction.return_value
     pool = Mock()
@@ -122,13 +157,12 @@ def test_TransactionBoundaries():
         transaction.commit.assert_not_called()
 
 
-def test_CloudCheckoutRequiresInvitation(tmp_path, monkeypatch):
-    """Fail closed on an enabled test function without the private stage invitation."""
-
-    from academy.store import SQLite
+@pytest.fixture(name="stage")
+def Stage(tmp_path, monkeypatch):
+    """Use a disposable database and synthetic merchant, never a cloud SDK."""
 
     monkeypatch.chdir(DIST)
-    monkeypatch.setenv("ACADEMY_ORIGIN", "https://academy.example")
+    monkeypatch.setenv("ACADEMY_ORIGIN", ORIGIN)
     monkeypatch.setenv("ACADEMY_CHECKOUT", "robokassa-test")
     monkeypatch.setenv("ACADEMY_YDB", "stub")
     monkeypatch.setenv("ROBO_TEST_LOGIN", "shop")
@@ -140,10 +174,86 @@ def test_CloudCheckoutRequiresInvitation(tmp_path, monkeypatch):
     cloud.Service.cache_clear()
 
     try:
-        event = dict(path="/api/zero/order", httpMethod="POST", body="{}",
-                     headers={"content-type": "application/json", "origin": "https://academy.example"})
-        assert cloud.Handler(event, None)["statusCode"] == 403
-        assert not cloud.Service().db.Run(lambda tx: tx.Orders())
+        yield dict(path="/api/zero/order", httpMethod="POST", body="{}",
+                   headers={"content-type": "application/json", "origin": ORIGIN})
 
     finally:
         cloud.Service.cache_clear()
+
+
+def test_CloudCheckoutRequiresInvitation(stage):
+    """Fail closed on an enabled test function without the private stage invitation."""
+
+    assert cloud.Handler(stage, None)["statusCode"] == 403
+    assert not cloud.Service().db.Run(lambda tx: tx.Orders())
+
+
+def test_LockedGateway(stage, monkeypatch):
+    """Refuse an unapproved environment before opening the database or reading merchant settings."""
+
+    status = dict(stage, path="/api/zero/status")
+
+    for origin in ("https://unconfigured.invalid", "https://academy.example", ORIGIN + "/", ORIGIN + ":443",
+                   ORIGIN + ".example", "http://synthetic.apigw.yandexcloud.net", "https://-.apigw.yandexcloud.net"):
+        monkeypatch.setenv("ACADEMY_ORIGIN", origin)
+        assert cloud.Handler(status, None)["statusCode"] == 503
+
+    monkeypatch.setenv("ACADEMY_ORIGIN", ORIGIN)
+    monkeypatch.setenv("ACADEMY_CHECKOUT", "unknown")
+    assert cloud.Handler(status, None)["statusCode"] == 503
+    monkeypatch.setenv("ACADEMY_CHECKOUT", "disabled")
+    monkeypatch.delenv("ROBO_TEST_FIRST")
+    monkeypatch.setenv("ACADEMY_ORIGIN", "https://unconfigured.invalid")
+    assert cloud.Service().merchant is None
+    cloud.Service.cache_clear()
+    monkeypatch.setenv("ACADEMY_ORIGIN", ORIGIN)
+    result = cloud.Handler(status, None)
+    assert result["statusCode"] == 200 and json.loads(base64.b64decode(result["body"])) == {"status": "disabled"}
+    assert cloud.Handler(stage, None)["statusCode"] == 403
+    assert cloud.Handler(dict(stage, path="/api/result", headers={}), None)["statusCode"] == 403
+    assert cloud.Handler(dict(path="/api/zero/files/beacon.json", httpMethod="GET"), None)["statusCode"] == 403
+    assert not cloud.Service().db.Run(lambda tx: tx.Orders())
+
+
+def test_GatewayNotification(stage, monkeypatch, capsys):
+    """Check the signed envelope, independent order state and private file before and after confirmation."""
+
+    def Notify(amount="10.00", signature=None, extra=""):
+        """Supply a base64-encoded provider form without a learner session or browser origin."""
+
+        signed = signature or hashlib.sha256(f"{amount}:123:test-two".encode()).hexdigest()
+        form = urlencode(dict(InvId="123", OutSum=amount, SignatureValue=signed)) + extra
+        event = dict(path="/api/result", httpMethod="POST", body=base64.b64encode(form.encode()).decode(),
+                     headers={"Content-Type": "application/x-www-form-urlencoded"}, isBase64Encoded=True)
+
+        return cloud.Handler(event, None)
+
+    service = cloud.Service()
+    monkeypatch.setattr(service, "read", lambda key: (DIST / "paid" / key).read_bytes())
+    order = dict(id="123", amount="10.00", course="zero", mode="local", status="pending")
+    service.db.Run(lambda tx: tx.Put("o:123", order))
+    assert Notify()["statusCode"] == 403
+    order["mode"] = "robokassa-test"
+    service.db.Run(lambda tx: tx.Put("o:123", order))
+    session = hashlib.sha256(b"synthetic").hexdigest()
+    service.db.Run(lambda tx: tx.Put("s:" + session, dict(order="123", expires=time.time() + 60)))
+    file = dict(path="/api/zero/files/beacon.json", httpMethod="GET",
+                headers={"Cookie": "__Host-academy-zero=synthetic"})
+
+    for path in ("/success", "/fail"):
+        assert cloud.Handler(dict(stage, path=path), None)["statusCode"] == 303
+
+    assert Notify(amount="11.00")["statusCode"] == 403
+    assert Notify(signature="0" * 64)["statusCode"] == 403
+    assert Notify(extra="&InvId=123")["statusCode"] == 403
+    assert service.db.Run(lambda tx: tx.Get("o:123")) == order
+    assert cloud.Handler(file, None)["statusCode"] == 403
+    reply = Notify()
+    assert reply["statusCode"] == 200 and base64.b64decode(reply["body"]) == b"OK123"
+    assert "Set-Cookie" not in reply["headers"]
+    assert service.db.Run(lambda tx: tx.Get("o:123")) == dict(order, status="paid")
+    assert cloud.Handler(dict(file, headers={}), None)["statusCode"] == 403
+    delivered = cloud.Handler(file, None)
+    assert delivered["statusCode"] == 200
+    assert base64.b64decode(delivered["body"]) == (DIST / "paid/zero/beacon.json").read_bytes()
+    assert capsys.readouterr() == ("", "")
