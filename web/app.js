@@ -26,9 +26,9 @@ const simple = (text, id) => `<button type="button" class="sub" id="${id}">${tex
 
 const link = (c, s, label) => `<a class="btn" href="${route(c,s)}">${label} <span>→</span></a>`;
 
-async function get(url, data) {
+async function get(url, data, signal) {
   if (standalone && (data !== undefined || url.startsWith('/api/'))) throw Error('Static build');
-  const options = data === undefined ? {} : {
+  const options = data === undefined ? {signal} : {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
   };
   const response = await fetch(url,options);
@@ -416,11 +416,11 @@ function locked(status,id) {
   }
 }
 
-async function loadRuntime() {
-  const manifest = await (await get('/runtime.json')).json();
+async function loadRuntime(signal) {
+  const manifest = await (await get('/runtime.json',undefined,signal)).json();
   const files = {};
   await Promise.all(Object.entries(manifest).map(async ([name,parts]) => {
-    const bytes = await Promise.all(parts.map(async path => (await get('/'+path)).arrayBuffer()));
+    const bytes = await Promise.all(parts.map(async path => (await get('/'+path,undefined,signal)).arrayBuffer()));
     const merged = new Uint8Array(bytes.reduce((size,b)=>size+b.byteLength,0));
     let offset = 0;
     for (const part of bytes) {
@@ -431,25 +431,28 @@ async function loadRuntime() {
   }));
   return files;
 }
-async function runPython(code, spec) {
-  const view = generation;
-  const files = await loadRuntime();
-  if (view !== generation) return {};
+async function runPython(code, spec, signal, running) {
+  const files = await loadRuntime(signal);
+  signal.throwIfAborted();
   const tests = spec.examples;
   return new Promise(resolve => {
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox','allow-scripts');
     const channel = new MessageChannel();
-    const timeout = setTimeout(() => finish({error:t('Time limit reached. Check your loops.','Время вышло. Проверьте циклы.')}),20000);
+    const cancel = () => finish(null);
+    const timeout = setTimeout(() => finish({timeout:true}),20000);
     function finish(data) {
       clearTimeout(timeout);
+      signal.removeEventListener('abort',cancel);
       frame.remove();
       channel.port1.close();
-      stopRun = null;
       resolve(data);
     }
-    stopRun = () => finish({});
-    channel.port1.onmessage = e => finish(e.data);
+    signal.addEventListener('abort',cancel,{once:true});
+    channel.port1.onmessage = ({data}) => {
+      if (data.state === 'running') running();
+      else finish(data);
+    };
     frame.onload = () => frame.contentWindow.postMessage({code,files,tests,entry:spec.function},'*',[channel.port2,...Object.values(files)]);
     frame.src = '/runner.html';
     document.body.append(frame);
@@ -473,11 +476,11 @@ async function lab(s,base,id) {
       <pre><code>${escapeText(cell.source)}</code></pre>`).join('')}
     <label class="meta" for="edit">${number(cells.length)} · ${t('Your solution','Ваше решение')}</label>
     <textarea spellcheck="false" id="edit" autocapitalize="off"></textarea>
-    <div class="row"><button id="run" class="runner">▷ ${t('Run and check','Запустить и проверить')}</button>
+    <div class="row"><button id="run" class="runner" aria-controls="output">▷ ${t('Run and check','Запустить и проверить')}</button>
       ${simple('↓ .ipynb','download')}</div>
     <p class="phone small">${t('Run Python on a computer. You can read and download the notebook here.',
       'Запуск Python доступен на компьютере. Здесь можно прочитать и скачать ноутбук.')}</p>
-    <div id="output"></div>
+    <div id="output"><pre hidden></pre><div id="lab-status" role="status" aria-atomic="true" data-state="idle"></div></div>
     <details><summary>${t('Run locally on Windows, macOS or Linux','Запуск на Windows, macOS или Linux')}</summary>
     <p>${t('Install Python 3.13 or later. Open a terminal in your download folder. Run these commands, open the notebook and select Run All Cells.',
        'Установите Python 3.13 или новее. Откройте терминал в папке загрузок. Выполните команды, откройте ноутбук и выберите Run All Cells.')}</p>
@@ -487,10 +490,20 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
 .venv/bin/python -m jupyterlab</pre></details>
     <div class="row">${nextStep(s)}</div>`;
   const editor = $('#edit');
+  const button = $('#run'), output = $('#output'), log = $('#output pre'), status = $('#lab-status');
+  function feedback(state,text,lines='') {
+    status.dataset.state = state;
+    status.className = state === 'passed' ? 'notice ok' : state === 'failed' ? 'notice' : 'small';
+    status.textContent = text;
+    log.textContent = lines;
+    log.hidden = !lines;
+  }
   editor.value = academyStorage.getItem(draft) ?? edit.source;
   editor.oninput = () => {
+    stopRun?.();
     academyStorage.setItem(draft,editor.value);
-    $('#output').replaceChildren();
+    if (button.disabled) feedback('cancelled',t('Code changed. Run again to check it.','Код изменён. Запустите проверку снова.'));
+    else feedback('idle','');
   };
   $('#download').onclick = () => {
     edit.source = editor.value;
@@ -501,27 +514,47 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
     a.click();
     setTimeout(() => URL.revokeObjectURL(url),2000);
   };
-  $('#run').onclick = async event => {
-    const button = event.currentTarget;
+  button.onclick = async () => {
+    if (button.disabled || id !== generation) return;
     button.disabled = true;
-    const source = editor.value;
-    const output = $('#output');
-    output.innerHTML = notice(t('Starting Python in your browser…','Запускаем Python в браузере…'),true);
+    const source = editor.value, path = location.hash;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    stopRun = cancel;
+    const active = () => !controller.signal.aborted && id === generation &&
+      location.hash === path && editor.value === source;
+    feedback('starting',t('Starting Python in your browser…','Запускаем Python в браузере…'));
+    let started = false;
+    const running = () => {
+      if (!active()) return;
+      started = true;
+      feedback('running',t('Running your code and checking the results…','Выполняем код и проверяем результаты…'));
+    };
     try {
-      const result = await runPython([...setup.map(cell=>cell.source),source].join('\n'),spec);
-      if (id !== generation || source !== editor.value) return;
-      const success = result.ok === true;
-      if (success) mark(s);
-      const note = success ? (complete(course) ? completionTitle() :
-        spec.examples.length!==2 ? t('All checks passed.','Все проверки пройдены.') : t('Both checks passed. Continue to the next step.','Обе проверки пройдены. Переходите к следующему шагу.')) :
-        (result.failed ? `[${escapeText(result.failed)}] → ${escapeText(result.actual)}. ` : escapeText(result.error || '')) +
-        ' '+tr(spec.hint);
-      output.innerHTML = `<pre>${escapeText(result.output || '')}</pre>`+notice(note,success);
+      const code = [...setup.map(cell=>cell.source),source].join('\n');
+      const result = await runPython(code,spec,controller.signal,running);
+      if (!active()) return;
+      if (!started) throw Error('Python startup failed');
+      if (result.state === 'passed') {
+        if (!done(course,s)) mark(s);
+        const note = complete(course) ? completionTitle() : spec.examples.length!==2 ?
+          t('All checks passed.','Все проверки пройдены.') :
+          t('Both checks passed. Continue to the next step.','Обе проверки пройдены. Переходите к следующему шагу.');
+        feedback('passed',note,result.output);
+      } else {
+        const detail = result.failed ? `[${result.failed}] → ${result.actual}.` : result.error;
+        const note = result.timeout ? t('Time limit reached. Check your loops.','Время вышло. Проверьте циклы.') :
+          detail+' '+spec.hint[lang];
+        feedback('failed',note,result.output);
+      }
       output.scrollIntoView({block:'nearest'});
     } catch {
-      output.innerHTML = notice(t('Python could not start. Retry or download your notebook.',
+      if (active()) feedback('failed',t('Python could not start. Retry or download your notebook.',
         'Не удалось запустить Python. Повторите запуск или скачайте ноутбук.'));
-    } finally { button.disabled = false; }
+    } finally {
+      if (stopRun === cancel) stopRun = null;
+      button.disabled = false;
+    }
   };
 }
 async function exam(s,base,id) {
