@@ -227,6 +227,11 @@ class Academy:
 
         state = order["status"] if order else "locked"
 
+        # Do not offer a stale demo invoice after a price change. Keep existing paid rights.
+        if (order and state == "pending" and self.courses[slug]["access"] == "demo"
+                and order["amount"] != self.courses[slug]["price"]):
+            state = "locked"
+
         if action in ("mail", "verify") and self.recovery:
             result = self.recovery.Challenge(tx, slug, self.merchant.Mode(), order, payload, action == "verify")
 

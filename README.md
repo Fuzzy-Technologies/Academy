@@ -14,7 +14,7 @@ python -m academy.serve
 
 Open http://127.0.0.1:8000/ using that exact address. On Windows substitute
 `py -3.13` for `python`. Use the simulator controls to approve or decline a
-synthetic purchase. The course price of RUB 99 is a test fixture. Save the key
+synthetic purchase. The course price of RUB 10 is a test fixture. Save the key
 when shown. A valid session can replace it from the access panel. An optional verified recovery email can also restore access.
 In the local simulator use learner@example.test and read each one-time code
 from the local-only file `.local/latest-code.txt`. No mail is sent.

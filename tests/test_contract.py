@@ -68,8 +68,8 @@ def test_TestMerchantAndNotifications(tmp_path):
     assert client.Send("exam", step="watch", answers={}).status == 403
     checkout = json.loads(client.Send("order", amount="0.01").body)["checkout"]["fields"]
     invoice = checkout["InvId"]
-    assert checkout["IsTest"] == "1" and checkout["OutSum"] == "99.00"
-    assert checkout["SignatureValue"] == hashlib.sha256(f"shop:99.00:{invoice}:test-one".encode()).hexdigest()
+    assert checkout["IsTest"] == "1" and checkout["OutSum"] == "10.00"
+    assert checkout["SignatureValue"] == hashlib.sha256(f"shop:10.00:{invoice}:test-one".encode()).hexdigest()
     assert client.Send("simulate", success=True).status == 403
 
     with pytest.raises(Refused):
@@ -82,10 +82,10 @@ def test_TestMerchantAndNotifications(tmp_path):
 
         return dict(InvId=number, OutSum=amount, SignatureValue=signature)
 
-    valid = Signed(invoice, "99.000000")
+    valid = Signed(invoice, "10.000000")
 
-    for bad in [dict(valid, SignatureValue="0"*64), Signed(invoice, "1.00"), Signed("1", "99"),
-                Signed(invoice, "99.000001"), dict(valid, Shp_x="other")]:
+    for bad in [dict(valid, SignatureValue="0"*64), Signed(invoice, "1.00"), Signed("1", "10"), Signed(invoice, "99.00"),
+                Signed(invoice, "10.000001"), dict(valid, Shp_x="other")]:
         assert client.Confirm(bad).status == 403
         assert client.Send(FILE).status == 403
 
@@ -241,7 +241,7 @@ def test_ThreePublicationModes(tmp_path):
     for slug in ("free", "paid", "demo"):
         shutil.copytree(ROOT / "courses/zero", source / slug)
         path = source / slug / "course.json"
-        Write(path, dict(Read(path), id=slug, access=slug, price="0.00" if slug == "free" else "99.00"))
+        Write(path, dict(Read(path), id=slug, access=slug, price="0.00" if slug == "free" else "10.00"))
 
     Build(source, dist, runtime=False)
     catalog = {c["id"]: c for c in Read(dist / "public/catalog.json")}
@@ -286,7 +286,7 @@ def test_ThreePublicationModes(tmp_path):
 
     path = source / "demo/course.json"
 
-    for mode, price in (("other", "0.00"), ("free", "99.00"), ("paid", "0.00"), ("demo", "0.00")):
+    for mode, price in (("other", "0.00"), ("free", "10.00"), ("paid", "0.00"), ("demo", "0.00")):
         Write(path, dict(Read(path), access=mode, price=price))
 
         with pytest.raises(ValueError, match="price"):
@@ -374,3 +374,27 @@ def test_OptionalRecovery(tmp_path, monkeypatch):
     owner.api.db.Run(lambda tx: Revoke(tx, invoice))
     assert Device().Send("verify", **restore, code=sent[-1].code).status == 403
     assert other.Send(FILE).status == 403
+
+
+def test_DemoPriceChange(tmp_path):
+    """Retry a pending 99 RUB checkout on the new catalog, then preserve paid access."""
+
+    merchant = Merchant("shop", "test-one", "test-two", False)
+    path = tmp_path / "demo.db"
+    previous = Client(path, merchant=merchant)
+    previous.api.courses["zero"]["price"] = "99.00"
+    old = json.loads(previous.Send("order").body)["checkout"]["fields"]
+    assert old["OutSum"] == "99.00"
+    current = Client(path, merchant=merchant)
+    current.headers.update(previous.headers)
+    assert json.loads(current.Send("status").body)["status"] == "locked"
+    fresh = json.loads(current.Send("order").body)["checkout"]["fields"]
+    assert fresh["OutSum"] == "10.00" and fresh["IsTest"] == "1"
+    assert fresh["InvId"] != old["InvId"]
+    assert json.loads(current.Send("order").body)["checkout"]["fields"] == fresh
+
+    paid = Client(tmp_path / "existing.db")
+    paid.api.courses["zero"]["price"] = "99.00"
+    paid.Buy()
+    paid.api.courses["zero"]["price"] = "10.00"
+    assert paid.Send(FILE).status == 200 and json.loads(paid.Send("order").body) == {"status": "paid"}

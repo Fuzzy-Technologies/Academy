@@ -14,7 +14,7 @@ contradictory prices. The browser never receives repository credentials.
 | access | price | Public build | Private student bucket |
 | --- | --- | --- | --- |
 | free | 0.00 | All lessons, sanitized labs and exam prompts under the public site | None |
-| demo | 99.00 in Course 0 | All practice lessons and a bilingual warning | Test-only labs and exam |
+| demo | 10.00 in Course 0 | All practice lessons and a bilingual warning | Test-only labs and exam |
 | paid | Positive RUB, two decimal places | Catalog, outline and the first lesson | Later lessons, labs and exam |
 
 The exam key stays in the server bundle in every mode. A free course never
