@@ -17,9 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build"
 WEB = (
-    "index.html", "app.js", "style.css", "runner.html", "coast.svg", "brand.css", "effects.js",
+    "index.html", "app.js", "style.css", "runner.html", "brand.css", "effects.js",
     "team.webp", "FTech-mark-mini.svg", "FuzzyTechnologies-Logo-registered.svg",
 )
+COVERS = ("coast", "history", "algebra", "data", "trading")
 FONT = "https://registry.npmjs.org/@fontsource-variable/fira-code/-/fira-code-5.2.7.tgz"
 ARCHIVE = "https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz"
 DIGEST = "89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343"
@@ -201,12 +202,64 @@ def Chart(values, pulses=False):
     return "".join(parts) + "</svg>"
 
 
+def CheckCard(item):
+    """Keep the cover local and require both translations on every card."""
+
+    CheckId(item["id"])
+
+    if item["cover"] not in COVERS:
+        raise ValueError("Unknown catalog cover")
+
+    for field in ("title", "intro", "topic"):
+        Select(item[field], "en ru")
+
+
+def Upcoming(items, products):
+    """Validate public announcements separately from lessons and sellable products."""
+
+    ids = set()
+
+    for item in items:
+        Select(item, "id cover free related journal title topic intro description topics")
+        CheckCard(item)
+        Select(item["description"], "en ru")
+
+        if item["id"] in ids or item["id"] in products:
+            raise ValueError("Duplicate announcement or product")
+
+        ids.add(item["id"])
+
+        if any(type(item[key]) is not bool for key in ("free", "journal")):
+            raise ValueError("Expected announcement flags")
+
+        if not isinstance(item["topics"], list) or not item["topics"]:
+            raise ValueError("Expected a course outline")
+
+        for topic in item["topics"]:
+            Select(topic, "en ru")
+
+    for item in items:
+        related = item["related"]
+
+        if related is not None and (related == item["id"] or related not in ids):
+            raise ValueError("Invalid related announcement")
+
+    return items
+
+
 def BuildCourse(folder, target, quarto):
     """Split public metadata, authenticated files and server-only keys."""
 
     course = Read(folder / "course.json")
     course.setdefault("completion", "all")
-    Select(course, "id access price label title intro steps completion")
+    course.setdefault("listed", True)
+    course.setdefault("topic", {"en": "Practice", "ru": "Практика"})
+    course.setdefault("cover", "coast")
+    Select(course, "id access price label title intro steps completion listed topic cover")
+    CheckCard(course)
+
+    if type(course["listed"]) is not bool:
+        raise ValueError("Expected a catalog visibility flag")
 
     if course["completion"] not in ("all", "exam"):
         raise ValueError("Invalid completion policy")
@@ -214,7 +267,11 @@ def BuildCourse(folder, target, quarto):
     if course["completion"] == "exam" and sum(step["kind"] == "exam" for step in course["steps"]) != 1:
         raise ValueError("Exam completion requires exactly one exam")
 
-    slug = CheckId(course["id"])
+    slug = course["id"]
+
+    if slug == "preview":
+        raise ValueError("Reserved catalog route")
+
     access = course["access"]
     free = access == "free"
     dest = target / ("public/materials" if free else "paid") / slug
@@ -230,8 +287,7 @@ def BuildCourse(folder, target, quarto):
     if not course["steps"] or course["steps"][0]["kind"] != "lesson":
         raise ValueError("The introduction must be free")
 
-    for field in ("title", "intro", "label"):
-        Select(course[field], "en ru")
+    Select(course["label"], "en ru")
 
     for index, step in enumerate(course["steps"]):
         Select(step["title"], "en ru")
@@ -249,6 +305,8 @@ def BuildCourse(folder, target, quarto):
         base = "id kind title minutes"
 
         if kind == "lesson":
+            step.setdefault("samples", None)
+            step.setdefault("formula", "")
             Select(step, base + " text samples formula quiz")
             Select(step["quiz"], "id options correct question hint why")
             quiz_id = CheckId(step["quiz"]["id"])
@@ -258,9 +316,14 @@ def BuildCourse(folder, target, quarto):
 
             quizzes.add(quiz_id)
 
-            if (not isinstance(step["formula"], str) or not 1 <= len(step["samples"]) <= 8
-                    or not all(type(v) is int and 0 <= v <= 12 for v in step["samples"])):
-                raise ValueError("Expected a formula and small pulse counts")
+            samples = step["samples"]
+
+            if not isinstance(step["formula"], str):
+                raise ValueError("Expected a plain formula")
+
+            if samples is not None and (not isinstance(samples, list) or not 1 <= len(samples) <= 8
+                                        or not all(type(v) is int and 0 <= v <= 12 for v in samples)):
+                raise ValueError("Expected small pulse counts")
 
             if (not all(isinstance(v, str) for v in step["quiz"]["options"])
                     or step["quiz"]["correct"] not in step["quiz"]["options"]):
@@ -270,15 +333,16 @@ def BuildCourse(folder, target, quarto):
                 Select(step["quiz"][field], "en ru")
 
             Select(step["text"], "en ru")
-            diagram = Chart(step["samples"], pulses=True)
 
             if access == "paid" and index:
                 Write(dest / f"{key}.json", {k: step.pop(k) for k in ("text", "samples", "formula", "quiz")})
+                step["has_chart"] = samples is not None
                 chart = dest / f"{key}.svg"
             else:
                 chart = target / "public" / f"pulse-{slug}-{key}.svg"
 
-            chart.write_text(diagram, encoding="utf-8")
+            if samples is not None:
+                chart.write_text(Chart(samples, pulses=True), encoding="utf-8")
             continue
 
         Select(step, base)
@@ -361,6 +425,9 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
         for file in WEB:
             shutil.copyfile(ROOT / "web" / file, public / file)
 
+        for cover in COVERS:
+            shutil.copyfile(ROOT / "web" / f"{cover}.svg", public / f"{cover}.svg")
+
         for file in sorted(source.glob("*/course.json")):
             course, keys = BuildCourse(file.parent, target, quarto)
             if course["id"] in exams:
@@ -372,6 +439,7 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
         if not catalog:
             raise ValueError("Missing course")
 
+        Write(public / "upcoming.json", Upcoming(Read(ROOT / "web/upcoming.json"), exams))
         Write(public / "catalog.json", catalog)
         open_exams = {
             c["id"]: {key: Read(public / "materials" / c["id"] / f"{key}.json") for key in exams[c["id"]]}

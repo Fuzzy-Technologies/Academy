@@ -1,5 +1,11 @@
 {
   "id": "zero",
+  "listed": true,
+  "cover": "coast",
+  "topic": {
+    "en": "Python",
+    "ru": "Python"
+  },
   "completion": "all",
   "price": "10.00",
   "title": {

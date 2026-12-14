@@ -1,0 +1,150 @@
+[
+  {
+    "id": "history",
+    "cover": "history",
+    "free": false,
+    "related": null,
+    "journal": true,
+    "title": {
+      "en": "History of Math with Mansur",
+      "ru": "История математики с Мансуром Гильмуллиным"
+    },
+    "topic": {
+      "en": "History",
+      "ru": "История"
+    },
+    "intro": {
+      "en": "How did Babylonians count? How did people solve equations before the equals sign? Try historical problems using the methods of their time.",
+      "ru": "Как считали в Вавилоне и решали уравнения до появления знака равенства? Разберём старинные задачи так, как их решали в своё время."
+    },
+    "description": {
+      "en": "Follow the journey from clay tablets to symbolic algebra. Compare ancient solutions with modern ones and meet the people behind familiar notation.",
+      "ru": "Проследим путь от глиняных табличек до буквенной алгебры. Сравним старинные решения с современными и узнаем, чьи идеи стоят за привычными обозначениями."
+    },
+    "topics": [
+      {
+        "en": "Numbers and numeral systems of the ancient world",
+        "ru": "Числа и системы счисления древнего мира"
+      },
+      {
+        "en": "Euclid’s geometric constructions",
+        "ru": "Геометрические построения Евклида"
+      },
+      {
+        "en": "From word problems to algebraic symbols",
+        "ru": "От словесных задач к символам алгебры"
+      }
+    ]
+  },
+  {
+    "id": "algebra",
+    "cover": "algebra",
+    "free": false,
+    "related": null,
+    "journal": false,
+    "title": {
+      "en": "Algebra Fundamentals",
+      "ru": "Алгебра. Базовый курс"
+    },
+    "topic": {
+      "en": "Mathematics",
+      "ru": "Математика"
+    },
+    "intro": {
+      "en": "From sets and counting to functions and systems of equations. Based on Mansur Gilmullin’s book The Mathematician’s Bible.",
+      "ru": "От множеств и правил счёта до функций и систем уравнений. Курс по книге Мансура Гильмуллина «Библия математика»."
+    },
+    "description": {
+      "en": "Learn to express a problem in terms of sets and equations. See when a single example disproves a claim and how to prove a rule for every natural number.",
+      "ru": "Научимся переводить условие задачи на язык множеств и уравнений. Разберём, когда пример опровергает утверждение и как доказать, что правило работает для любого натурального числа."
+    },
+    "topics": [
+      {
+        "en": "Sets, logic and relations",
+        "ru": "Множества, логические операции и отношения"
+      },
+      {
+        "en": "Counting and mathematical induction",
+        "ru": "Счёт и математическая индукция"
+      },
+      {
+        "en": "Functions, numbers and systems of linear equations",
+        "ru": "Функции, числа и системы линейных уравнений"
+      }
+    ]
+  },
+  {
+    "id": "data",
+    "cover": "data",
+    "free": false,
+    "related": "algebra",
+    "journal": false,
+    "title": {
+      "en": "Algebra for Data Science",
+      "ru": "Алгебра для Data Science"
+    },
+    "topic": {
+      "en": "Data Science",
+      "ru": "Анализ данных"
+    },
+    "intro": {
+      "en": "Turn a data table into a matrix, compare observations using vectors and explore how to reduce the number of features.",
+      "ru": "Представим таблицу данных в виде матрицы, сравним объекты с помощью векторов и выясним, как сократить число признаков."
+    },
+    "description": {
+      "en": "Build on the introductory course with the linear algebra chapters of The Mathematician’s Bible. Use datasets to investigate changes of basis and find the directions in which points vary most.",
+      "ru": "Продолжим базовый курс на материале глав о линейной алгебре из «Библии математика». На примерах с данными разберём, что меняется при выборе нового базиса и как выделить главные направления разброса точек."
+    },
+    "topics": [
+      {
+        "en": "Feature vectors, norms and dot products",
+        "ru": "Векторы признаков, длины и скалярное произведение"
+      },
+      {
+        "en": "Matrices, rank and linear transformations",
+        "ru": "Матрицы, ранг и линейные преобразования"
+      },
+      {
+        "en": "Projections, eigenvectors and principal components",
+        "ru": "Проекции, собственные векторы и главные компоненты"
+      }
+    ]
+  },
+  {
+    "id": "trading",
+    "cover": "trading",
+    "free": true,
+    "related": null,
+    "journal": false,
+    "title": {
+      "en": "Automated Trading Fundamentals",
+      "ru": "Основы автоматической торговли"
+    },
+    "topic": {
+      "en": "Algorithmic trading",
+      "ru": "Алготрейдинг"
+    },
+    "intro": {
+      "en": "A free course featuring Fuzzy Technologies trading robots. Connect an Expert Advisor to MetaTrader and test it on a demo account.",
+      "ru": "Бесплатный курс на примере роботов Fuzzy Technologies. Подключим советника к MetaTrader и проверим его работу на демосчёте."
+    },
+    "description": {
+      "en": "Go from installing an Expert Advisor to reading its activity log. We plan to add labs as new robots are released and offer a course certificate after the final assessment.",
+      "ru": "Пройдём путь от установки советника до разбора журнала его работы. По мере выхода новых роботов будем добавлять практикумы. После итоговой проверки планируем выдавать сертификат о прохождении курса."
+    },
+    "topics": [
+      {
+        "en": "Install and configure an Expert Advisor in MetaTrader",
+        "ru": "Установка и настройка советника в MetaTrader"
+      },
+      {
+        "en": "Check settings in the Strategy Tester",
+        "ru": "Проверка параметров в тестере стратегий"
+      },
+      {
+        "en": "Start, monitor and stop the robot on a demo account",
+        "ru": "Запуск на демосчёте, контроль и остановка робота"
+      }
+    ]
+  }
+]

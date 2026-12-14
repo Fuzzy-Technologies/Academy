@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 355">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#55e7ff" opacity=".14"/>
+    </pattern>
+    <radialGradient id="sky" cx="47%" cy="45%" r="62%">
+      <stop stop-color="#294778"/><stop offset="1" stop-color="#0b182c"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" x2="1" y1=".1" y2=".6">
+      <stop stop-color="#ffecb3"/><stop offset=".43" stop-color="#f8b25e"/>
+      <stop offset=".76" stop-color="#c25e57"/><stop offset="1" stop-color="#ffe2a6"/>
+    </linearGradient>
+    <linearGradient id="ice" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#e0fbff"/><stop offset=".5" stop-color="#6ceaff"/><stop offset="1" stop-color="#2373be"/>
+    </linearGradient>
+    <linearGradient id="rose" x2=".3" y2="1">
+      <stop stop-color="#ff8bbb"/><stop offset=".6" stop-color="#ed48be"/><stop offset="1" stop-color="#9d45cb"/>
+    </linearGradient>
+    <clipPath id="scope"><circle cx="330" cy="177" r="151"/></clipPath>
+    <path id="star" d="M0 -7 2 -2 7 0 2 2 0 7 -2 2 -7 0 -2 -2Z"/>
+    <path id="tick" d="M330 11v7"/>
+  </defs>
+  <rect width="600" height="355" fill="#08101d"/>
+  <rect width="600" height="355" fill="url(#grid)"/>
+  <circle cx="330" cy="177" r="151" fill="url(#sky)" stroke="#55e7ff" opacity=".95"/>
+  <g stroke="#55e7ff" fill="none">
+    <circle cx="330" cy="177" r="166" opacity=".37"/>
+    <path opacity=".5" d="M330 0V355M65 177H552" stroke-dasharray="3 5"/>
+    <circle cx="330" cy="177" r="160" opacity=".45" stroke-dasharray="1 9.05" stroke-width="4"/>
+    <use href="#tick" transform="rotate(0 330 177)"/>
+    <use href="#tick" transform="rotate(30 330 177)"/>
+    <use href="#tick" transform="rotate(60 330 177)"/>
+    <use href="#tick" transform="rotate(90 330 177)"/>
+    <use href="#tick" transform="rotate(120 330 177)"/>
+    <use href="#tick" transform="rotate(150 330 177)"/>
+    <use href="#tick" transform="rotate(180 330 177)"/>
+    <use href="#tick" transform="rotate(210 330 177)"/>
+    <use href="#tick" transform="rotate(240 330 177)"/>
+    <use href="#tick" transform="rotate(270 330 177)"/>
+    <use href="#tick" transform="rotate(300 330 177)"/>
+    <use href="#tick" transform="rotate(330 330 177)"/>
+  </g>
+  <g fill="#55e7ff">
+    <use href="#star" x="137" y="130"/><use href="#star" x="501" y="87"/>
+    <path d="M79 255h8m-4-4v8m442-125h9m-4-4v8M220 40h8m-4-4v8" stroke="#55e7ff"/>
+    <circle cx="468" cy="308" r="2"/><circle cx="178" cy="287" r="2.5"/><circle cx="520" cy="251" r="2"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="280" cy="136" r="74" stroke="#62eaff" stroke-width="3" fill="#0ab4ff" fill-opacity=".29"/>
+    <circle cx="378" cy="136" r="74" stroke="#ff6adf" stroke-width="3" fill="#f539c1" fill-opacity=".33"/>
+    <path d="M329 80.55a74 74 0 0 1 0 110.9 74 74 0 0 1 0-110.9" fill="#ebc6ff" opacity=".5"/>
+    <path d="M314 131h30m-30 11h30M248 135h26m-13-13v26m126-22 20 20m0-20-20 20" stroke="#f4faff" stroke-width="5"/>
+    <g transform="translate(330 221)">
+      <path d="M-136-25-24-15 0-3 24-15 136-25 168 47 20 65 7 72H-7L-20 65-168 47Z" fill="#12263c" stroke="#55e7ff" stroke-width="4"/>
+      <path d="M-132-30Q-45-40 0-4Q42-41 132-30L157 40Q58 35 0 62Q-63 35-157 40Z" fill="#499cc6" stroke="#bce9fc" stroke-width="3"/>
+      <path d="M-121-41Q-43-42 0-4V58Q-45 26-149 30Z" fill="#b9e8fc"/>
+      <path d="M122-41Q39-42 0-4V58Q45 26 149 30Z" fill="#ecfaff"/>
+      <path d="M-110-24q60 0 91 23m-95-11q66 0 95 23m-100-10q58-1 84 13m-89 0q68-2 105 19M23 1q30-21 85-24M23 13q34-23 90-24M23 24q28-20 96-22M23 36q20-18 83-21" stroke="#437aa2" stroke-width="3"/>
+      <path d="m60 37 19-4 9 44-12-5-7 11Z" fill="url(#rose)"/>
+    </g>
+    <g transform="translate(115 244)">
+      <path d="M-79 40H93" stroke="#61ddff" stroke-width="2"/>
+      <path d="M-68-8v96m31-96v96m31-96v96m31-96v96m31-96v96" stroke="#61ddff" opacity=".25"/>
+      <path d="M-68 40V28h31V8h31v-29h31v-39h31v-51" stroke="#5dff8d" stroke-width="3"/>
+      <g fill="#5dff8d"><circle cx="-37" cy="8" r="4"/><circle cx="-6" cy="-21" r="4"/><circle cx="25" cy="-60" r="4"/><circle cx="56" cy="-111" r="4"/></g>
+    </g>
+  </g>
+  <use href="#star" x="328" y="51" fill="#ffe5ff"/>
+</svg>

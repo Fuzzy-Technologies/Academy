@@ -190,8 +190,9 @@ class Academy:
         """Allow only exact published lesson artifacts of the entitled course."""
 
         for step in self.courses[slug]["steps"]:
+            lesson_files = (".json", ".svg") if step.get("has_chart", True) else (".json",)
             suffixes = {"lab": (".json", ".svg", "-en.html", "-ru.html", "-en.ipynb", "-ru.ipynb"),
-                        "exam": (".json",), "lesson": () if "text" in step else (".json", ".svg")}.get(step["kind"], ())
+                        "exam": (".json",), "lesson": () if "text" in step else lesson_files}.get(step["kind"], ())
 
             if any(file == step["id"] + suffix for suffix in suffixes):
                 mime = TYPES[file.split(".")[-1]]

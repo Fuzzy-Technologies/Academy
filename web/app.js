@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const main = $('#view'), modal = $('#modal');
 let lang = localStorage.getItem('language') || 'en';
-let courses, course, current, generation = 0, pending, stopRun;
+let courses, upcoming, course, current, generation = 0, pending, stopRun;
 const t = (en, ru) => lang === 'ru' ? ru : en;
 const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -120,7 +120,7 @@ function emailForm(c,status,bind) {
 async function recover(c) {
   const status = await post('status',{},c);
   if (status.key) return showKey(status.key,c,status);
-  const products = courses.filter(item => item.access !== 'free');
+  const products = courses.filter(item => item.access !== 'free' && (item.listed || item === c));
   const picker = !current && products.length > 1 ?
     `<label>${t('Course','Курс')}<select id="product">${products.map(item =>
       `<option value="${item.id}" ${item===c?'selected':''}>${tr(item.title)}</option>`).join('')}</select></label>` :
@@ -173,20 +173,87 @@ function updateProgress() {
     if (done(course,step)) $(`[data-step="${step.id}"] .num`).textContent = '✓';
   }
 }
+function nextLesson(c) {
+  return complete(c) ? c.steps[0] : c.steps.find(s => !done(c,s)) || c.steps[0];
+}
+function cover(c,preview=false) {
+  return `<span class="cover">
+    <img class="article-preview-image" src="/${c.cover}.svg" width="600" height="355" alt="${tr(c.title)}">
+    ${preview ? `<span class="corner"><span class="ribbon">${t('Under construction','В разработке')}</span></span>` : ''}
+  </span>`;
+}
+function previewCard(c) {
+  const url = '#preview/'+c.id;
+  return `<article class="article-feed-item hero upcoming">
+    <a class="article-preview-link" href="${url}">${cover(c,true)}</a>
+    <div class="article-preview-copy">
+      <div class="article-preview-meta"><span>${tr(c.topic)}</span>
+        ${c.free ? `<span>${t('Free','Бесплатно')}</span>` : ''}</div>
+      <h2><a href="${url}">${tr(c.title)}</a></h2>
+      <p>${tr(c.intro)}</p>
+      <a class="article-read-more" href="${url}">${t('About the course','О курсе')}</a>
+    </div>
+  </article>`;
+}
+function previewPage(item) {
+  const related = upcoming.find(c=>c.id === item.related);
+  return `<article class="article-content announcement">
+    <p class="eyebrow">${tr(item.topic)}${item.free ? t(' · Free',' · Бесплатно') : ''}</p>
+    <h1>${tr(item.title)}</h1>
+    <div class="preview-summary">${cover(item,true)}
+      <div><p>${tr(item.intro)}</p><p>${tr(item.description)}</p></div>
+    </div>
+    <h2>${t('Planned topics','План курса')}</h2>
+    <ul>${item.topics.map(topic=>`<li>${tr(topic)}</li>`).join('')}</ul>
+    ${related ? `<p>${t('Prerequisite','Подготовка')} · <a href="#preview/${related.id}">${tr(related.title)}</a></p>` : ''}
+    ${item.journal ? `<p>${t('Journal','Журнал')} · <a href="https://history-math.org/${t('','ru/')}"
+      rel="noopener" target="_blank">${t('Mathematics with Mansur','Математика с Мансур-абый')}</a></p>` : ''}
+    <div class="row"><a class="btn" href="#catalog">${t('All courses','Все курсы')}</a></div>
+  </article>`;
+}
+function banner() {
+  return `<div class="team-banner-wrap">
+    <button class="team-toggle" type="button" aria-describedby="team-roster" aria-controls="team-roster" aria-expanded="false">
+      <img class="team-banner" src="/team.webp" width="960" height="329"
+        alt="${t('Fuzzy Technologies team','Команда Fuzzy Technologies')}">
+    </button>
+    <div class="team-banner-tooltip" id="team-roster" role="tooltip">${t(
+      'Fuzzy Technologies team · Darina — Knowledge & Engineering Practices · Eva — QA & Test Engineer · Vera — Senior Product Analyst / Product Manager · Inga — Solutions / Presales / Integration Engineer · Alice — Quant / Mathematical Research Engineer · Maria — Security / Pentest Engineer · Aina — Lab Lead / Engineering Platform & Automation Lead',
+      'Команда Fuzzy Technologies · Дарина — знания и инженерные практики · Ева — QA и тестирование · Вера — продуктовая аналитика и управление продуктом · Инга — решения, пресейл и интеграции · Алиса — количественные и математические исследования · Мария — безопасность и пентест · АИна — заведующая лабораторией, инженерная платформа и автоматизация')}</div>
+  </div>`;
+}
+function teamTooltip() {
+  const button = $('.team-toggle');
+  const wrap = $('.team-banner-wrap');
+  const toggle = open => button.setAttribute('aria-expanded',String(open));
+  wrap.onpointerenter = e => { if (e.pointerType === 'mouse') toggle(true); };
+  wrap.onpointerleave = e => {
+    if (e.pointerType === 'mouse' && !button.matches(':focus-visible')) toggle(false);
+  };
+  button.onfocus = () => { if (button.matches(':focus-visible')) toggle(true); };
+  button.onblur = () => toggle(false);
+  button.onclick = e => {
+    if (e.detail && e.pointerType === 'mouse') toggle(true);
+    else toggle(button.getAttribute('aria-expanded') !== 'true');
+  };
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') $('.team-toggle')?.setAttribute('aria-expanded','false');
+});
 function catalog(c,status) {
   const total = c.steps.reduce((sum,s) => sum + s.minutes,0);
   const started = c.steps.some(s => done(c,s));
-  const next = complete(c) ? c.steps[0] : c.steps.find(s => !done(c,s)) || c.steps[0];
+  const next = nextLesson(c);
   const label = complete(c) ? t('Review course','Повторить курс') : started ? t('Continue','Продолжить') : t('Start for free','Начать бесплатно');
   return `<article class="article-feed-item hero">
     <a class="article-preview-link" href="${route(c,next)}" aria-label="${tr(c.title)}">
-      <img class="article-preview-image" src="/coast.svg" width="600" height="355" alt="${tr(c.title)}"></a>
+      ${cover(c)}</a>
     <div class="article-preview-copy">
-      <div class="article-preview-meta"><span>${tr(c.label)}</span><span>Python</span>
+      <div class="article-preview-meta"><span>${tr(c.label)}</span><span>${tr(c.topic)}</span>
       <span>${total} ${t('min','мин')}</span><span>${status==='paid'?t('Access granted','Доступ открыт'):money(c)}</span></div>
       <h2><a href="${route(c,next)}">${tr(c.title)}</a></h2>
       <p>${warning(c)}${tr(c.intro)}</p>
-      <a class="article-read-more" href="${route(c,next)}">${label} →</a>
+      <a class="article-read-more" data-start href="${route(c,next)}">${label} →</a>
     </div>
   </article>`;
 }
@@ -196,6 +263,11 @@ function figure(url, text) {
 }
 function formula(step) {
   const label = escapeText(localNumber(step.formula));
+  if (/^\d+\/[1-9]\d*(?:\s*[+=−-]\s*\d+\/[1-9]\d*)*$/.test(step.formula)) {
+    const expression = step.formula.replace(/(\d+)\/(\d+)|([+=−-])/g, (_,top,bottom,op) =>
+      op ? `<mo>${op}</mo>` : `<mfrac><mn>${top}</mn><mn>${bottom}</mn></mfrac>`);
+    return `<math display="block" aria-label="${label}">${expression}</math>`;
+  }
   const match = /^x̄ = \(([\d +]+)\) \/ (\d+) = ([\d.]+)$/.exec(step.formula);
   if (!match) return label;
   const sum = match[1].split(' + ').map(n=>`<mn>${n}</mn>`).join('<mo>+</mo>');
@@ -209,8 +281,8 @@ function nextStep(s) {
 function lesson(s,data,image) {
   const q = data.quiz;
   $('#body').innerHTML = `<p>${tr(data.text)}</p>
-    ${figure(image,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+data.samples.join(', '))}
-    <div class="formula">${formula(data)}</div>
+    ${data.samples ? figure(image,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+data.samples.join(', ')) : ''}
+    ${data.formula ? `<div class="formula">${formula(data)}</div>` : ''}
     <h2>${t('Quick check','Проверьте себя')}</h2><p>${tr(q.question)}</p>
     <form id="quiz"><div class="row">${q.options.map(value =>
       `<label class="choice"><input required type="radio" name="${q.id}" value="${escapeText(value)}">${escapeText(localNumber(value))}</label>`).join('')}</div>
@@ -460,7 +532,9 @@ async function render() {
     $('#'+locale).setAttribute('aria-pressed',String(lang === locale));
     $('#'+locale).onclick = () => {lang=locale;localStorage.setItem('language',lang);render();};
   }
-  courses ||= await (await get('/catalog.json')).json();
+  if (!courses) {
+    [courses,upcoming] = await Promise.all(['/catalog.json','/upcoming.json'].map(async url=>(await get(url)).json()));
+  }
   if (id !== generation) return;
   if (['#success','#fail'].includes(location.hash)) {
     const back = sessionStorage.getItem('returnTo') || '#catalog';
@@ -468,18 +542,28 @@ async function render() {
     history.replaceState(null,'','/'+back);
   }
   const [slug,key] = location.hash.slice(1).split('/');
-  course = courses.find(c=>c.id === slug) || courses[0];
-  current = course.steps.find(s=>s.id === key);
-  const recoveryCourse = current ? course : courses.find(c => c.access !== 'free');
+  const preview = slug === 'preview' ? upcoming.find(c=>c.id === key) : null;
+  const selected = courses.find(c=>c.id === slug);
+  course = selected || courses[0];
+  current = selected?.steps.find(s=>s.id === key);
+  const recoveryCourse = current ? course : courses.find(c => c.listed && c.access !== 'free');
   $('#recover').hidden = !recoveryCourse || recoveryCourse.access === 'free';
   $('#recover').onclick = () => recover(recoveryCourse);
   main.replaceChildren();
-  document.body.classList.toggle('reading-page',Boolean(current));
-  $('#catalog').hidden = !current;
-  document.title = (current ? current.title[lang]+' · ' : '') + 'Fuzzy Technologies Academy';
+  const page = preview || current;
+  document.body.classList.toggle('reading-page',Boolean(page));
+  $('#catalog').hidden = !page;
+  document.title = (page ? page.title[lang]+' · ' : '') + 'Fuzzy Technologies Academy';
   scrollTo(0,0);
+  if (preview) {
+    $('#recover').hidden = true;
+    main.innerHTML = previewPage(preview);
+    return;
+  }
   if (!current) {
-    const cards = await Promise.all(courses.map(async c => {
+    const listed = courses.filter(c=>c.listed);
+    const demo = listed.find(c=>c.access==='demo');
+    const cards = await Promise.all(listed.map(async c => {
       const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
       if (state.status==='disabled') $('#recover').hidden = true;
       if (state.key) showKey(state.key,c,state);
@@ -487,13 +571,16 @@ async function render() {
     }));
     if (id !== generation) return;
     main.innerHTML = `<section class="articles-heading">
-      <p class="eyebrow">Fuzzy Technologies</p>
-      <h1>${t('Academy','Академия')}</h1>
-      <div class="team-banner-wrap"><img class="team-banner" src="/team.webp" width="960" height="329"
-        alt="${t('Fuzzy Technologies team','Команда Fuzzy Technologies')}"></div>
-      <p class="hero-lead">${t('Self-paced courses with hands-on exercises and instant feedback.',
-          'Курсы для самостоятельного обучения с практикой и автоматической проверкой.')}</p>
-      </section><div class="article-feed">${cards.join('')}</div>`;
+      <p class="eyebrow">${t('by Fuzzy Technologies','от Fuzzy Technologies')}</p>
+      <h1>${t('Course catalog','Каталог курсов')}</h1>
+      ${banner()}
+      <div class="catalog-intro">
+        <p class="hero-lead">${t('Original, self-paced courses by Fuzzy Technologies with practical exercises and automatic feedback.',
+          'Авторские курсы от Fuzzy Technologies для самостоятельного обучения с практикой и автоматической проверкой.')}</p>
+        ${demo ? `<a class="demo-link" href="${route(demo,nextLesson(demo))}">${t('Try the demo','Открыть демо')}<span>${tr(demo.title)}</span></a>` : ''}
+      </div>
+      </section><div class="article-feed">${upcoming.map(previewCard).join('')}${cards.join('')}</div>`;
+    teamTooltip();
     articleEffects.catalog();
     return;
   }

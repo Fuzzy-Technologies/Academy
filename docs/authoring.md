@@ -26,6 +26,20 @@ creates a checkout session. The pilot has no live payment adapter, including
 for the paid tier. Changing a published free item to paid cannot retract
 earlier downloads. Use a new product ID for a different product.
 
+## Catalog and announcements
+
+The catalog lists announcements in the order of `web/upcoming.json`, then
+available courses. Use a unique ID, a local SVG name from `COVERS`, bilingual
+title, topic, introduction, description and outline. The `free` flag describes
+a planned offer only. It never grants access. Announcements have their own
+`#preview/<id>` routes and cannot create orders or restore access.
+Remove the announcement and update related links when adding a real course.
+
+Set `cover` and bilingual `topic` on a course to customize the card. The
+optional `listed` flag defaults to true. False hides the card and shortcut,
+but direct lesson URLs still work under the original access policy.
+Visibility is not a security control.
+
 ## Completion
 
 The optional course field `completion` defaults to `all`. Course 0 uses this
@@ -62,8 +76,10 @@ Open its lab in a clean browser. A free notebook is served at
 ## Edit one step
 
 - For another free step, insert a copy of the lesson object in `course.json`.
-  Change its ID, quiz ID, localized text, observations, formula, options, correct
-  option, hint and explanation. The pulse diagram accepts small counts up to 12.
+  Change its ID, quiz ID, localized text, options, correct answer, hint and
+  explanation. Omit `samples` for no chart or supply 1–8 counts from 0 to 12.
+  Omit `formula` for prose. Simple expressions such as `1/2 + 1/4 = 3/4`
+  render as stacked fractions. A course can consist entirely of lessons.
   The free quiz is for practice and its answer is intentionally public.
 - A lab uses `<step>.ipynb` and `<step>.json`. Keep two localized markdown
   cells `en` and `ru`, one `data` cell beginning with a literal `flashes` list

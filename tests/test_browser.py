@@ -53,7 +53,7 @@ def test_MobileRetryAndRead(tmp_path):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
         page.goto(server.origin)
         page.tap("#ru")
-        page.tap(".article-read-more")
+        page.tap("[data-start]")
         page.tap('[value="15"]')
         page.tap("#check")
         expect(page.locator("#feedback")).to_contain_text("15")
@@ -106,7 +106,7 @@ def test_UnaidedCourse(tmp_path):
         assert page.request.get(server.origin + "/api/zero/files/beacon-en.ipynb").status == 403
         assert page.request.get(server.origin + "/server.json").status == 404
         assert page.request.get(server.origin + "/paid/zero/beacon-en.html").status == 404
-        page.click(".article-read-more")
+        page.click("[data-start]")
         page.click('[value="3"]')
         page.click("#check")
         expect(page.locator("#feedback")).to_contain_text("Share")
@@ -234,7 +234,7 @@ def test_VisualMatrix(tmp_path):
                         page.click("#theme")
 
                 BothThemes("01-catalog")
-                page.click(".article-read-more")
+                page.click("[data-start]")
                 page.wait_for_selector("math")
                 page.click(".article-lightbox-trigger")
                 expect(page.locator("#zoom")).to_be_visible()
@@ -294,7 +294,7 @@ def test_EffectBoundaries(tmp_path):
         page.wait_for_selector(".article-preview-link .is-corrupting", state="attached", timeout=8000)
         page.wait_for_timeout(310)
         page.screenshot(path=output / "cover-pulse.png", full_page=True)
-        page.click(".article-read-more")
+        page.click("[data-start]")
         page.wait_for_selector("math")
         assert page.locator(".text-glitch-target, .is-corrupting").count() == 0
         page.click(".article-lightbox-trigger")
@@ -326,7 +326,7 @@ def test_EmailAcrossDevices(tmp_path):
         page.goto(server.origin)
         page.click("#ru")
         expect(page.locator(".demo")).to_contain_text("Не покупайте его")
-        page.click(".article-read-more")
+        page.click("[data-start]")
         page.click('[data-step="beacon"]')
         page.click("#buy")
         page.click("#pay")
@@ -381,9 +381,9 @@ def test_FreeCourseWithoutOrder(tmp_path):
         calls = []
         page.on("request", lambda r: calls.append(r.url))
         page.goto(server.origin)
-        expect(page.locator(".article-preview-meta")).to_contain_text("Free")
+        expect(page.locator(".article-feed-item:not(.upcoming) .article-preview-meta")).to_contain_text("Free")
         expect(page.locator("#recover")).to_be_hidden()
-        page.click(".article-read-more")
+        page.click("[data-start]")
         page.click('[data-step="beacon"]')
         expect(page.locator("#edit")).to_be_visible()
         assert server.origin + "/materials/open/beacon-en.ipynb" in calls
@@ -426,4 +426,118 @@ def test_ExamOnlyCompletion(tmp_path):
         expect(page.locator(".success h1")).to_have_text("Course completed")
         expect(page.locator("#progress")).to_have_text("Course completed · 1/6")
         page.click(".success a")
-        expect(page.locator(".article-read-more")).to_contain_text("Review course")
+        expect(page.locator("[data-start]")).to_contain_text("Review course")
+
+
+def test_AnnouncementsAndBanner(tmp_path):
+    """Check ribbon text bounds, touch and keyboard captions, deep links and demo navigation."""
+
+    output = Path("build/screens")
+    output.mkdir(exist_ok=True)
+
+    with Running(tmp_path) as (server, browser):
+        for width, locale in ((1366, "en"), (320, "ru"), (375, "en"), (1024, "ru")):
+            mobile = width < 681
+            page = browser.new_page(viewport={"width": width, "height": 812}, has_touch=mobile,
+                                    is_mobile=mobile, reduced_motion="reduce")
+            page.goto(server.origin)
+            page.click("#" + locale)
+            expect(page.locator(".brand-name")).to_have_text("Fuzzy Technologies Academy")
+            expect(page.locator(".upcoming")).to_have_count(4)
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            assert page.evaluate("document.fonts.ready.then(()=>Array.from(document.fonts).every(f=>f.weight==='400'))")
+            expect(page.locator(".team-banner-tooltip")).to_be_hidden()
+            button = page.locator(".team-toggle")
+            tooltip = page.locator("#team-roster")
+
+            if mobile:
+                button.tap()
+            else:
+                button.hover()
+
+            expect(tooltip).to_be_visible()
+            expect(tooltip).to_contain_text("Darina" if locale == "en" else "Дарина")
+            expect(tooltip).to_contain_text("Aina" if locale == "en" else "АИна")
+            Capture(page, output / f"{width}-{locale}-team.png")
+
+            if mobile:
+                button.tap()
+            else:
+                page.mouse.move(0, 0)
+                expect(tooltip).to_be_hidden()
+                page.keyboard.press("Tab")
+                button.focus()
+                expect(tooltip).to_be_visible()
+                page.keyboard.press("Escape")
+
+            expect(tooltip).to_be_hidden()
+            assert page.locator(".ribbon").evaluate_all("""ribbons => ribbons.every(el => {
+                const edge = el.parentElement.getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const text = range.getBoundingClientRect();
+                return text.top >= edge.top && text.left >= edge.left;
+            })""")
+
+            for slug in ("history", "algebra", "data", "trading"):
+                page.click(f'.article-read-more[href="#preview/{slug}"]')
+                expect(page.locator(".announcement li")).to_have_count(3)
+                expect(page.locator("#recover")).to_be_hidden()
+                expect(page.locator("#buy, #pay, #run, .syllabus, [data-start]")).to_have_count(0)
+                expect(page.locator(".ribbon")).to_have_text("Under construction" if locale == "en" else "В разработке")
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                Capture(page, output / f"{width}-{locale}-{slug}.png")
+
+                if slug == "data":
+                    page.click('.announcement a[href="#preview/algebra"]')
+                    expect(page.locator(".announcement h1")).to_contain_text("Algebra" if locale == "en" else "Алгебра")
+
+                page.click("#catalog")
+
+            page.click(".demo-link")
+            expect(page.locator(".current")).to_have_attribute("data-step", "flash")
+            assert not Export(server.app.db)["orders"]
+            page.close()
+
+
+def test_MathOnlyCourse(tmp_path):
+    """Show an independent, non-Python course without a chart or a test invoice."""
+
+    import shutil
+
+    from academy.build import ROOT, Build, Read, Write
+
+    source, dist = tmp_path / "courses", tmp_path / "site"
+    shutil.copytree(ROOT / "courses/zero", source / "zero")
+    path = source / "zero/course.json"
+    Write(path, dict(Read(path), listed=False))
+    title = {"en": "Adding fractions", "ru": "Сложение дробей"}
+    text = {"en": "Use a common denominator.", "ru": "Приведите дроби к общему знаменателю."}
+    quiz = dict(id="sum", question={"en": "One half plus one quarter?", "ru": "Половина плюс четверть?"},
+                options=["2/6", "3/4"], correct="3/4", hint=text, why=text)
+    step = dict(id="add", kind="lesson", title=title, minutes=2, text=text, quiz=quiz, formula="1/2 + 1/4 = 3/4")
+    (source / "numbers").mkdir()
+    Write(source / "numbers/course.json", dict(id="numbers", price="0.00", access="free", title=title, label=title,
+          intro=text, steps=[step], topic={"en": "Math", "ru": "Математика"}, cover="algebra"))
+    Build(source, dist, runtime=False)
+
+    with Running(tmp_path, dist) as (server, browser):
+        page = browser.new_page()
+        calls = []
+        page.on("request", lambda request: calls.append(request.url))
+        page.goto(server.origin)
+        expect(page.locator("[data-start]")).to_have_count(1)
+        expect(page.locator(".demo-link, #recover:visible")).to_have_count(0)
+        expect(page.locator(".article-feed")).not_to_contain_text("Python")
+        page.click("[data-start]")
+        expect(page.locator("math mfrac")).to_have_count(3)
+        expect(page.locator("figure, #run")).to_have_count(0)
+        page.check('[value="3/4"]')
+        page.click("#check")
+        expect(page.locator("#progress")).to_have_text("Course completed · 1/1")
+        page.click("#ru")
+        expect(page.locator("#progress")).to_have_text("Курс пройден · 1/1")
+        assert not any("/api/" in url or "pyodide" in url or "pulse-" in url for url in calls)
+        page.goto(server.origin + "/#zero/beacon")
+        expect(page.locator("#buy")).to_be_visible()
+        expect(page.locator("#edit")).to_have_count(0)

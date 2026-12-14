@@ -495,3 +495,45 @@ def test_RuntimeIntegrity(tmp_path, monkeypatch):
 
         with pytest.raises(ValueError, match=message):
             build.Runtime(target)
+
+
+def test_AnnouncementsAreNotProducts(tmp_path):
+    """Reject orders, key recovery and file access for every preview ID."""
+
+    from academy.build import Upcoming
+
+    items = Read(DIST / "public/upcoming.json")
+    assert [item["id"] for item in items] == ["history", "algebra", "data", "trading"]
+    assert [item["id"] for item in items if item["free"]] == ["trading"]
+    client = Client(tmp_path / "catalog.db")
+
+    for item in items:
+        assert (DIST / "public" / (item["cover"] + ".svg")).is_file()
+
+        for action in ("order", "status", "recover", "exam", FILE):
+            assert client.Send(action, item["id"]).status == 404
+
+    for changes in (dict(id="zero"), dict(cover="../server"), dict(related="other"), dict(related="history"),
+                    dict(free="yes"), dict(price="10.00"), dict(title={"en": "Only"}), dict(topics=[])):
+        with pytest.raises(ValueError):
+            Upcoming([dict(items[0], **changes)], client.api.courses)
+
+    assert not Export(client.api.db)["orders"]
+
+
+def test_NoChartInPrivateLesson(tmp_path):
+    """An optional pulse diagram must not leave a phantom protected file route."""
+
+    source, dist = tmp_path / "courses", tmp_path / "site"
+    shutil.copytree(ROOT / "courses/zero", source / "zero")
+    path = source / "zero/course.json"
+    course = dict(Read(path), access="paid")
+    course["steps"][1].pop("samples")
+    Write(path, course)
+    Build(source, dist, runtime=False)
+    client = Client(tmp_path / "no-chart.db", dist)
+    assert client.Send("files/silence.json").status == 403
+    client.Buy()
+    assert client.Send("files/silence.json").status == 200
+    assert client.Send("files/silence.svg").status == 403
+    assert not (dist / "paid/zero/silence.svg").exists()
