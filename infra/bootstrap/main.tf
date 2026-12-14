@@ -23,6 +23,8 @@ variable "state_bucket" {
 
 provider "yandex" {
   cloud_id = var.academy_cloud_id
+  endpoint = "api.cloud.yandex.net:443"
+  zone     = "ru-central1-a"
 }
 
 resource "yandex_resourcemanager_folder" "test" {

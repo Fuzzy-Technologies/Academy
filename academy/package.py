@@ -9,7 +9,7 @@ def Package():
     """Keep author notebooks, local databases, front-end files and secrets out."""
 
     with ZipFile(DIST / "function.zip", "w", compression=ZIP_DEFLATED) as bundle:
-        for module in ("__init__", "api", "payments", "cloud"):
+        for module in ("__init__", "api", "payments", "cloud", "recovery"):
             bundle.write(ROOT / "academy" / f"{module}.py", f"academy/{module}.py")
 
         bundle.writestr("index.py", "from academy.cloud import Handler as Handler\n")

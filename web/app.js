@@ -14,7 +14,12 @@ const route = (c, s) => `#${c.id}/${s.id}`;
 const kind = step => ({
   lesson:t('Lesson','Урок'), lab:t('Python lab','Практикум Python'), exam:t('Final exam','Экзамен')
 })[step.kind];
-const money = c => `${Number(c.price)} ₽`;
+const warning = c => c.access==='demo' ?
+  `<strong class="demo">${t('This is a demo for testing courses. Do not buy it.',
+    'Это демо-проект для отладки курсов. Не покупайте его.')}</strong> ` : '';
+const localNumber = value => lang==='ru' ? value.replace('.',',') : value;
+const money = c => c.access==='free' ? t('Free','Бесплатно') : c.access==='demo' ?
+  t('Demo · no charge','Демо · без списаний') : `${Number(c.price)} ₽`;
 const simple = (text, id) => `<button type="button" class="sub" id="${id}">${text}</button>`;
 const storageNote = () => t('Progress stays in this browser.','Прогресс хранится в этом браузере.');
 const link = (c, s, label) => `<a class="btn" href="${route(c,s)}">${label} <span>→</span></a>`;
@@ -39,29 +44,100 @@ function showDialog(content) {
   if (!modal.open) modal.showModal();
 }
 modal.onclose = () => { if (!modal.open) modal.replaceChildren(); };
-function showKey(key) {
+function showKey(key,c,status) {
   showDialog(`<h2>${t('Access granted','Доступ открыт')}</h2>
     <p>${t('Save your recovery key in a password manager. It opens this course on another device.',
           'Сохраните ключ восстановления в менеджере паролей. Он откроет курс на другом устройстве.')}</p>
     <pre id="key">${escapeText(key)}</pre>
-    <p class="small">${t('If you lose both the key and the session, we cannot recover them automatically.',
-        'Если потеряете и ключ, и сессию, автоматически восстановить доступ не получится.')}</p>
-    <button id="saved">${t('I saved the key','Ключ сохранён')}</button>`);
+    <p class="small">${status.email ? t('A verified recovery email is optional. We use it only to restore course access.',
+        'Можно подтвердить почту. Она нужна только для восстановления доступа к курсу.') :
+      t('Keep your key. Without a key or active session, access cannot be restored.',
+        'Без ключа и действующей сессии восстановить доступ не получится.')}</p>
+    <div class="row"><button id="saved">${t('I saved the key','Ключ сохранён')}</button>
+      ${status.email && !status.linked?simple(t('Add email','Добавить почту'),'bindNow'):''}</div>`);
+  if ($('#bindNow')) $('#bindNow').onclick = () => emailForm(c,status,true);
   $('#saved').onclick = () => modal.close();
 }
-function recover(c) {
+function accessGranted(c) {
+  modal.close();
+  if (!current || course !== c) location.hash = route(c,c.steps.find(s => s.kind !== 'lesson') || c.steps[0]);
+  else render();
+}
+
+function emailForm(c,status,bind) {
+  const purpose = bind ? 'bind' : 'restore';
+  const heading = bind ? t('Add a recovery email','Добавить почту для восстановления') :
+    t('Recover by email','Восстановить по почте');
+  const note = status.preview ? t('Local test only. Use learner@example.test. Read the code in .local/latest-code.txt. No email is sent.',
+    'Локальный тест. Укажите learner@example.test. Код появится в .local/latest-code.txt. Письмо не отправляется.') : '';
+  showDialog(`<h2>${heading}</h2><p>${tr(c.title)}</p>
+    <p class="small">${t('Email is optional and used only to restore access to this course. No newsletters.',
+    'Почта необязательна. Используем её только для восстановления доступа к этому курсу. Никаких рассылок.')}</p>
+    <p class="small">${note}</p>
+    <form id="emailForm">
+      <label>${bind?t('Email','Почта'):t('Previously verified email','Ранее подтверждённая почта')}
+      <input id="email" type="email" autocomplete="off" maxlength="254" required></label>
+      <p><button id="sendCode">${t('Send code','Получить код')}</button></p>
+    </form>
+    <form id="codeForm" hidden>
+      <p class="small">${bind?t('Check your inbox. The code expires in 10 minutes.',
+        'Проверьте почту. Код действует 10 минут.'):t('If this email was linked, you will receive a code valid for 10 minutes.',
+        'Если адрес был привязан, вы получите код. Он действует 10 минут.')}</p>
+      <label>${t('One-time code','Одноразовый код')}
+      <input id="code" autocomplete="one-time-code" autocapitalize="off" maxlength="24" required></label>
+      <p><button>${bind?t('Verify email','Подтвердить почту'):t('Restore','Восстановить')}</button></p>
+      ${simple(t('Start again','Начать заново'),'again')}
+    </form><div id="issue"></div>`);
+  const issue = $('#issue'), entry = $('#emailForm'), verify = $('#codeForm');
+  const data = {purpose,lang};
+  $('#again').onclick = () => emailForm(c,status,bind);
+  entry.onsubmit = async event => {
+    event.preventDefault();
+    data.email = $('#email').value.trim();
+    const button = $('#sendCode');
+    button.disabled = true;
+    try {
+      await post('mail',data,c);
+      entry.hidden = true;
+      verify.hidden = false;
+      issue.replaceChildren();
+      verify.querySelector('input').focus();
+    } catch {
+      issue.innerHTML = notice(t('Check the address and try again.','Проверьте адрес и повторите попытку.'));
+    } finally { button.disabled = false; }
+  };
+  verify.onsubmit = async event => {
+    event.preventDefault();
+    try {
+      await post('verify',{...data,code:$('#code').value.trim()},c);
+      if (verify.isConnected) accessGranted(c);
+    } catch {
+      issue.innerHTML = notice(t('Check the code or request a new one in a minute.',
+        'Проверьте код или запросите новый через минуту.'));
+    }
+  };
+}
+async function recover(c) {
+  const status = await post('status',{},c);
+  if (status.key) return showKey(status.key,c,status);
+  const products = courses.filter(item => item.access !== 'free');
+  const picker = !current && products.length > 1 ?
+    `<label>${t('Course','Курс')}<select id="product">${products.map(item =>
+      `<option value="${item.id}" ${item===c?'selected':''}>${tr(item.title)}</option>`).join('')}</select></label>` :
+    `<p>${tr(c.title)}</p>`;
   showDialog(`<h2>${t('Restore access','Восстановить доступ')}</h2>
-    <p>${tr(c.title)}</p><form id="restore"><label>${t('Recovery key','Ключ восстановления')}
+    ${picker}<form id="restore"><label>${t('Recovery key','Ключ восстановления')}
     <input id="token" autocomplete="off" type="password" maxlength="43" required></label>
     <p class="small">${storageNote()} ${t('Only access transfers.','На другое устройство переносится только доступ.')}</p>
-    <div id="issue"></div><button>${t('Restore','Восстановить')}</button></form>`);
+    <div id="issue"></div><button>${t('Restore','Восстановить')}</button></form>
+    ${status.email?`<p>${simple(t('Recover by email','Восстановить по почте'),'byEmail')}</p>`:''}`);
+  if ($('#product')) $('#product').onchange = e => recover(products.find(p=>p.id===e.target.value));
+  if ($('#byEmail')) $('#byEmail').onclick = () => emailForm(c,status,false);
   $('#restore').onsubmit = async event => {
     event.preventDefault();
     try {
       await post('recover', {key:$('#token').value.trim()},c);
-      modal.close();
-      if (!current) location.hash = route(c,c.steps.find(s => s.kind !== 'lesson') || c.steps[0]);
-      else render();
+      accessGranted(c);
     } catch {
       if ($('#issue')) $('#issue').innerHTML = notice(t('Check your key and course.','Проверьте ключ и выбранный курс.'));
     }
@@ -104,7 +180,7 @@ function catalog(c,status) {
       <div class="article-preview-meta"><span>${tr(c.label)}</span><span>Python</span>
       <span>${total} ${t('min','мин')}</span><span>${status==='paid'?t('Access granted','Доступ открыт'):money(c)}</span></div>
       <h2><a href="${route(c,next)}">${tr(c.title)}</a></h2>
-      <p>${tr(c.intro)}</p>
+      <p>${warning(c)}${tr(c.intro)}</p>
       <a class="article-read-more" href="${route(c,next)}">${label} →</a>
     </div>
   </article>`;
@@ -114,25 +190,25 @@ function figure(url, text) {
     <img src="${url}" alt="${escapeText(text)}"></button><figcaption>${escapeText(text)}</figcaption></figure>`;
 }
 function formula(step) {
-  const label = escapeText(step.formula);
+  const label = escapeText(localNumber(step.formula));
   const match = /^x̄ = \(([\d +]+)\) \/ (\d+) = ([\d.]+)$/.exec(step.formula);
   if (!match) return label;
   const sum = match[1].split(' + ').map(n=>`<mn>${n}</mn>`).join('<mo>+</mo>');
   return `<math display="block" aria-label="${label}"><mover><mi>x</mi><mo>¯</mo></mover><mo>=</mo>
-    <mfrac><mrow>${sum}</mrow><mn>${match[2]}</mn></mfrac><mo>=</mo><mn>${match[3]}</mn></math>`;
+    <mfrac><mrow>${sum}</mrow><mn>${match[2]}</mn></mfrac><mo>=</mo><mn>${localNumber(match[3])}</mn></math>`;
 }
 function nextStep(s) {
   const next = course.steps[course.steps.indexOf(s)+1];
   return next ? link(course,next,t("Next","Дальше")+" · "+tr(next.title)) : `<a href="#catalog">${t('Catalog','Каталог')}</a>`;
 }
-function lesson(s) {
-  const q = s.quiz;
-  $('#body').innerHTML = `<p>${tr(s.text)}</p>
-    ${figure(`/pulse-${course.id}-${s.id}.svg`,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+s.samples.join(', '))}
-    <div class="formula">${formula(s)}</div>
+function lesson(s,data,image) {
+  const q = data.quiz;
+  $('#body').innerHTML = `<p>${tr(data.text)}</p>
+    ${figure(image,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+data.samples.join(', '))}
+    <div class="formula">${formula(data)}</div>
     <h2>${t('Quick check','Проверьте себя')}</h2><p>${tr(q.question)}</p>
     <form id="quiz"><div class="row">${q.options.map(value =>
-      `<label class="choice"><input required type="radio" name="${q.id}" value="${escapeText(value)}">${escapeText(value)}</label>`).join('')}</div>
+      `<label class="choice"><input required type="radio" name="${q.id}" value="${escapeText(value)}">${escapeText(localNumber(value))}</label>`).join('')}</div>
     <div class="row"><button id="check">${t('Check answer','Проверить')}</button></div></form>
     <div id="feedback">${done(course,s)?notice(tr(q.why),true)+nextStep(s):''}</div>`;
   $('#quiz').onsubmit = event => {
@@ -156,20 +232,28 @@ function checkoutForm(checkout) {
   form.submit();
 }
 function locked(status,id) {
+  if (status.status === 'disabled') {
+    $('#body').innerHTML = warning(course) + notice(t('Test checkout is disabled. The introductory lessons are open.',
+      'Тестовая оплата отключена. Вводные уроки доступны без оплаты.'));
+    return;
+  }
   const sim = status.simulator;
   const waiting = status.status === 'pending';
   const failed = status.status === 'failed' || (waiting && sessionStorage.getItem('failed') === course.id);
   const message = failed ? t('Payment failed','Платёж не прошёл') :
     waiting ? t('Waiting for confirmation','Ждём подтверждения') :
     status.status === 'revoked' ? t('Access revoked','Доступ отозван') : '';
-  $('#body').innerHTML = `<p>${t('One payment opens all steps and future updates. Study in any order, without an account.',
+  $('#body').innerHTML = `<p>${warning(course)}${course.access==='demo' ?
+    t('Test the payment flow to unlock the labs and exam. No money will be charged.',
+      'Чтобы открыть практикумы и экзамен, пройдите тестовую оплату. Деньги не спишутся.') :
+    t('One payment opens all steps and future updates. Study in any order, without an account.',
     'Одна покупка открывает все шаги и обновления курса. Можно учиться в любом порядке, без регистрации.')}</p>
     <span class="tag">${sim?t('Local simulator · no money','Локальный имитатор · без списаний'):t('Robokassa · test mode','Robokassa · тестовый режим')}</span>
     ${message?notice(message):''}
     <div class="row">${waiting && sim ?
       `<button id="pay">${t('Simulate success','Подтвердить оплату')}</button>${simple(t('Simulate failure','Отклонить платёж'),'reject')}` :
-      `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${money(course)}</button>`}
-    ${simple(t('I have a key','У меня есть ключ'),'have')}</div>
+      `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${Number(course.price)} ₽</button>`}
+    ${simple(t('Restore access','Восстановить доступ'),'have')}</div>
     <p class="small">${t('Keep your recovery key after payment. The payment service may ask for an email or phone for a receipt.',
        'После оплаты сохраните ключ восстановления. Для чека платёжный сервис может запросить email или телефон.')}</p>`;
   $('#have').onclick = () => recover(course);
@@ -192,7 +276,7 @@ function locked(status,id) {
       if (id !== generation) return;
       const update = await post('status');
       if (update.status === 'paid') {
-        if (update.key) showKey(update.key);
+        if (update.key) showKey(update.key,course,update);
         render();
       } else if (id === generation) pending = setTimeout(check,4000);
     };
@@ -250,7 +334,7 @@ async function lab(s,base,id) {
   const [,data,edit] = book.cells;
   const intro = new DOMParser().parseFromString(html,'text/html').querySelector('p').textContent;
   $('#body').innerHTML = `<p>${escapeText(intro)}</p>
-    ${figure(base+s.id+'.svg',t('Second beacon','Второй маяк')+' · '+spec.samples.join(', '))}
+    ${figure(base+s.id+'.svg',t('Recorded flashes','Запись вспышек')+' · '+spec.samples.join(', '))}
     <span class="meta">01 · ${t('Data','Данные')}</span><pre><code>${escapeText(data.source)}</code></pre>
     <label class="meta" for="edit">02 · ${t('Your solution','Ваше решение')}</label>
     <textarea spellcheck="false" id="edit" autocapitalize="off"></textarea>
@@ -293,7 +377,7 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
       if (id !== generation || source !== editor.value) return;
       const success = result.ok === true;
       if (success) mark(s);
-      const note = success ? t('Both checks passed. Ready for the exam!','Обе проверки пройдены. Можно переходить к экзамену!') :
+      const note = success ? t('Both checks passed. Continue to the next step.','Обе проверки пройдены. Переходите к следующему шагу.') :
         (result.failed ? `[${escapeText(result.failed)}] → ${escapeText(result.actual)}. ` : escapeText(result.error || '')) +
         ' '+tr(spec.hint);
       output.innerHTML = `<pre>${escapeText(result.output || '')}</pre>`+notice(note,success);
@@ -357,7 +441,7 @@ async function render() {
   $('#catalog').textContent = t('← All courses','← Все курсы');
   $('.brand-button').href = t('https://fuzzy-technologies.com/','https://fuzzy-technologies.com/ru/');
   $('.article-lightbox__close').setAttribute('aria-label',t('Close','Закрыть'));
-  $('#recover').textContent = t('Use a key','Ввести ключ');
+  $('#recover').textContent = t('Restore access','Восстановить доступ');
   $('#privacy').textContent = storageNote();
   for (const locale of ['en','ru']) {
     $('#'+locale).classList.toggle('active',lang === locale);
@@ -374,7 +458,9 @@ async function render() {
   const [slug,key] = location.hash.slice(1).split('/');
   course = courses.find(c=>c.id === slug) || courses[0];
   current = course.steps.find(s=>s.id === key);
-  $('#recover').onclick = () => recover(course);
+  const recoveryCourse = current ? course : courses.find(c => c.access !== 'free');
+  $('#recover').hidden = !recoveryCourse || recoveryCourse.access === 'free';
+  $('#recover').onclick = () => recover(recoveryCourse);
   main.replaceChildren();
   document.body.classList.toggle('reading-page',Boolean(current));
   $('#catalog').hidden = !current;
@@ -382,8 +468,9 @@ async function render() {
   scrollTo(0,0);
   if (!current) {
     const cards = await Promise.all(courses.map(async c => {
-      const state = await post('status',{},c);
-      if (state.key) showKey(state.key);
+      const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
+      if (state.status==='disabled') $('#recover').hidden = true;
+      if (state.key) showKey(state.key,c,state);
       return catalog(c,state.status);
     }));
     if (id !== generation) return;
@@ -398,8 +485,10 @@ async function render() {
     articleEffects.catalog();
     return;
   }
-  const status = await post('status');
-  if (status.key) showKey(status.key);
+  const free = course.access==='free';
+  const status = free ? {status:'free'} : await post('status');
+  if (status.key) showKey(status.key,course,status);
+  if (status.status==='disabled') $('#recover').hidden = true;
   if (id !== generation) return;
   main.innerHTML = `<article class="article-content">
     <p class="eyebrow"><a href="#catalog">${tr(course.label)} · ${tr(course.title)}</a></p>
@@ -410,12 +499,25 @@ async function render() {
     <div id="body"></div>
     ${status.status==='paid'?`<details><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>
-      ${simple(t('Replace key','Заменить ключ'),'rotate')}</details>`:''}</article>`;
+      ${simple(t('Replace key','Заменить ключ'),'rotate')}
+      ${status.email && !status.linked?simple(t('Add recovery email','Добавить почту для восстановления'),'bindEmail'):''}
+      ${status.linked?`<p class="small">${t('Recovery email verified.','Почта для восстановления подтверждена.')}</p>${simple(t('Unlink email','Отвязать почту'),'unlink')}`:''}</details>`:''}</article>`;
   updateProgress();
-  if ($('#rotate')) $('#rotate').onclick = async () => showKey((await post('rotate')).key);
-  const base = `/api/${course.id}/files/`;
-  if (current.kind === 'lesson') lesson(current);
-  else if (status.status !== 'paid') locked(status,id);
+  if ($('#rotate')) $('#rotate').onclick = async () => showKey((await post('rotate')).key,course,status);
+  if ($('#bindEmail')) $('#bindEmail').onclick = () => emailForm(course,status,true);
+  if ($('#unlink')) $('#unlink').onclick = async () => {
+    if (confirm(t('Unlink email? Save your recovery key first.','Отвязать почту? Сначала сохраните ключ восстановления.'))) {
+      await post('unlink');
+      render();
+    }
+  };
+  const base = free ? `/materials/${course.id}/` : `/api/${course.id}/files/`;
+  if (current.kind === 'lesson' && current.text) lesson(current,current,`/pulse-${course.id}-${current.id}.svg`);
+  else if (!free && status.status !== 'paid') locked(status,id);
+  else if (current.kind === 'lesson') {
+    const data = await (await get(base+current.id+'.json')).json();
+    if (id === generation) lesson(current,data,base+current.id+'.svg');
+  }
   else if (current.kind === 'lab') await lab(current,base,id);
   else await exam(current,base,id);
 }

@@ -5,6 +5,23 @@ English is the source. Adapt the localized fields in Russian in the same commit.
 Use a stable ID that starts with a lowercase ASCII letter and contains only
 lowercase letters, digits and hyphens. Never recycle an ID for a different product.
 
+## Choose the delivery policy
+
+Store Python source, course JSON and original notebooks in private Git. Select both
+`access` and `price` in the manifest. The build rejects unknown modes and
+contradictory prices. The browser never receives repository credentials.
+
+| access | price | Public build | Private student bucket |
+| --- | --- | --- | --- |
+| free | 0.00 | All lessons, sanitized labs and exam prompts under the public site | None |
+| demo | 99.00 in Course 0 | All practice lessons and a bilingual warning | Test-only labs and exam |
+| paid | Positive RUB, two decimal places | Catalog, outline and the first lesson | Later lessons, labs and exam |
+
+The exam key stays in the server bundle in every mode. A free course never
+creates a checkout session. The pilot has no live payment adapter, including
+for the paid tier. Changing a published free item to paid cannot retract
+earlier downloads. Use a new product ID for a different product.
+
 ## Try a second product locally
 
 From the checkout run the following in a Python shell.
@@ -25,7 +42,9 @@ Write(manifest, dict(Read(manifest), id="south",
 
 Rebuild and restart. Both products now appear. Try the second lab with the first
 purchase. It must still be locked. The automated test uses a temporary folder.
-Do not commit the duplicate.
+Then change the copy to `access="free", price="0.00"` and rebuild.
+Open its lab in a clean browser. A free notebook is served at
+`/materials/south/beacon-en.ipynb` with no order. Do not commit the duplicate.
 
 ## Edit one step
 

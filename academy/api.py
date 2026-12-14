@@ -84,18 +84,21 @@ def Grade(questions, exam, answers):
 class Academy:
     """Apply identical access rules in the local server and Cloud Functions."""
 
-    def __init__(self, store, config, merchant, read, origin):
+    def __init__(self, store, config, merchant, read, origin, recovery=None, deliver=None):
         """Inject the database, trusted manifest, payment adapter and private reader."""
 
         self.db = store
         self.courses = {c["id"]: c for c in config["courses"]}
         self.exams = config["exams"]
+        self.open_exams = config["open_exams"]
         self.merchant = merchant
         self.read = read
         self.origin = origin
         self.secure = origin.startswith("https://")
+        self.recovery = recovery
+        self.deliver = deliver
 
-    def Handle(self, method, path, headers, raw=b""):
+    def Handle(self, method, path, headers, raw=b"", deliver=None):
         """Accept form posts only for notifications, never for a browser session."""
 
         try:
@@ -103,6 +106,9 @@ class Academy:
                 raise Refused
 
             if method == "POST" and path == "/api/result":
+                if self.merchant is None:
+                    raise Refused
+
                 fields = parse_qs(raw.decode(), keep_blank_values=True, max_num_fields=40)
 
                 if any(len(v) != 1 for v in fields.values()):
@@ -137,7 +143,34 @@ class Academy:
             elif method != "GET" or action != "files" or not file:
                 raise Refused
 
+            if self.courses[slug]["access"] == "free":
+                if action == "status":
+                    return Json(status="free")
+
+                step = payload.get("step")
+
+                if action != "exam" or not isinstance(step, str) or step not in self.open_exams[slug]:
+                    raise Refused
+
+                return Grade(self.exams[slug][step], self.open_exams[slug][step], payload.get("answers"))
+
+            if self.merchant is None:
+                if action == "status":
+                    return Json(status="disabled")
+
+                raise Refused
+
+            if action == "mail" and not (deliver or self.deliver):
+                raise Refused
+
             reply = self.db.Run(lambda tx: self.Act(tx, slug, name, sid, action, payload))
+
+            if action == "mail":
+                # External delivery must never be repeated by a YDB transaction retry.
+                if reply:
+                    (deliver or self.deliver)(reply)
+
+                return Json(accepted=True)
 
             if action == "files":
                 return self.Material(slug, file)
@@ -158,7 +191,7 @@ class Academy:
 
         for step in self.courses[slug]["steps"]:
             suffixes = {"lab": (".json", ".svg", "-en.html", "-ru.html", "-en.ipynb", "-ru.ipynb"),
-                        "exam": (".json",)}.get(step["kind"], ())
+                        "exam": (".json",), "lesson": () if "text" in step else (".json", ".svg")}.get(step["kind"], ())
 
             if any(file == step["id"] + suffix for suffix in suffixes):
                 mime = TYPES[file.split(".")[-1]]
@@ -194,6 +227,17 @@ class Academy:
 
         state = order["status"] if order else "locked"
 
+        if action in ("mail", "verify") and self.recovery:
+            result = self.recovery.Challenge(tx, slug, self.merchant.Mode(), order, payload, action == "verify")
+
+            if action == "mail":
+                return result
+
+            if payload["purpose"] == "bind":
+                return Json(linked=True)
+
+            return Session(tx, name, result, Json(status="paid"), self.secure)
+
         if action == "recover" and order:
             return Session(tx, name, order["id"], Json(status="paid"), self.secure)
 
@@ -227,10 +271,19 @@ class Academy:
             return Json(accepted=True)
 
         if action == "status" and (not order or state != "paid" or "hash" in order):
-            return Json(status=state, simulator=self.merchant.local)
+            return Json(status=state, simulator=self.merchant.local, email=bool(self.recovery),
+                        preview=bool(self.recovery and self.recovery.preview),
+                        linked=bool(order and order.get("email_tag")))
 
         if not order or state != "paid":
             raise Refused
+
+        if action == "unlink" and order.get("email_tag"):
+            tx.Put("e:" + order.pop("email_tag"), None)
+            tx.Put("restore:" + order["id"], {})
+            tx.Put("o:" + order["id"], order)
+
+            return Json(linked=False)
 
         if action in ("status", "rotate"):
             token = secrets.token_urlsafe(32)
@@ -238,7 +291,8 @@ class Academy:
             tx.Put("r:" + order["hash"], order["id"])
             tx.Put("o:" + order["id"], order)
 
-            return Json(status="paid", key=token)
+            return Json(status="paid", key=token, email=bool(self.recovery),
+                        preview=bool(self.recovery and self.recovery.preview), linked=bool(order.get("email_tag")))
 
         if action == "files" or (action == "exam" and isinstance(payload.get("step"), str)
                                  and payload["step"] in self.exams[slug]):

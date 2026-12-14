@@ -1,6 +1,8 @@
 """Loopback-only local pilot with silent request handling."""
 
 import argparse
+import os
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -8,6 +10,7 @@ from urllib.parse import urlsplit
 from .api import TYPES, Academy, Reply
 from .build import DIST, Read
 from .payments import Merchant
+from .recovery import Recovery
 from .store import LOCAL, SQLite
 
 CSP = ("default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; "
@@ -73,17 +76,41 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = do_GET
 
 
+def Preview(app, folder):
+    """Emulate an inbox for synthetic addresses on the loopback server only."""
+
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    secret = folder / "preview.key"
+
+    if not secret.exists():
+        with os.fdopen(os.open(secret, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
+            file.write(secrets.token_bytes(32))
+
+    def Save(message):
+        """Only the developer's local filesystem receives the test code."""
+
+        with os.fdopen(os.open(folder / "latest-code.txt", os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600), "w") as file:
+            file.write(message.code)
+
+    app.recovery = Recovery(secret.read_bytes(), preview=True)
+    app.deliver = Save
+
+
 def Create(port=8000, store=None, dist=DIST, merchant=None):
     """Bind the simulator to IPv4 loopback, never a public interface."""
 
     server = PilotServer(("127.0.0.1", port), Handler)
     server.origin = f"http://127.0.0.1:{server.server_port}"
-    server.files = {"/" + f.name: f for f in (dist / "public").iterdir() if f.is_file()}
+    public = dist / "public"
+    server.files = {"/" + f.relative_to(public).as_posix(): f for f in public.rglob("*") if f.is_file()}
     server.files["/"] = server.files["/index.html"]
     provider = merchant or Merchant()
     database = LOCAL if provider.local else LOCAL.with_name("merchant-test.db")
     server.app = Academy(store or SQLite(database), Read(dist / "server.json"), provider,
                          lambda key: (dist / "paid" / key).read_bytes(), server.origin)
+
+    if provider.local:
+        Preview(server.app, server.app.db.path.parent)
 
     return server
 

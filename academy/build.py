@@ -204,15 +204,19 @@ def Chart(values, pulses=False):
 def BuildCourse(folder, target, quarto):
     """Split public metadata, authenticated files and server-only keys."""
 
-    course = Select(Read(folder / "course.json"), "id price label title intro steps")
+    course = Select(Read(folder / "course.json"), "id access price label title intro steps")
     slug = CheckId(course["id"])
-    dest = target / "paid" / slug
+    access = course["access"]
+    free = access == "free"
+    dest = target / ("public/materials" if free else "paid") / slug
     dest.mkdir(parents=True)
     keys: dict[str, dict] = {}
     seen = set()
+    quizzes = set()
 
-    if not re.fullmatch(r"[1-9]\d{0,5}\.\d\d", course["price"]):
-        raise ValueError("Invalid price")
+    if access not in ("free", "demo", "paid") or not re.fullmatch(
+            r"0\.00" if free else r"[1-9][0-9]{0,5}\.[0-9]{2}", course["price"]):
+        raise ValueError("Access and price must agree")
 
     if not course["steps"] or course["steps"][0]["kind"] != "lesson":
         raise ValueError("The introduction must be free")
@@ -220,7 +224,7 @@ def BuildCourse(folder, target, quarto):
     for field in ("title", "intro", "label"):
         Select(course[field], "en ru")
 
-    for step in course["steps"]:
+    for index, step in enumerate(course["steps"]):
         Select(step["title"], "en ru")
 
         if type(step["minutes"]) is not int or step["minutes"] < 1:
@@ -238,7 +242,12 @@ def BuildCourse(folder, target, quarto):
         if kind == "lesson":
             Select(step, base + " text samples formula quiz")
             Select(step["quiz"], "id options correct question hint why")
-            CheckId(step["quiz"]["id"])
+            quiz_id = CheckId(step["quiz"]["id"])
+
+            if quiz_id in quizzes:
+                raise ValueError("Duplicate quiz ID")
+
+            quizzes.add(quiz_id)
 
             if (not isinstance(step["formula"], str) or not 1 <= len(step["samples"]) <= 8
                     or not all(type(v) is int and 0 <= v <= 12 for v in step["samples"])):
@@ -252,8 +261,15 @@ def BuildCourse(folder, target, quarto):
                 Select(step["quiz"][field], "en ru")
 
             Select(step["text"], "en ru")
-            chart = target / "public" / f"pulse-{slug}-{key}.svg"
-            chart.write_text(Chart(step["samples"], pulses=True), encoding="utf-8")
+            diagram = Chart(step["samples"], pulses=True)
+
+            if access == "paid" and index:
+                Write(dest / f"{key}.json", {k: step.pop(k) for k in ("text", "samples", "formula", "quiz")})
+                chart = dest / f"{key}.svg"
+            else:
+                chart = target / "public" / f"pulse-{slug}-{key}.svg"
+
+            chart.write_text(diagram, encoding="utf-8")
             continue
 
         Select(step, base)
@@ -330,6 +346,7 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
         target = Path(temp)
         public = target / "public"
         public.mkdir()
+        (target / "paid").mkdir()
         catalog, exams = [], {}
 
         for file in WEB:
@@ -337,6 +354,9 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
 
         for file in sorted(source.glob("*/course.json")):
             course, keys = BuildCourse(file.parent, target, quarto)
+            if course["id"] in exams:
+                raise ValueError("Duplicate product across access tiers")
+
             catalog.append(course)
             exams[course["id"]] = keys
 
@@ -344,7 +364,11 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
             raise ValueError("Missing course")
 
         Write(public / "catalog.json", catalog)
-        Write(target / "server.json", {"courses": catalog, "exams": exams})
+        open_exams = {
+            c["id"]: {key: Read(public / "materials" / c["id"] / f"{key}.json") for key in exams[c["id"]]}
+            for c in catalog if c["access"] == "free"
+        }
+        Write(target / "server.json", {"courses": catalog, "exams": exams, "open_exams": open_exams})
 
         if runtime:
             Runtime(public)

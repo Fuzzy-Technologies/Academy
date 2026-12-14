@@ -1,15 +1,18 @@
 # Academy test stage
 
-**Unapplied.** No production mode, DNS, Pages, shared Cloud resources or real
-transactions. The KZ documentation limits [API Gateway](https://yandex.cloud/ru-kz/docs/api-gateway/pricing)
-and [Cloud Functions](https://yandex.cloud/ru-kz/docs/functions/pricing)
-to the Russia region. Do not select another region without a placement and
-billing decision. The Terraform example targets a separately approved RU stage.
+The selected region is Russia (`ru-central1`). These instructions describe
+a test deployment. CI validates only. Never deploy from a pull request.
+Do not use the journal's resources, DNS, production payments or GitHub Pages.
 
 ## Trust boundaries
 
 - The HTTPS gateway serves an exact static file list through a read-only
-  identity. Its second permission is invoking one private function. The API
+  identity. Free notebooks are sanitized during the private Git build and served
+  from that list. Paid files are sent only to a separate private bucket with
+  [default KMS encryption](https://yandex.cloud/ru/docs/storage/operations/buckets/encrypt).
+  Only the API reader receives decryption access among runtime identities.
+  The deployment principal needs KMS encryption and object upload permissions.
+  The gateway’s second permission is invoking one private function. The API
   identity can read only the dedicated paid bucket and test secret. Its YDB
   IAM role is connect/describe only. The table owner must also grant select
   and update on `records` to that identity via table ACLs and verify both.
@@ -27,7 +30,9 @@ billing decision. The Terraform example targets a separately approved RU stage.
   checks inside an opaque sandbox and an offline worker. No user Python is sent
   to the backend. The lab is for learning, not high-stakes certification.
 - Store only invoice, course, amount, mode, state, recovery digest and session
-  links with expiry. Rights are derived from the order's current state.
+  links with expiry. For opt-in email recovery also store a course- and
+  mode-scoped HMAC of the verified address, a digest of a random 96-bit
+  challenge and rate counters. Rights are derived from the order's current state.
   HTTPS cookies are host-only, HttpOnly, SameSite=Lax and Secure. The loopback
   development cookie works over local HTTP. Tokens have 32 random bytes.
   Copy the key once. A session can replace it. The old digest no longer
@@ -48,20 +53,68 @@ billing decision. The Terraform example targets a separately approved RU stage.
 2. Validate `infra/bootstrap` and `infra` with `terraform init -backend=false`
    and `terraform validate`. CI only performs these checks and formatting.
    There are no deployment credentials in the workflow.
-3. After separate approval, bootstrap a new `academy-test` folder, private
+3. From an approved checkout in the Russian cloud, bootstrap a new `academy-test` folder, private
    versioned state bucket and empty Lockbox container. Keep the bootstrap
    state encrypted offline. Use a separate state identity with access to
    the state bucket only. Supply short-lived credentials through the
    environment, never HCL, tfvars, plans or code. Use the backend example
    with the actual bucket name. Serialize writers. Keep version recovery
    restricted to administrators.
-4. Leave checkout disabled during validation.
+4. For the first preview, pass the bootstrap folder and secret IDs. Leave
+   `secret_version_id` empty to disable checkout and callbacks. No merchant
+   credentials are needed to obtain the service domain.
    Set `origin` to the exact HTTPS gateway origin after its first provisioning.
    The deliberately unconfigured default rejects browser POSTs. Validate
    table grants, mount, 1.0 envelope, content types, cold starts, storage
    privacy, managed snapshots and short logging. Test recovery and
    revocation in a clean browser. No custom domain
    is needed for these checks.
+
+### Operator sequence
+
+Use an isolated checkout of reviewed develop or a release. Run the README
+checks first. Configure the [provider](https://yandex.cloud/ru/docs/terraform/)
+and the S3 state backend separately. Keep the bootstrap state on an encrypted
+volume outside Git and reuse it on subsequent runs. Supply
+`TF_VAR_academy_cloud_id` and a unique `TF_VAR_state_bucket` starting with
+`academy-test-state-`. Configure the matching bucket in a protected copy of
+[backend.hcl.example](../infra/backend.hcl.example). Review each interactive
+plan before accepting it. No step should target existing shared resources.
+
+```sh
+terraform -chdir=infra/bootstrap init -lockfile=readonly
+terraform -chdir=infra/bootstrap apply -state="$SECURE_DIR/bootstrap.tfstate"
+terraform -chdir=infra/bootstrap output -state="$SECURE_DIR/bootstrap.tfstate" stage_ids
+# Set TF_VAR_folder_id and TF_VAR_secret_id from stage_ids.
+terraform -chdir=infra init -lockfile=readonly -backend-config="$SECURE_DIR/backend.hcl"
+terraform -chdir=infra apply
+terraform -chdir=infra output -raw api_identity
+export TF_VAR_origin="https://$(terraform -chdir=infra output -raw test_domain)"
+terraform -chdir=infra apply
+```
+
+Check table permissions as described above. Confirm the storage encryption
+configuration and the KMS key ID on uploaded objects. Anonymous access and
+gateway reads of the paid bucket must fail. Confirm the API can read those
+objects only after a test payment. Bucket defaults apply to new writes.
+Re-upload any older plaintext objects before enabling a pre-existing stage.
+
+To enable email, use a separate `MAIL_KEY` with at least 32 random bytes
+encoded as hex. Set `TF_VAR_recovery_sender`
+to a [verified Postbox sender](https://yandex.cloud/ru/docs/postbox/operations/create-address)
+in the same folder and grant the API identity `postbox.sender` on that address.
+Run the reviewed main apply again. The function uses a per-invocation IAM
+token and never stores a mail password. Keep the HMAC key stable and back it
+up separately. Losing it disables recovery by email for existing bindings.
+
+Email is linked only from a paid session after code verification. Matching
+preserves the local part and lowercases the domain. A verified email grants
+a fresh session for that course only. Codes expire in ten minutes, work once
+and never appear in URLs. Limits are one send per minute per order and purpose,
+with a shared ceiling of 30 sends per hour for this small pilot. Unknown
+addresses receive the same generic response. Monitor delivery failures and
+add queueing, anti-abuse rules and expiry cleanup before a public launch.
+Unlink clears the binding. Revocation blocks both means of recovery.
 
 ## Restore drill
 
@@ -84,7 +137,7 @@ a paginated, point-in-time export before scaling.
    current ledger indexed by invoice. Reconcile authenticated merchant
    events and the internal order, key rotation and revocation records.
    Each entry needs `course`, `mode`, `amount`, `status` and the current
-   `hash` when applicable. Map refunds to `revoked`. The provider does
+   `hash` and `email_tag` when applicable. Never restore an obsolete binding. Map refunds to `revoked`. The provider does
    not know the recovery hash. Never infer it from a receipt. Resolve
    missing orders or changed keys using newer protected records. An old
    snapshot alone cannot establish that no refunds occurred.

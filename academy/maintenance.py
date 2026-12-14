@@ -21,6 +21,9 @@ def Revoke(tx, invoice):
 
     order["status"] = "revoked"
     order.pop("hash", None)
+    if order.get("email_tag"):
+        tx.Put("e:" + order.pop("email_tag"), None)
+
     tx.Put("o:" + invoice, order)
 
 
@@ -50,18 +53,25 @@ def Restore(tx, snapshot, ledger):
         if (not re.fullmatch("[0-9]{9}", invoice)
                 or status not in {"paid", "revoked", "failed", "pending"}
                 or any(order[k] != event[k] for k in ("amount", "course", "mode"))
-                or (status != "revoked" and order.get("hash") != event.get("hash"))):
+                or (status != "revoked" and any(order.get(k) != event.get(k) for k in ("hash", "email_tag")))):
             raise ValueError("Reconcile identity, amount and latest key rotation first")
 
         if order["status"] == "revoked" or status == "revoked":
             order["status"] = "revoked"
             order.pop("hash", None)
+            order.pop("email_tag", None)
 
         elif status != order["status"]:
             raise ValueError("Resolve status discrepancy offline")
 
         if order["status"] == "paid" and "hash" in order:
             tx.Put("r:" + order["hash"], invoice)
+
+            if tag := order.get("email_tag"):
+                if not re.fullmatch("[0-9a-f]{64}", tag) or tx.Get("e:" + tag):
+                    raise ValueError("Invalid or duplicate recovery binding")
+
+                tx.Put("e:" + tag, invoice)
 
         tx.Put("o:" + invoice, order)
 

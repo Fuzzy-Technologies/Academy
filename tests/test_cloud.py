@@ -44,5 +44,35 @@ def test_FunctionAllowlist():
     with ZipFile(DIST / "function.zip") as bundle:
         assert set(bundle.namelist()) == {
             "academy/__init__.py", "academy/api.py", "academy/payments.py",
-            "academy/cloud.py", "index.py", "server.json", "requirements.txt",
+            "academy/cloud.py", "academy/recovery.py", "index.py", "server.json", "requirements.txt",
         }
+
+
+def test_PostboxAdapter(monkeypatch):
+    """Test the outgoing request contract with an in-memory stand-in for Postbox."""
+
+    import sys
+    from types import SimpleNamespace
+    from academy.recovery import Message
+
+    sent = []
+
+    def Post(url, **options):
+        sent.append((url, options))
+
+        return SimpleNamespace(status_code=200)
+
+    monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(post=Post))
+    monkeypatch.setenv("ACADEMY_SENDER", "academy@example.test")
+
+    for lang in ("ru", "en"):
+        cloud.Postbox(Message("test@example.test", "abc", lang, lang == "ru"),
+                      SimpleNamespace(token={"access_token": lang}))
+        url, request = sent[-1]
+        assert url == "https://postbox.cloud.yandex.net/v2/email/outbound-emails"
+        assert request["headers"] == {"X-YaCloud-SubjectToken": lang}
+        assert request["allow_redirects"] is False
+        assert request["json"]["Destination"] == {"ToAddresses": ["test@example.test"]}
+        message = request["json"]["Content"]["Simple"]
+        assert message["Body"]["Text"]["Data"].startswith("abc\n")
+        assert ("Подтвердите" if lang == "ru" else "Recover") in message["Subject"]["Data"]

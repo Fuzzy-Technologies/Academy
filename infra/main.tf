@@ -1,6 +1,19 @@
 variable "folder_id" { type = string }
 variable "secret_id" { type = string }
-variable "secret_version_id" { type = string }
+variable "secret_version_id" {
+  type        = string
+  description = "Leave empty to deploy a locked preview without merchant credentials."
+  default     = ""
+}
+variable "recovery_sender" {
+  type        = string
+  description = "Verified Postbox sender in this folder. Empty disables email recovery."
+  default     = ""
+  validation {
+    condition     = var.recovery_sender == "" || can(regex("^[^ @]+@[^ @]+[.][^ @]+$", var.recovery_sender))
+    error_message = "Use an address on a verified Postbox domain."
+  }
+}
 variable "origin" {
   type    = string
   default = "https://unconfigured.invalid"
@@ -12,6 +25,8 @@ variable "origin" {
 
 provider "yandex" {
   folder_id = var.folder_id
+  endpoint  = "api.cloud.yandex.net:443"
+  zone      = "ru-central1-a"
 }
 
 data "yandex_resourcemanager_folder" "stage" {
@@ -31,8 +46,10 @@ resource "yandex_iam_service_account" "app" {
 }
 
 locals {
-  site   = "${path.module}/../build"
-  reader = { public = "gateway", paid = "api" }
+  checkout     = var.secret_version_id != ""
+  mail_enabled = local.checkout && var.recovery_sender != ""
+  site         = "${path.module}/../build"
+  reader       = { public = "gateway", paid = "api" }
   files = merge([for scope in keys(local.reader) : {
     for name in fileset("${local.site}/${scope}", "**") :
     "${scope}/${name}" => { scope = scope, name = name }
@@ -46,11 +63,37 @@ locals {
   gateway = "serviceAccount:${yandex_iam_service_account.app["gateway"].id}"
 }
 
+resource "yandex_kms_symmetric_key" "materials" {
+  folder_id         = yandex_iam_service_account.app["api"].folder_id
+  name              = "academy-test-materials"
+  default_algorithm = "AES_256"
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "yandex_kms_symmetric_key_iam_binding" "decrypt" {
+  symmetric_key_id = yandex_kms_symmetric_key.materials.id
+  role             = "kms.keys.decrypter"
+  members          = [local.api]
+}
+
 resource "yandex_storage_bucket" "content" {
   for_each  = local.reader
   folder_id = yandex_iam_service_account.app[each.value].folder_id
   bucket    = "academy-test-${var.folder_id}-${each.key}"
   acl       = "private"
+  dynamic "server_side_encryption_configuration" {
+    for_each = each.key == "paid" ? [1] : []
+    content {
+      rule {
+        apply_server_side_encryption_by_default {
+          kms_master_key_id = yandex_kms_symmetric_key.materials.id
+          sse_algorithm     = "aws:kms"
+        }
+      }
+    }
+  }
   anonymous_access_flags {
     read        = false
     list        = false
@@ -114,6 +157,7 @@ data "yandex_lockbox_secret" "test" {
 }
 
 resource "yandex_lockbox_secret_iam_binding" "read" {
+  count     = local.checkout ? 1 : 0
   secret_id = var.secret_id
   role      = "lockbox.payloadViewer"
   members   = [local.api]
@@ -142,18 +186,22 @@ resource "yandex_function" "api" {
   environment = {
     ACADEMY_YDB              = yandex_ydb_database_serverless.rights.ydb_full_endpoint
     ACADEMY_ORIGIN           = var.origin
+    ACADEMY_CHECKOUT         = local.checkout ? "robokassa-test" : "disabled"
+    ACADEMY_SENDER           = local.mail_enabled ? var.recovery_sender : ""
     YDB_METADATA_CREDENTIALS = "1"
   }
   content {
     zip_filename = "${local.site}/function.zip"
   }
   dynamic "secrets" {
-    for_each = toset(["LOGIN", "FIRST", "SECOND"])
+    for_each = local.checkout ? merge({
+      LOGIN = "ROBO_TEST_LOGIN", FIRST = "ROBO_TEST_FIRST", SECOND = "ROBO_TEST_SECOND"
+    }, local.mail_enabled ? { MAIL_KEY = "ACADEMY_MAIL_KEY" } : {}) : {}
     content {
       id                   = var.secret_id
       version_id           = var.secret_version_id
-      key                  = secrets.value
-      environment_variable = "ROBO_TEST_${secrets.value}"
+      key                  = secrets.key
+      environment_variable = secrets.value
     }
   }
   mounts {
@@ -167,7 +215,7 @@ resource "yandex_function" "api" {
     min_level    = "ERROR"
     log_group_id = yandex_logging_group.errors.id
   }
-  depends_on = [yandex_lockbox_secret_iam_binding.read, yandex_storage_bucket_iam_binding.read, yandex_ydb_table.records]
+  depends_on = [yandex_lockbox_secret_iam_binding.read, yandex_storage_bucket_iam_binding.read, yandex_ydb_table.records, yandex_kms_symmetric_key_iam_binding.decrypt]
 }
 
 resource "yandex_function_iam_binding" "invoke" {
@@ -186,7 +234,7 @@ locals {
       payload_format_version = "1.0"
     }
   }
-  static_paths = { for name in setunion(fileset("${local.site}/public", "*"), toset([""])) :
+  static_paths = { for name in setunion(fileset("${local.site}/public", "**"), toset([""])) :
     "/${name}" => {
       get = {
         responses = { "200" = { description = "Public asset" } }

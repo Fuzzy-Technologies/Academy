@@ -171,6 +171,7 @@ def test_AllowlistAndExam(tmp_path):
     assert {p.name for p in paid.iterdir()} == {
         "beacon-en.html", "beacon-ru.html", "beacon-en.ipynb", "beacon-ru.ipynb",
         "beacon.svg", "beacon.json", "watch.json",
+        "drift-en.html", "drift-ru.html", "drift-en.ipynb", "drift-ru.ipynb", "drift.svg", "drift.json",
     }
     public = DIST / "public"
     assert not list(public.rglob("*.ipynb"))
@@ -197,8 +198,8 @@ def test_AllowlistAndExam(tmp_path):
     client.Buy()
     assert client.Send("files/beacon.ipynb").status == 403
     assert client.Send("files/server.json").status == 403
-    assert client.Send("exam", step="watch", answers={"units": "count", "shift": "NaN"}).status == 403
-    result = client.Send("exam", step="watch", answers={"units": "peak", "shift": "0"})
+    assert client.Send("exam", step="watch", answers={"units": "count", "shift": "NaN", "blackout": "3", "radio": "9"}).status == 403
+    result = client.Send("exam", step="watch", answers={"units": "peak", "shift": "0", "blackout": "0", "radio": "0"})
     assert set(json.loads(result.body)) == {"score", "threshold", "total", "review", "passed"}
     assert b"count" not in result.body and b"6.5" not in result.body
     assert "answers" not in json.dumps(Export(client.api.db))
@@ -230,3 +231,146 @@ def test_UnreachableQuestionBlocksPublish(tmp_path):
 
     with pytest.raises(ValueError, match="Unreachable choice"):
         Build(source, tmp_path / "dist", runtime=False)
+
+
+def test_ThreePublicationModes(tmp_path):
+    """Build identical content in every tier. Only the free copy is directly readable."""
+
+    source, dist = tmp_path / "source", tmp_path / "dist"
+
+    for slug in ("free", "paid", "demo"):
+        shutil.copytree(ROOT / "courses/zero", source / slug)
+        path = source / slug / "course.json"
+        Write(path, dict(Read(path), id=slug, access=slug, price="0.00" if slug == "free" else "99.00"))
+
+    Build(source, dist, runtime=False)
+    catalog = {c["id"]: c for c in Read(dist / "public/catalog.json")}
+    assert "text" not in catalog["paid"]["steps"][1]
+    assert "text" in catalog["demo"]["steps"][1] and "text" in catalog["paid"]["steps"][0]
+    assert [p.name for p in (dist / "public").rglob("*paid*")] == ["pulse-paid-flash.svg"]
+    assert not (dist / "paid/free").exists()
+
+    for locale in ("en", "ru"):
+        for lab in ("beacon", "drift"):
+            student = dist / "public/materials/free" / f"{lab}-{locale}.ipynb"
+            nbformat.validate(nbformat.read(student, as_version=4))
+            assert [c["id"] for c in Read(student)["cells"]] == [locale, "data", "edit"]
+            assert student.read_bytes() == (dist / "paid/paid" / student.name).read_bytes()
+
+    for path in (dist / "public").rglob("*"):
+        if path.is_file() and path.suffix in (".ipynb", ".json", ".html"):
+            assert all(value not in path.read_bytes() for value in (b"PRIVATE_", b'"answer":', b"AUTHOR_"))
+
+    client = Client(tmp_path / "tiers.db", dist)
+    client.api.read = lambda _: pytest.fail("Free and locked requests must not touch the private mount")
+    answers = dict(units="count", shift="6.5", blackout="3", radio="9")
+    assert json.loads(client.Send("exam", "free", step="watch", answers=answers).body)["passed"]
+    assert client.Send("exam", "paid", step="watch", answers=answers).status == 403
+    assert client.Send("files/silence.json", "paid").status == 403
+    assert client.Send("files/silence.svg", "paid").status == 403
+
+    for action in ("order", "simulate", "rotate", "recover", "mail", "verify", FILE):
+        assert client.Send(action, "free").status == 403
+
+    assert not Export(client.api.db)["orders"]
+    client.api.merchant = None
+    assert json.loads(client.Send("status", "demo").body)["status"] == "disabled"
+    assert client.Send("order", "demo").status == client.Confirm({}).status == 403
+    assert json.loads(client.Send("exam", "free", step="watch", answers=answers).body)["passed"]
+    buyer = Client(tmp_path / "tiers.db", dist)
+    buyer.Send("order", "paid")
+    buyer.Send("simulate", "paid", success=True)
+    assert buyer.Send("files/silence.json", "paid").status == 200
+    assert buyer.Send("files/silence.svg", "paid").status == 200
+    assert buyer.Send("files/drift-ru.ipynb", "demo").status == 403
+
+    path = source / "demo/course.json"
+
+    for mode, price in (("other", "0.00"), ("free", "99.00"), ("paid", "0.00"), ("demo", "0.00")):
+        Write(path, dict(Read(path), access=mode, price=price))
+
+        with pytest.raises(ValueError, match="price"):
+            Build(source, dist, runtime=False)
+
+        assert Read(dist / "public/catalog.json")[0]["access"] == "demo"
+
+
+def test_OptionalRecovery(tmp_path, monkeypatch):
+    """Check possession, rate limiting, one-time use, unlink, restore and revocation."""
+
+    from academy.recovery import Recovery
+    from academy import recovery
+
+    now = [2_000_000_000]
+    monkeypatch.setattr(recovery.time, "time", lambda: now[0])
+    path = tmp_path / "mail.db"
+    sent = []
+
+    def Device(database=path):
+        client = Client(database)
+        client.api.recovery = Recovery(b"z" * 32)
+        client.api.deliver = sent.append
+
+        return client
+
+    owner, other = Device(), Device()
+    address = "reader@example.test"
+    bind = dict(purpose="bind", email=address, lang="ru")
+    restore = dict(bind, purpose="restore")
+
+    assert Client(path).Send("mail", **bind).status == 403
+    assert other.Send("mail", **bind).status == 403
+    key = owner.Buy()
+    assert owner.Send("mail", **bind).status == 200
+    assert owner.Send("mail", **bind).status == 200 and len(sent) == 1
+    assert sent[0].address == address and sent[0].lang == "ru" and sent[0].bind
+    code = sent[0].code
+    unknown = other.Send("mail", **restore)
+    assert len(sent) == 1 and unknown.status == 200
+    assert other.Send("verify", **bind, code=code).status == 403
+    assert other.Send("verify", **restore, code=code).status == 403
+    assert owner.Send("verify", **bind, code="a"*24).status == 403
+    assert owner.Send("verify", **bind, code=code).status == 200
+    assert owner.Send("verify", **bind, code=code).status == 403
+    assert other.Send("mail", **restore).body == unknown.body
+    first = sent[-1].code
+    assert len(sent) == 2 and not sent[-1].bind
+    assert other.Send(FILE).status == 403
+    assert other.Send("verify", **restore, code=code).status == 403
+    now[0] += 601
+    assert other.Send("verify", **restore, code=first).status == 403
+    other.Send("mail", **restore)
+    second = sent[-1].code
+    assert other.Send("verify", **restore, code=second).status == 200
+    assert other.Send(FILE).status == 200
+    assert Device().Send("verify", **restore, code=second).status == 403
+    assert Device().Send("recover", key=key).status == 200
+    snapshot = Export(owner.api.db)
+    invoice = snapshot["orders"][0]["id"]
+    ledger = {invoice: snapshot["orders"][0]}
+
+    for sensitive in (address, first, second, code):
+        assert sensitive.encode() not in path.read_bytes() and sensitive not in json.dumps(snapshot)
+
+    clean = Device(tmp_path / "clean.db")
+    clean.api.db.Run(lambda tx: Restore(tx, snapshot, ledger))
+    clean.Send("mail", **restore)
+    assert clean.Send("verify", **restore, code=sent[-1].code).status == 200
+    assert clean.Send(FILE).status == 200
+    now[0] += 70
+    other.Send("mail", **restore)
+    owner.Send("unlink")
+    assert Device().Send("verify", **restore, code=sent[-1].code).status == 403
+    assert "email_tag" not in Export(owner.api.db)["orders"][0]
+
+    with pytest.raises(ValueError):
+        Device(tmp_path / "old.db").api.db.Run(
+            lambda tx: Restore(tx, snapshot, {invoice: Export(owner.api.db)["orders"][0]}))
+
+    now[0] += 70
+    owner.Send("mail", **bind)
+    owner.Send("verify", **bind, code=sent[-1].code)
+    other.Send("mail", **restore)
+    owner.api.db.Run(lambda tx: Revoke(tx, invoice))
+    assert Device().Send("verify", **restore, code=sent[-1].code).status == 403
+    assert other.Send(FILE).status == 403
