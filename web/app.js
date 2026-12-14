@@ -368,11 +368,14 @@ function locked(status,id) {
   }
   const sim = status.simulator;
   const waiting = status.status === 'pending';
+  const checking = waiting && !sim;
   const failed = status.status === 'failed' || (waiting && academySession.getItem('failed') === course.id);
-  const message = failed ? t('Payment failed','Платёж не прошёл') :
+  const message = checking ? t('Waiting for confirmation. We check automatically. Do not pay again.',
+    'Ждём подтверждения. Статус обновится автоматически. Не оплачивайте повторно.') :
+    failed ? t('Payment failed','Платёж не прошёл') :
     waiting ? t('Waiting for confirmation','Ждём подтверждения') :
     status.status === 'revoked' ? t('Access revoked','Доступ отозван') : '';
-  $('#body').innerHTML = `<p>${warning(course)}${course.access==='demo' ?
+  $('#body').innerHTML = `<p>${warning(course)}${checking ? '' : course.access==='demo' ?
     t('Test the payment flow to unlock the labs and exam. No money will be charged.',
       'Чтобы открыть практикумы и экзамен, пройдите тестовую оплату. Деньги не спишутся.') :
     t('One payment unlocks this course. Study in any order without creating an account.',
@@ -382,7 +385,9 @@ function locked(status,id) {
     <p class="small"><a target="_blank" rel="noopener" href="/offer-${lang}.html">${t('Course terms','Публичная оферта')}</a> ·
       <a target="_blank" rel="noopener" href="/refunds-${lang}.html">${t('Payment and refunds','Оплата и возврат')}</a> ·
       <a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy','Персональные данные')}</a></p>
-    <div class="row">${waiting && sim ?
+    <div class="row">${checking ?
+      `<button id="check-payment">${t('Check payment status','Проверить статус оплаты')}</button>` :
+      waiting && sim ?
       `<button id="pay">${t('Simulate success','Подтвердить оплату')}</button>${simple(t('Simulate failure','Отклонить платёж'),'reject')}` :
       `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${Number(course.price)} ₽</button>`}
     ${standalone?'':simple(t('Restore access','Восстановить доступ'),'have')}</div>
@@ -403,15 +408,35 @@ function locked(status,id) {
       render();
     };
   }
-  if (waiting && !sim) {
+  if (checking) {
+    const refresh = $('#check-payment');
+    const feedback = $('#body [role="status"]');
     const check = async () => {
+      if (id !== generation || refresh.disabled) return;
+      clearTimeout(pending);
+      refresh.disabled = true;
+      let update;
+      try {
+        update = await post('status');
+      } catch {
+        if (id !== generation) return;
+        feedback.textContent = t('Payment status unavailable. Check again later. Do not pay again.',
+          'Статус оплаты недоступен. Проверьте его позже. Не оплачивайте повторно.');
+        refresh.disabled = false;
+        return;
+      }
       if (id !== generation) return;
-      const update = await post('status');
-      if (update.status === 'paid') {
-        if (update.key) showKey(update.key,course,update);
+      if (update.status !== 'pending') {
+        // render() closes the old dialog synchronously. The one-time key only exists in this reply.
         render();
-      } else if (id === generation) pending = setTimeout(check,4000);
+        if (update.key) showKey(update.key,course,update);
+      } else {
+        feedback.textContent = message;
+        refresh.disabled = false;
+        pending = setTimeout(check,4000);
+      }
     };
+    refresh.onclick = check;
     pending = setTimeout(check,4000);
   }
 }
