@@ -20,7 +20,9 @@ def Revoke(tx, invoice):
         raise ValueError("A confirmed order is required")
 
     order["status"] = "revoked"
-    order.pop("hash", None)
+    if digest := order.pop("hash", None):
+        tx.Put("r:" + digest, None)
+
     if order.get("email_tag"):
         order.pop("email_consent", None)
         tx.Put("e:" + order.pop("email_tag"), None)

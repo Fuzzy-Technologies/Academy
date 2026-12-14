@@ -103,6 +103,9 @@ def test_TransactionBoundaries():
     transaction.rollback.assert_not_called()
     database.Run(lambda tx: tx.Put("o:sample", {"id": "sample"}))
     assert transaction.execute.call_args.args[1]["$k"] == "o:sample"
+    database.Run(lambda tx: tx.Put("r:expired", None))
+    assert "DELETE FROM records WHERE k=$k" in session.prepare.call_args.args[0]
+    assert transaction.execute.call_args.args[1] == {"$k": "r:expired"}
     result.rows = []
     assert database.Run(lambda tx: tx.Get("absent")) is None
     result.rows = [row] * 500

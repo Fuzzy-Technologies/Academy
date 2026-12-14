@@ -24,6 +24,7 @@ def Summary(tx, config):
 
         for step in course["steps"]:
             if step["kind"] != "exam":
+
                 continue
 
             key = f"stats:{slug}:{step['id']}"

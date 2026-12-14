@@ -91,7 +91,7 @@ def AboutContacts(locale, provider):
                 contacts.append(f'<a href="{scheme}:{value}">{value}</a>')
 
     channel = "Связаться с командой" if ru else "Contact the team"
-    offer = "Публичная оферта" if ru else "Public offer"
+    offer = "Публичная оферта" if ru else "Course terms"
     contacts.append(f'<a href="https://t.me/fuzzy_technologies" target="_blank" rel="noopener noreferrer">{channel}</a>')
     contacts.append(f'<a href="/offer-{locale}.html">{offer}</a>')
 
@@ -124,6 +124,7 @@ def Copy(body, locale, static, heading="h2"):
 
     for line in body.splitlines():
         if not line or line.startswith("[server] " if static else "[static] "):
+
             continue
 
         line = line.removeprefix("[static] ").removeprefix("[server] ")
@@ -179,6 +180,7 @@ def Information(public, static=False, provider_path=None):
         redirect = f"""<!doctype html>
 <html lang="{locale}"><head><meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
 <meta http-equiv="refresh" content="0;url={target}">
 <title>{label}</title></head><body><a href="{target}">{heading}</a></body></html>
 """
@@ -213,7 +215,7 @@ def Information(public, static=False, provider_path=None):
   <title>{title} · Fuzzy Technologies Academy</title>
   <link rel="alternate" hreflang="en" href="/{slug}-en.html">
   <link rel="alternate" hreflang="ru" href="/{slug}-ru.html">
-  <link rel="icon" href="/FTech-mark-mini.svg">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="stylesheet" href="/brand.css">
   <link rel="stylesheet" href="/{stylesheet}">
   <script defer src="/shell.js"></script>

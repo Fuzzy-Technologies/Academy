@@ -129,6 +129,8 @@ def test_CourseScopeAndNewEdition(tmp_path):
     Build(source, dist, runtime=False)
     assert b"An updated" in device.Send(FILE).body
     rotated = json.loads(device.Send("rotate").body)["key"]
+    old_index = "r:" + hashlib.sha256(key.encode()).hexdigest()
+    assert device.api.db.Run(lambda tx: tx.Get(old_index)) is None
     assert first.Send("recover", key=key).status == 403
     assert first.Send("recover", key=rotated).status == 200
     device.headers["origin"] = "https://unrelated.example"
@@ -146,6 +148,8 @@ def test_CleanRestoreAfterRefund(tmp_path):
     assert first.Send(FILE).status == second.Send(FILE).status == 200
     invoice = next(o["id"] for o in before["orders"] if o["hash"] == hashlib.sha256(refunded.encode()).hexdigest())
     first.api.db.Run(lambda tx: Revoke(tx, invoice))
+    old_index = "r:" + hashlib.sha256(refunded.encode()).hexdigest()
+    assert first.api.db.Run(lambda tx: tx.Get(old_index)) is None
     ledger = {o["id"]: o for o in Export(first.api.db)["orders"]}
     fresh = Client(tmp_path / "new.db")
 
@@ -180,7 +184,8 @@ def test_AllowlistAndExam(tmp_path):
 
     for folder in (public, paid):
         for file in folder.iterdir():
-            if file.suffix in (".bin", ".webp", ".woff2"):
+            if file.suffix in (".bin", ".webp", ".woff2", ".ico"):
+
                 continue
 
             text = file.read_text(encoding="utf-8")
@@ -667,6 +672,11 @@ def test_DocumentEditions(tmp_path):
     public = DIST / "public"
 
     for folder in (demo, public):
+        icon = (folder / "favicon.ico").read_bytes()
+        assert icon[:4] == b"\x00\x00\x01\x00"
+        sizes = {icon[i] or 256 for i in range(6, 6 + 16 * int.from_bytes(icon[4:6], "little"), 16)}
+        assert {16, 32, 48, 256} <= sizes
+        assert 'rel="icon" type="image/x-icon" href="/favicon.ico"' in (folder / "index.html").read_text("utf-8")
         css = (folder / "style.css").read_bytes()
         stylesheet = f"style-{hashlib.sha256(css).hexdigest()[:16]}.css"
         assert (folder / stylesheet).read_bytes() == css
@@ -678,6 +688,7 @@ def test_DocumentEditions(tmp_path):
                 assert f'<html lang="{lang}"' in markup
                 assert not any(token in markup for token in ("[server]", "[static]", "/app.js", "/api/", "mailto:"))
                 assert not re.search(r"\d{12}|\]\([a-z]+\)", markup)
+                assert 'rel="icon" type="image/x-icon" href="/favicon.ico"' in markup
                 assert f'href="/{stylesheet}"' in markup
                 assert '<script defer src="/shell.js"></script>' in markup
                 assert not re.search("самозанят|профессиональный доход|self-employed|оператор|controller", markup, re.I)
@@ -692,6 +703,19 @@ def test_DocumentEditions(tmp_path):
             assert ("объединяет авторские материалы" if lang == "ru" else "original material") in about
             assert "Мансура Гильмуллина" not in about and "Mansur Gilmullin" not in about
             policy = (folder / f"privacy-{lang}.html").read_text(encoding="utf-8")
+            offer = (folder / f"offer-{lang}.html").read_text(encoding="utf-8")
+            assert ("435" in offer) == (lang == "ru")
+            assert "human review of support requests" not in policy and "обращения также вручную" not in policy
+
+            if lang == "en":
+                assert "Terms for individual course purchases" in offer
+                assert "Civil Code" not in offer and "provided for convenience" not in offer
+                assert "Do not pay again" in offer and "Russian rubles" in offer
+                assert "without giving us your email" in policy
+
+            else:
+                assert "Для восстановления по ключу почта не нужна" in policy
+
             assert policy.count('<section id="email-consent"') == 1
             assert f'href="/privacy-{lang}.html#email-consent"' in policy
             assert f"/consent-{lang}.html" not in policy

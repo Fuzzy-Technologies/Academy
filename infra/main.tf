@@ -55,7 +55,7 @@ locals {
     "${scope}/${name}" => { scope = scope, name = name }
   }]...)
   types = {
-    woff2 = "font/woff2", webp = "image/webp", txt = "text/plain"
+    woff2 = "font/woff2", webp = "image/webp", txt = "text/plain", ico = "image/x-icon"
     html  = "text/html; charset=utf-8", js = "text/javascript; charset=utf-8", svg = "image/svg+xml",
     css   = "text/css", json = "application/json", ipynb = "application/x-ipynb+json", bin = "application/octet-stream"
   }

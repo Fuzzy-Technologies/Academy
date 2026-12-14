@@ -2,8 +2,8 @@
 
 The selected region is Russia (`ru-central1`). These instructions describe
 a test deployment. CI validates only. Never deploy from a pull request.
-Leave the journal, DNS and production payments untouched. Keep the static
-GitHub Pages candidate separate from this server-backed test deployment.
+Leave the journal, DNS and production payments untouched. Use the gateway test hostname. Keep static previews separate from checkout.
+The GitHub repository hosts the code and CI. It does not host the commercial service.
 
 ## Trust boundaries
 
@@ -15,8 +15,8 @@ GitHub Pages candidate separate from this server-backed test deployment.
   The deployment principal needs KMS encryption and object upload permissions.
   The gateway’s second permission is invoking one private function. The API
   identity can read only the dedicated paid bucket and test secret. Its YDB
-  IAM role is connect/describe only. The table owner must also grant select
-  and update on `records` to that identity via table ACLs and verify both.
+  IAM role is connect/describe only. The table owner must also grant read,
+  write and row deletion on `records` to that identity via table ACLs and verify all three.
   This step is deliberately separate from provisioning. Do not grant folder
   editor just to make a database call succeed.
 - Python 3.14 is a supported [Functions runtime](https://yandex.cloud/ru/docs/functions/concepts/runtime/).
@@ -39,8 +39,8 @@ GitHub Pages candidate separate from this server-backed test deployment.
   challenge and rate counters. Rights are derived from the order's current state.
   HTTPS cookies are host-only, HttpOnly, SameSite=Lax and Secure. The loopback
   development cookie works over local HTTP. Tokens have 32 random bytes.
-  Copy the key once. A session can replace it. The old digest no longer
-  authorizes recovery. Sessions expire after 30 days. Before a live release
+  Copy the key once. A session can replace it. Rotation and revocation remove the old key index. Unlinking email
+  removes the address lookup. Expired sessions still need scheduled cleanup. Sessions expire after 30 days. Before a live release
   add expired-record cleanup, rate limits and abuse monitoring.
 - Gateway request logs are disabled. Function logs are ERROR only. Use
   a dedicated group and set one-day retention in the stage before traffic

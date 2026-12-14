@@ -6,7 +6,7 @@ Fuzzy Technologies is a research and software development team. Our Academy brin
 
 Choose a topic and work at your own pace. Lessons include exercises, hints and automatic feedback. In coding labs, Python runs in your desktop browser.
 
-The [catalog](catalog) lists both available and upcoming courses. An “Under construction” card is a preview. You cannot enrol or pay for it yet.
+The [catalog](catalog) lists both available and upcoming courses. An “Under construction” card is a preview. You cannot enroll or pay for it yet.
 
 ## Team and authors
 
@@ -14,65 +14,60 @@ Our mathematics courses bring together original material from the Academy and th
 
 ## Contact
 
-For help with courses or payments, contact us privately. Never post order details, email addresses, codes or access keys in public comments.
+[server] To reopen a course, choose “Restore access” and use your saved key. If you still have access on another device, open “Access granted” there to get a new key. Never share keys or codes.
+[static] This demo runs in your browser. Use an encrypted file to move your progress to another device. No account or email is required.
 
 The Academy is running a pilot. Course payments are closed.
 
-# offer | Public offer | Public offer for online services
+# offer | Course terms | Terms for individual course purchases
 
-Draft terms for paid courses. Payments are closed. This version is not a binding offer. Browsing, free lessons and test actions create no obligation to pay.
+Draft terms for future course purchases. Course sales are closed. Exploring the demo, taking free lessons and trying the practice checkout cost nothing. None of these actions creates a purchase agreement.
 
-## 1. Provider and customer
+## What you would be buying
 
-See [About us](contact) for service provider details and contact information.
+You would be buying personal access to one self-paced course from the service provider identified on our [About us page](contact). Fuzzy Technologies Academy is the name of the service.
 
-Fuzzy Technologies Academy is the service name. The customer is an individual purchasing access for personal use.
+Before checkout, the course page will list the lessons and exercises, language, device requirements, price, when access starts and how long it lasts. Those details are part of your agreement. A course cannot go on sale until they are available.
 
-## 2. Service and duration
+Exercises use automatic feedback. Instructor review, individual coaching or a certificate is included only when the course page specifically offers it.
 
-The provider supplies individual online access to the selected course, exercises and automated assessment as described on the course page. Before checkout, that page must specify the title, content, language, device requirements, price, when access starts and how long it lasts. These details form part of the agreement. Sales cannot begin without them.
+## Reviewing and paying for an order
 
-Courses are self-paced. Individual support, instructor review and certificates are included only if the course page expressly says so.
+You can check your selection, make corrections and save a copy of the terms before you pay. When sales open, paying the full price of a specific order means you accept the terms displayed for that order. The agreement starts when you pay.
 
-## 3. Agreement and price
+The total is shown in Russian rubles (RUB). Robokassa handles a single payment on its secure payment page. There is no subscription or automatic renewal. The provider issues a receipt as required by law.
 
-These terms are addressed to the public under Articles 435, 437 and 438 of the Civil Code of the Russian Federation. Before paying, customers can review and save the terms and correct their selection. Full payment for a specific order under an active offer constitutes acceptance. The agreement takes effect upon payment.
+## Opening your course on another device
 
-The checkout page fixes the total price in Russian rubles. Payment is a single transaction through Robokassa’s secure payment page. There is no subscription or automatic renewal. The provider issues a receipt as required by law.
+The paid sections open once payment is confirmed. Save your recovery key in a password manager. On another device, open the same course, choose “Restore access” and enter the key. You do not need an account or an email address. If you have already verified a recovery email, you can also request a one-time code.
 
-## 4. Access
+Your progress and drafts stay in your browser by default. To move them, save an encrypted copy and load it on the new device. Your access key and the passphrase for that copy serve different purposes.
 
-Payment confirmation unlocks the purchased sections. Keep the recovery key provided by the service in a safe place. You may verify a recovery email address if you wish. Restoring access on another device and transferring learning drafts are separate steps.
+If confirmation is delayed, keep your receipt and check the status of the existing order. Do not pay again. You retain your right to access the course or seek a remedy if the service is delayed or unavailable.
 
-If confirmation is delayed, content is unavailable or you find an error, send the provider your order number and a description. Do not pay again. The provider will check the transaction and restore access or provide another remedy required by law.
+## Using the materials
 
-## 5. Rights and responsibilities
+You may study the materials and keep personal copies of files offered for download. Do not share access, republish or resell restricted materials without the rights holder’s permission unless the law allows it. Separate licenses for code and other materials still apply.
 
-The provider maintains access for the agreed period, corrects defects and remains responsible for contractors as required by law. Customers must supply accurate information needed for the service and keep access keys private.
+Keep your access key private and provide accurate information when it is needed to fulfill your order. The provider maintains access for the agreed period, corrects defects and remains responsible for contractors as required by law.
 
-You may study the materials and keep personal copies of files offered for download. Sharing access, republishing or reselling restricted content requires permission from the rights holder unless the law provides otherwise. Separately licensed code and materials remain subject to their own licences.
+## Cancellations and refunds
 
-## 6. Cancellation and refunds
+You may cancel at any time. The provider may deduct only the actual, documented costs of fulfilling your particular order and must explain those costs. Opening a lesson does not by itself mean the service has been delivered in full. Our [refund policy](refunds) forms part of these terms. Your rights in the event of a delay or a defect are preserved.
 
-Customers may cancel at any time, subject to the provider’s actual expenses for that specific agreement. The provider must explain and document those costs. Opening a lesson does not by itself establish full performance. The [refund procedure](refunds) forms part of these terms. Statutory rights relating to defects and delays remain intact.
+## Privacy and confidentiality
 
-## 7. Confidentiality
+Both parties must protect access keys, transaction details and private correspondence. Our [privacy policy](privacy) explains what information we use and why. A purchase does not enroll you in marketing or link an email address for recovery.
 
-Both parties protect access keys, transaction information and private correspondence. The [privacy policy](privacy) describes how personal data is used. Payment does not constitute consent to marketing or linking an email address.
+## If something goes wrong
 
-## 8. Liability and exceptional events
+Each party is responsible for a breach as provided by applicable law. If an extraordinary and unavoidable event prevents either party from meeting an obligation, that party must notify the other as soon as reasonably possible, explain the impact and take reasonable steps to resume performance. Any limitation of liability applies only to the extent permitted by law.
 
-Each party is responsible for breaches under applicable law. A party prevented from performing by extraordinary and unavoidable circumstances must notify the other as soon as reasonably possible, explain the impact and take reasonable steps to resume performance. Any exemption from liability applies only to the extent allowed by law.
+## Changes, applicable law and disputes
 
-## 9. Changes and disputes
+The terms you accepted stay with your order until the agreement is fulfilled or lawfully ended. Changes apply to future orders only. Russian law governs the agreement, subject to any mandatory consumer protections that apply to you. You can [contact the provider](contact) or bring a claim in a court with jurisdiction.
 
-The agreement remains effective until fulfilled or lawfully terminated. Updated terms apply to future orders. Existing orders keep their original terms. Updating this page cannot limit mandatory consumer rights.
-
-Russian law applies subject to mandatory protections available to the customer. Customers may contact the provider or seek relief in a competent court as permitted by law. The Russian version is the original. This English version is provided for convenience.
-
-## 10. Provider details and scope
-
-Sales have not started on academy.fuzzy-technologies.com. [About the project and contact information](about). External stores linked from this website sell under their own terms.
+These terms cover Academy courses only. Other stores linked from this website set their own terms.
 
 # refunds | Payment and refunds | Payment, access and refunds
 
@@ -80,17 +75,17 @@ The Academy does not currently take course payments. Test actions do not charge 
 
 ## Before you pay
 
-The following procedure applies to future purchases under the [public offer](offer). Check the title, contents, price in rubles, start date and access period. Each purchase is a one-time payment. Enter card information only on Robokassa’s payment page. The Academy will never ask for your card number, CVC or bank verification code.
+These steps apply to future purchases under the [course terms](offer). Check the course, price in rubles, start date and access period. Each purchase is a one-time payment. Enter card information only on Robokassa’s payment page. The Academy will never ask for your card number, CVC or bank verification code.
 
 ## If you cannot open the course
 
-Check the payment status and keep your receipt. Do not repeat the payment. If you have been charged, [contact the provider](contact). On a new device, use your recovery key or a previously verified email address.
+Check the existing order and keep your receipt. Do not pay again. If payment was confirmed, open the course and choose “Restore access.” Enter your key or request a code at an email address you verified in advance. If you still have access elsewhere, you can replace a lost key there.
 
 ## How to cancel
 
-Send a request to the provider in your own words by any available channel. Identify the course, order number or purchase date, how to reach you and what you want us to do. Include enough information to locate the transaction. No explanation is needed for an ordinary cancellation.
+For a cancellation, [contact the provider](contact) through any available channel. Identify the course and order, indicate how to reach you and state your request. You do not need to explain why you are canceling. Never include a key, a code or card details.
 
-For example, “Please cancel my access agreement for …, order … dated …, and refund my payment. Please send your reply and an itemised explanation of any deductions to …”.
+For example, “Please cancel my access agreement for …, order … dated …, and refund my payment. Please send your reply and an itemized explanation of any deductions to …”.
 
 Only actual, documented expenses directly related to fulfilling your order may be deducted. If there are none, you receive a full refund. There is no fixed cancellation penalty.
 
@@ -104,7 +99,7 @@ This policy describes the Academy pilot and identifies features that require a s
 
 ## Visiting the site
 
-When you load a page, the host receives your IP address, request time, path and technical browser information. This helps deliver pages, prevent abuse and diagnose problems. Technical log retention depends on the host. ChatGPT manages access to the private preview. When the site is hosted on GitHub Pages, GitHub logs visitor IP addresses for security.
+The host receives your IP address, request time, path and technical browser information to deliver pages, prevent abuse and diagnose problems. Technical log retention depends on the host. ChatGPT manages access to the private preview.
 
 You can choose your language. On a first visit we use a country code supplied by the host if available, or your device language and time zone. The Academy does not ask for coordinates or contact external location services.
 
@@ -125,17 +120,17 @@ When you submit an exam, the server checks your answers and updates counts of at
 
 ## Legal grounds and retention
 
-Depending on the purpose, the legal grounds are consent, steps to enter or perform a contract, legal duties and a legitimate interest in safeguarding the service while respecting users’ rights. These grounds are set out in Article 6 of Russian Federal Law No. 152-FZ and, where applicable, Article 6 of the GDPR.
+Depending on the purpose, we rely on your consent, steps to enter into or fulfill a contract, legal obligations or a legitimate interest in protecting the service while respecting your rights.
 
-Processing is automated, with human review of support requests. The provider collects, records, organises, stores, uses, updates, shares where necessary, restricts and erases data. Access is role-based. Safeguards include access checks, HTTPS encryption in transit and verification codes with limited validity.
+Exercises are graded automatically. On the server edition, the system also checks access and handles key and email recovery automatically. You can use a key without giving us your email address. Access to server records is limited by role. HTTPS protects data in transit, and one-time codes expire.
 
-Access records and the saved copy are needed for the access period. Support correspondence is needed to resolve the request. When the purpose ends or consent is withdrawn, data must be erased or anonymised within the statutory period unless there is another lawful reason to retain it, such as accounting or legal claims. Code or session expiry ends its validity and does not by itself erase the record.
+Access records are needed for the duration of access. We store an encrypted copy of your work only if you choose to save one on the server. Once the purpose ends or consent is withdrawn, data must be deleted or anonymized within the applicable time limit unless another lawful reason requires retention, such as accounting or legal claims. An expired code or session can no longer be used. Expiration alone does not erase the record.
 
 ## Recipients and locations
 
 The server design uses Yandex Cloud services in Russia for storage and code delivery, and Robokassa for payments. Each receives data for its own task and acts under instructions or on its own lawful basis. External websites have separate policies.
 
-Russian data localisation requirements must be considered for Russian citizens. Foreign hosts may process technical data abroad. The legal basis, required notices and safeguards must be checked before any cross-border transfer. Language choice does not determine where data is processed.
+Where data is processed depends on the service and hosting location. The language you choose does not change it. Before any cross-border transfer, the provider must check applicable requirements, notices and safeguards.
 
 ## Your rights
 
@@ -169,7 +164,7 @@ In the server edition, the access cookie lasts up to 30 days. Keep your recovery
 
 [static] This demo does not collect learner email addresses or send codes. The address under [About us](contact) is for contacting the provider.
 
-This consent only covers linking your email address to a specific course. To link it, tick the box in the form and verify your address with the code we send you. Reading this page or paying for the course does not grant consent.
+This consent only covers linking your email address to a specific course. To link it, check the box in the form and verify your address with the code we send you. Reading this page or paying for the course does not grant consent.
 
 ## What I agree to
 
@@ -193,7 +188,7 @@ Completing a course alone does not award a formal qualification or guarantee emp
 
 Run practice code on copies of data. Test it independently before using it in a live environment. Do not enter credentials, banking information or access keys in exercises.
 
-Trading examples are intended for learning on demo accounts. They are not personalised investment advice. Trading carries a risk of loss. Simulated results and past performance do not guarantee future returns.
+Trading examples are intended for learning on demo accounts. They are not personalized investment advice. Trading carries a risk of loss. Simulated results and past performance do not guarantee future returns.
 
 ## External resources and consumer rights
 

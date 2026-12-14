@@ -16,8 +16,9 @@ const kind = step => ({
   lesson:t('Lesson','Урок'), lab:t('Python lab','Практикум Python'), exam:t('Final exam','Экзамен')
 })[step.kind];
 const warning = c => c.access==='demo' ?
-  `<strong class="demo">${t('This is a demo for testing courses. Do not buy it.',
-    'Это демо-проект для отладки курсов. Не покупайте его.')}</strong> ` : '';
+  `<span class="demo"><strong>${t('Explore how courses work in this demo',
+    'Это демо-проект для знакомства с механикой курсов')}</strong>${t(' and help us test them.', ' и отладки.')}
+    <strong>${t('Do not buy it.', 'Не покупайте его.')}</strong></span> ` : '';
 const localNumber = value => lang==='ru' ? value.replace('.',',') : value;
 const money = c => c.access==='free' ? t('Free','Бесплатно') : c.access==='demo' ?
   t('Demo · no charge','Демо · без списаний') : `${Number(c.price)} ₽`;
@@ -131,13 +132,23 @@ function emailForm(c,status,bind) {
 async function recover(c) {
   const status = await post('status',{},c);
   if (status.key) return showKey(status.key,c,status);
+  if (status.status === 'paid' && current && c === course) {
+    const panel = $('#access-tools');
+    if (panel) {
+      panel.open = true;
+      $('#rotate').focus();
+      return;
+    }
+  }
   const products = courses.filter(item => item.access !== 'free' && (item.listed || item === c));
   const picker = !current && products.length > 1 ?
     `<label>${t('Course','Курс')}<select id="product">${products.map(item =>
       `<option value="${item.id}" ${item===c?'selected':''}>${tr(item.title)}</option>`).join('')}</select></label>` :
     `<p>${tr(c.title)}</p>`;
   showDialog(`<h2>${t('Restore access','Восстановить доступ')}</h2>
-    ${picker}<form id="restore"><label>${t('Recovery key','Ключ восстановления')}
+    ${picker}<p class="small">${t('Use the key you saved. No email is required. If the course is still open on another device, you can get a new key there under Access granted. Your progress stays on that device until you transfer it.',
+      'Введите сохранённый ключ. Почта не нужна. Если курс открыт на другом устройстве, получить новый ключ можно там в разделе «Доступ открыт». Чтобы перенести прогресс, сохраните зашифрованную копию.')}</p>
+    <form id="restore"><label>${t('Recovery key','Ключ восстановления')}
     <input id="token" autocomplete="off" type="password" maxlength="43" required></label>
 
     <div id="issue"></div><button>${t('Restore','Восстановить')}</button></form>
@@ -364,11 +375,11 @@ function locked(status,id) {
   $('#body').innerHTML = `<p>${warning(course)}${course.access==='demo' ?
     t('Test the payment flow to unlock the labs and exam. No money will be charged.',
       'Чтобы открыть практикумы и экзамен, пройдите тестовую оплату. Деньги не спишутся.') :
-    t('One payment opens all steps and future updates. Study in any order, without an account.',
-    'Одна покупка открывает все шаги и обновления курса. Можно учиться в любом порядке, без регистрации.')}</p>
+    t('One payment unlocks this course. Study in any order without creating an account.',
+    'Одна покупка открывает все разделы этого курса. Можно учиться в любом порядке, без регистрации.')}</p>
     <span class="tag">${sim?t('Local simulator · no money','Локальный имитатор · без списаний'):t('Robokassa · test mode','Robokassa · тестовый режим')}</span>
     ${message?notice(message):''}
-    <p class="small"><a target="_blank" rel="noopener" href="/offer-${lang}.html">${t('Public offer','Публичная оферта')}</a> ·
+    <p class="small"><a target="_blank" rel="noopener" href="/offer-${lang}.html">${t('Course terms','Публичная оферта')}</a> ·
       <a target="_blank" rel="noopener" href="/refunds-${lang}.html">${t('Payment and refunds','Оплата и возврат')}</a> ·
       <a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy','Персональные данные')}</a></p>
     <div class="row">${waiting && sim ?
@@ -662,14 +673,24 @@ async function render() {
     ${syllabus(course,current)}
     <div id="body"></div>
     <div id="course-tools"></div>
-    ${!standalone && status.status==='paid'?`<details><summary>${t('Access granted','Доступ открыт')}</summary>
+    ${!standalone && status.status==='paid'?`<details id="access-tools"><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>
       ${simple(t('Replace key','Заменить ключ'),'rotate')}
       ${status.email && !status.linked?simple(t('Add recovery email','Добавить почту для восстановления'),'bindEmail'):''}
       ${status.linked?`<p class="small">${t('Recovery email verified.','Почта для восстановления подтверждена.')}</p>${simple(t('Unlink email','Отвязать почту'),'unlink')}`:''}</details>`:''}</article>`;
   updateProgress();
   courseTools(course,status,id);
-  if ($('#rotate')) $('#rotate').onclick = async () => showKey((await post('rotate')).key,course,status);
+  if ($('#rotate')) $('#rotate').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const replacement = await post('rotate');
+      if (id === generation) showKey(replacement.key,course,replacement);
+    } catch {
+      if (id === generation) showDialog(notice(t('Could not replace the key. Check your connection and try again.',
+        'Не удалось заменить ключ. Проверьте соединение и попробуйте ещё раз.')));
+    } finally { button.disabled = false; }
+  };
   if ($('#bindEmail')) $('#bindEmail').onclick = () => emailForm(course,status,true);
   if ($('#unlink')) $('#unlink').onclick = async () => {
     if (confirm(t('Unlink email? Save your recovery key first.','Отвязать почту? Сначала сохраните ключ восстановления.'))) {

@@ -1,26 +1,71 @@
 # Fuzzy Technologies Academy
 
-Public EN/RU self-study pilot, Course 0. The lighthouse signal is a debugging
-course. Do not buy it. Three open lessons lead to two notebook labs and a
-four-question exam. A simulated purchase opens both labs and the exam.
-The default completion rule requires all six steps. A passed exam alone
-leaves unfinished practice visible. No deployment, accounts, real payments
-or hosted Python. The loopback server requires Python 3.13+ and its standard
-library. The first build fetches SHA-256 pinned distributions of Pyodide, Fira Code,
-markdown-it and KaTeX from npm. Later builds can reuse the local cache.
+A self-paced course engine with instant feedback, browser-based Python labs
+and a final assessment. **Course 0 is the only active pilot.** All exercises,
+orders and answer keys in this repository are synthetic. Other catalog cards
+are previews. No real courses are being produced or sold during this stage.
+
+[Русский гид](docs/ru.md) · [Course 0 progress](https://github.com/Fuzzy-Technologies/Academy/issues/1) · [Development workflow](DEVELOPMENT_PROTOCOL.md)
+
+![The lighthouse signal. Course 0 with three lessons, two Python labs and an exam. The demo has no charge.](docs/lighthouse-card.png)
+
+## Try the lighthouse signal
+
+Decode a message from a lighthouse keeper. Count flashes, handle missing
+observations, repair two Python functions and select the correct radio channel.
+The six steps take about 23 minutes. Try a wrong answer to see the hint, then
+retry. The final exam requires four correct answers and both labs still count
+toward completion.
+
+Use Python 3.13 or later. The first build downloads pinned, checksum-verified
+copies of the browser runtime, math and Markdown libraries, and fonts.
+Subsequent builds can reuse the local cache.
 
 ```sh
 python -m academy.build
 python -m academy.serve
 ```
 
-Open http://127.0.0.1:8000/ using that exact address. On Windows substitute
-`py -3.13` for `python`. Use the simulator controls to approve or decline a
-synthetic purchase. The course price of RUB 10 is a test fixture. Save the key
-when shown. A valid session can replace it from the access panel. An optional verified recovery email can also restore access.
-In the local simulator use learner@example.test and read each one-time code
-from the local-only file `.local/latest-code.txt`. No mail is sent.
-Without a key, a session or a verified email, automatic recovery is unavailable.
+Open the course in [English](http://127.0.0.1:8000/?lang=en#zero)
+or [Russian](http://127.0.0.1:8000/?lang=ru#zero). On Windows, use
+`py -3.13` in place of `python`. Read lessons and take quizzes on a phone.
+Use a desktop browser for Python. Code runs in an isolated browser worker.
+
+The local simulator lets you decline a test order and try again. Confirming
+the simulated RUB 10 order unlocks both labs and the exam. No money changes
+hands. A real provider notification is a separate integration test.
+
+## Return without an account
+
+- **On this device** the browser keeps completed steps and drafts by default.
+  An active session opens the same course automatically.
+- **On another device** open the same course, choose **Restore access** and
+  enter your recovery key. Save it in a password manager. If the original
+  session is still active, use **Access granted → Replace key** there.
+  Replacing a key invalidates the old one.
+- **Email is optional.** Only a previously verified recovery address can
+  receive a new code. In the local simulator use `learner@example.test` and
+  read the code in `.local/latest-code.txt`. No email leaves the machine.
+  Without a key, an active session or a verified address, access cannot be
+  recovered automatically.
+- **Progress is separate.** Move steps and drafts using an encrypted file.
+  On the server edition, a learner with access can also opt into saving an
+  encrypted snapshot. The passphrase stays on the device. A copy cannot
+  unlock the course or certify completion.
+
+## How the pilot runs
+
+| Component | Purpose |
+| --- | --- |
+| Python builder | Produces a public catalog, sanitized notebooks, private test materials and a separate grading configuration |
+| Web client | English and Russian, two themes, reduced motion, KaTeX and local Pyodide |
+| Loopback server | SQLite, simulated orders, automatic access recovery and exam checks |
+| Isolated test deployment | API Gateway, Cloud Functions, YDB Serverless and private Object Storage in the Russian region. Checkout defaults to disabled. The repository contains deployment definitions only |
+
+The current focus is the demo and its engine. Use [the backlog](https://github.com/Fuzzy-Technologies/Academy/issues)
+to follow progress. Commercial activation, production hosting and DNS changes
+are outside this pilot. GitHub Actions validates changes without deploying them.
+
 
 ## Static builds and learning tools
 
@@ -31,14 +76,11 @@ that require a grading service. It excludes the test course. The separate
 Neither command publishes anything. Run these commands after the main build,
 which replaces the entire output tree.
 
-The [Academy mark](web/Fuzzy-Technologies-Academy.png) is available in PNG
-and WebP. The bilingual shop uses local previews and a snapshot of the
-[journal catalog](https://github.com/Fuzzy-Technologies/history_math/blob/master/site/_data/publications.json).
-Purchases take place on external sites.
+The [Academy mark](web/Fuzzy-Technologies-Academy.png) is the source for
+the multi-resolution [site icon](web/favicon.ico). The shop still uses
+a local catalog snapshot and local previews. Existing external stores
+handle their own purchases.
 
-Transfer completed steps and Python drafts manually with an encrypted file.
-An active server grant can also store a versioned encrypted copy. Recovery
-of course access is independent. Keep the passphrase safe.
 After running the local simulator, `python -m academy.admin --lang en` or
 `--lang ru` writes an offline summary of order states and exam results under
 `.local/`. The report counts attempts, including retries. Keep it private.

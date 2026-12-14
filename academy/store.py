@@ -47,6 +47,11 @@ class LocalTx:
     def Put(self, key, value):
         """Replace one record inside the active transaction."""
 
+        if value is None:
+            self.db.execute("DELETE FROM records WHERE k=?", (key,))
+
+            return
+
         self.db.execute("INSERT OR REPLACE INTO records VALUES (?,?)", (key, json.dumps(value)))
 
     def Orders(self):

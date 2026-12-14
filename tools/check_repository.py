@@ -41,6 +41,7 @@ def PythonIssues(source: str) -> list[str]:
                 issues.append(f"line {line} needs a docstring")
 
             if isinstance(node, ast.Module):
+
                 continue
 
             name = node.name
@@ -110,6 +111,7 @@ def CheckIndex() -> list[str]:
 
         if mode not in ("100644", "100755") or stage != "0":
             errors.append(f"{name} must be a regular, resolved file")
+
             continue
 
         if path.parts[0] == "courses" and (len(path.parts) != 3 or
@@ -117,6 +119,7 @@ def CheckIndex() -> list[str]:
                                             (path.suffix not in (".ipynb", ".json") and not re.fullmatch(
                                                 r"[a-z][a-z0-9-]{0,39}-(en|ru)\.md", path.name))):
             errors.append(f"{name} is outside the public course layout")
+
             continue
 
         data = subprocess.check_output(["git", "cat-file", "blob", digest])

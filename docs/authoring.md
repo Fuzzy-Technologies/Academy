@@ -1,7 +1,8 @@
 # Adding a course
 
 The authoring unit is a folder under `courses/` for public course sources.
-English is the source. Adapt the localized fields in Russian in the same commit.
+Write course content in Russian first. Adapt every field, example and hint for
+US English in the same commit. Keep engineering documentation in English.
 Use a stable ID that starts with a lowercase ASCII letter and contains only
 lowercase letters, digits and hyphens. Never recycle an ID for a different product.
 

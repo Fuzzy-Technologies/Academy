@@ -339,6 +339,7 @@ def test_EmailAcrossDevices(tmp_path):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
         page.goto(server.origin)
         page.click("#ru")
+        expect(page.locator(".demo")).to_contain_text("Это демо-проект для знакомства с механикой курсов и отладки.")
         expect(page.locator(".demo")).to_contain_text("Не покупайте его")
         page.click("[data-start]")
         page.click("#begin")
@@ -479,6 +480,7 @@ def test_AnnouncementsAndBanner(tmp_path):
 
             if mobile:
                 button.tap()
+
             else:
                 button.hover()
 
@@ -489,6 +491,7 @@ def test_AnnouncementsAndBanner(tmp_path):
 
             if mobile:
                 button.tap()
+
             else:
                 page.mouse.move(0, 0)
                 expect(tooltip).to_be_hidden()
@@ -937,6 +940,7 @@ def test_CompletedCourseLayout(tmp_path):
             assert row and image
             if width <= 680:
                 assert image["y"] >= row["y"] + row["height"] + 16
+
             else:
                 assert image["x"] >= row["x"] + row["width"] + 16
 
@@ -950,3 +954,45 @@ def test_CompletedCourseLayout(tmp_path):
 
         page.click("#begin")
         expect(page.locator(".current")).to_have_attribute("data-step", "flash")
+
+
+def test_SelfServiceKeyReplacement(tmp_path):
+    """Recover without a support request, a second purchase or an email address."""
+
+    with Running(tmp_path) as (server, browser):
+        first = browser.new_page(locale="en-US")
+        second = browser.new_page(locale="ru-RU")
+        url = server.origin + "/#zero/beacon"
+        first.goto(url)
+        icon = first.request.get(server.origin + "/favicon.ico")
+        assert icon.status == 200 and icon.headers["content-type"].startswith("image/x-icon")
+        expect(first.locator(".demo")).to_contain_text("Explore how courses work in this demo")
+        first.click("#buy")
+        first.click("#pay")
+        old = first.inner_text("#key")
+        first.click("#saved")
+        first.click("#recover")
+        expect(first.locator("#rotate")).to_be_focused()
+        first.click("#rotate")
+        new = first.inner_text("#key")
+        assert new != old
+        first.click("#saved")
+        second.goto(url)
+        second.click("#have")
+        expect(second.locator("#modal")).to_contain_text("Почта не нужна")
+        second.fill("#token", old)
+        second.click("#restore button")
+        expect(second.locator("#issue")).to_contain_text("Проверьте ключ")
+        expect(second.locator("#edit")).to_have_count(0)
+        second.fill("#token", new)
+        second.click("#restore button")
+        expect(second.locator("#edit")).to_be_visible()
+        expect(second.locator("#progress")).to_contain_text("0/6")
+        order, = Export(server.app.db)["orders"]
+        assert "email_tag" not in order and order["status"] == "paid"
+        query = "SELECT COUNT(*) FROM records WHERE k LIKE 'r:%'"
+        assert server.app.db.Run(lambda tx: tx.db.execute(query).fetchone()[0]) == 1
+
+        for page in (first, second):
+            saved = page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+            assert old not in saved and new not in saved

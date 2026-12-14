@@ -19,6 +19,7 @@ def Postbox(message, context):
     if message.lang == "ru":
         title = "Подтвердите почту для восстановления" if message.bind else "Восстановление доступа к курсу"
         note = "Код действует 10 минут. Никому его не сообщайте. Если вы не запрашивали код, удалите письмо."
+
     else:
         title = "Verify your recovery email" if message.bind else "Recover course access"
         note = "This code expires in 10 minutes. Never share it. Ignore this email if you did not request it."
@@ -61,6 +62,12 @@ class YdbTx:
 
     def Put(self, key, value):
         """Apply changes inside the transaction, including key rotation."""
+
+        if value is None:
+            query = self.session.prepare("DECLARE $k AS Utf8; DELETE FROM records WHERE k=$k;")
+            self.tx.execute(query, {"$k": key})
+
+            return
 
         query = self.session.prepare(
             "DECLARE $k AS Utf8; DECLARE $v AS Utf8; UPSERT INTO records (k,v) VALUES ($k,$v);"

@@ -13,7 +13,7 @@ from urllib.parse import parse_qs
 from .payments import Digest, Refused
 
 TTL = 30 * 86400
-TYPES = {"json": "application/json", "ipynb": "application/x-ipynb+json",
+TYPES = {"ico": "image/x-icon", "json": "application/json", "ipynb": "application/x-ipynb+json",
          "html": "text/html", "svg": "image/svg+xml", "js": "text/javascript",
          "css": "text/css", "bin": "application/octet-stream", "woff2": "font/woff2",
          "webp": "image/webp", "png": "image/png", "txt": "text/plain"}
@@ -353,6 +353,9 @@ class Academy:
             return Json(linked=False)
 
         if action in ("status", "rotate"):
+            if old_digest := order.get("hash"):
+                tx.Put("r:" + old_digest, None)
+
             token = secrets.token_urlsafe(32)
             order["hash"] = Digest(token)
             tx.Put("r:" + order["hash"], order["id"])

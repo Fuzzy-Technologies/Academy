@@ -19,7 +19,7 @@ from .information import Information
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build"
 WEB = (
-    "shell.js", "shop.js", "shop.json", "lessons.js", "progress.js", "Fuzzy-Technologies-Academy.webp",
+    "favicon.ico", "shell.js", "shop.js", "shop.json", "lessons.js", "progress.js", "Fuzzy-Technologies-Academy.webp",
     "journal-algebra-cover.webp", "journal-algebra-gift.webp", "journal-algebra-paperback.webp",
     "journal-history-cover.webp", "journal-equations-cover.webp", "journal-calendar-2026.webp",
     "journal-road-of-life.webp",
@@ -394,11 +394,13 @@ def BuildCourse(folder, target, quarto):
                 Write(dest / f"{key}.json", {k: step.pop(k) for k in ("text", "samples", "formula", "quiz")})
                 step["has_chart"] = samples is not None
                 chart = dest / f"{key}.svg"
+
             else:
                 chart = target / "public" / f"pulse-{slug}-{key}.svg"
 
             if samples is not None:
                 chart.write_text(Chart(samples, pulses=True), encoding="utf-8")
+
             continue
 
         Select(step, base)
