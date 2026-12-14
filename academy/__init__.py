@@ -1,0 +1,1 @@
+"""Fuzzy Technologies Academy pilot."""

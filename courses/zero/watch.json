@@ -1,0 +1,59 @@
+{
+  "threshold": 4,
+  "questions": [
+    {
+      "id": "units",
+      "kind": "choice",
+      "answer": "count",
+      "review": "flash",
+      "text": {
+        "en": "To find the mean, what should you divide the total by?",
+        "ru": "На что нужно разделить сумму наблюдений, чтобы найти среднее?"
+      },
+      "options": {
+        "peak": {
+          "en": "The largest value",
+          "ru": "На наибольшее значение"
+        },
+        "count": {
+          "en": "The number of observations",
+          "ru": "На количество наблюдений"
+        },
+        "first": {
+          "en": "The first value",
+          "ru": "На первое значение"
+        }
+      }
+    },
+    {
+      "id": "shift",
+      "kind": "number",
+      "answer": "6.5",
+      "review": "beacon",
+      "text": {
+        "en": "You recorded 2, 6, 8 and 10 flashes. What is the mean?",
+        "ru": "За вахту вы насчитали 2, 6, 8 и 10 вспышек. Чему равно среднее?"
+      }
+    },
+    {
+      "id": "blackout",
+      "kind": "number",
+      "answer": "3",
+      "review": "silence",
+      "text": {
+        "en": "The log shows 0, 3, 0 and 9 flashes in four equal intervals. What is the mean?",
+        "ru": "За четыре равных промежутка вы насчитали 0, 3, 0 и 9 вспышек. Чему равно среднее?"
+      }
+    },
+    {
+      "id": "radio",
+      "kind": "number",
+      "answer": "9",
+      "review": "fractions",
+      "text": {
+        "en": "The final signal has four bursts with 3, 4, 5 and 6 flashes. The keeper is listening on the channel whose number is twice the mean. Which channel is it?",
+        "ru": "Последний сигнал состоит из четырёх серий по 3, 4, 5 и 6 вспышек. Номер канала равен удвоенному среднему числу вспышек в серии. На каком канале смотритель ждёт ответа?"
+      }
+    }
+  ]
+}

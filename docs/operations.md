@@ -1,0 +1,162 @@
+# Academy test stage
+
+The selected region is Russia (`ru-central1`). These instructions describe
+a test deployment. CI validates only. Never deploy from a pull request.
+Leave the journal, DNS and production payments untouched. Use the gateway test hostname. Keep static previews separate from checkout.
+The GitHub repository hosts the code and CI. It does not host the commercial service.
+
+## Trust boundaries
+
+- The HTTPS gateway serves an exact static file list through a read-only
+  identity. Free notebooks are sanitized during the build and served
+  from that list. Paid files are sent only to a separate private bucket with
+  [default KMS encryption](https://yandex.cloud/ru/docs/storage/operations/buckets/encrypt).
+  Only the API reader receives decryption access among runtime identities.
+  The deployment principal needs KMS encryption and object upload permissions.
+  The gateway’s second permission is invoking one private function. The API
+  identity can read only the dedicated paid bucket and test secret. Its YDB
+  IAM role is connect/describe only. The table owner must also grant read,
+  write and row deletion on `records` to that identity via table ACLs and verify all three.
+  This step is deliberately separate from provisioning. Do not grant folder
+  editor just to make a database call succeed.
+- Python 3.14 is a supported [Functions runtime](https://yandex.cloud/ru/docs/functions/concepts/runtime/).
+  The function validates the entitlement before reading its read-only
+  [Object Storage mount](https://yandex.cloud/en/docs/functions/concepts/mounting).
+  A course ID survives file replacement. A refunded order cannot be reactivated
+  by replaying a confirmation. Revoke stops subsequent issuance. Downloaded
+  files and previously displayed data remain available to their recipients.
+- Browser drafts, attempts and completion indicators are local conveniences.
+  The API receives structured exam answers, returns score, threshold and
+  review topics, and stores aggregate counters for attempts, passes and
+  misses per question. There is no individual score log. Code runs inside
+  an isolated browser worker. A learner may explicitly save encrypted drafts
+  and progress to a file or to a confirmed order. The server stores one opaque
+  versioned snapshot per order. The passphrase stays on the client. A snapshot
+  cannot grant access. Order exports omit snapshots and aggregate counters.
+- Purchase records include invoice, course, amount, mode, state, recovery digest and session
+  links with expiry. For opt-in email recovery also store a course- and
+  mode-scoped HMAC of the verified address, a digest of a random 96-bit
+  challenge and rate counters. Rights are derived from the order's current state.
+  HTTPS cookies are host-only, HttpOnly, SameSite=Lax and Secure. The loopback
+  development cookie works over local HTTP. Tokens have 32 random bytes.
+  Copy the key once. A session can replace it. Rotation and revocation remove the old key index. Unlinking email
+  removes the address lookup. Expired sessions still need scheduled cleanup. Sessions expire after 30 days. Before a live release
+  add expired-record cleanup, rate limits and abuse monitoring.
+- This isolated test disables both gateway and function logging. It does
+  not create a [Cloud Logging group](https://yandex.cloud/ru/docs/logging/migration-to-monium)
+  or enable a paid replacement. Confirm delivery using the signed notification
+  acknowledgment, provider test status, the matching order and restricted
+  file access. If any evidence is missing, stop and reconcile that same order.
+  Keep URLs, request bodies, signatures, cookies, keys, learner input and
+  provider details out of diagnostics. Review monitoring before any live use.
+- Serve heavy public illustrations from the existing Kazakhstan object store.
+  Keep small previews local. An explicit link opens a reviewed, content-addressed
+  original with no referrer. Never put private course files, learner certificates,
+  keys, progress, order records or application backups there. The Academy build
+  and runtime need no credentials for that store.
+
+## Validation boundary
+
+Pull requests only validate the configuration with both backends disabled.
+They do not provision resources, read cloud state, upload private artifacts
+or use cloud identities. Keep all live parameters and operator procedures
+outside the repository. Never attach credentials or raw logs to a PR.
+The synthetic demo is independent of every cloud environment.
+
+Both roots pin the same provider packages for Linux and Windows on x86-64.
+Use `terraform init -backend=false -lockfile=readonly` and `terraform validate`
+in each root for configuration checks without accessing cloud state. When changing the provider, regenerate
+both locks with `terraform providers lock -platform=linux_amd64 -platform=windows_amd64`
+and compare the version, signing key and archive hashes before committing.
+
+## Short test window
+
+For this isolated stage a Test merchant is necessary but insufficient to
+create an order. The order route accepts only Course 0 at the fixed test
+price, an invitation matching the stage digest and a UTC start within
+the last 15 minutes. A serializable transaction reserves the single slot
+in the same commit as the order. Reopening the browser, redeploying a
+function or rotating an invitation cannot free the slot. A restored order
+also blocks issuance. Do not retry an uncertain handoff. Signed notifications
+remain independent of the order window and must still match the stored order.
+
+The 15-minute window only gates order creation. It does not expire
+infrastructure, disable a payment page already issued or cap spending.
+Before provisioning, prove all of the following in a disposable plan.
+
+1. Record a start and a hard stop no later than 24 hours after provisioning
+   begins. Arrange an independent shutdown trigger, an operator fallback
+   and a cost check that includes delayed charges. Skip provisioning if
+   any resource cannot be retired on time.
+2. Check both buckets deny anonymous reads, listing and configuration
+   reads. Check every object ACL and the table permissions independently.
+   No shared state, project, bucket or identity may appear in the plan.
+3. At completion or on failure, disable new orders, reconcile the sole
+   invoice and remove the public entry point and temporary grants.
+   Even if no payment was confirmed, do not reopen the slot.
+4. Review a teardown plan for the disposable resources only. YDB deletion
+   protection and the key lifecycle lock require separate, scoped handling.
+   The bootstrap folder and versioned state bucket are protected too.
+   Retire the workload first, retain state until verification and account
+   for all object versions and any pending key deletion. Never weaken the
+   committed protections or use an unreviewed blanket destroy.
+5. Verify the gateway is unreachable, temporary access is gone and the
+   inventory has no unexpected survivors. Reconcile residual billing after
+   delayed deletions. The repository does not schedule cloud operations.
+
+## Restore drill
+
+Managed YDB Serverless has [automatic backups](https://yandex.cloud/en/docs/ydb/pricing/serverless).
+Verify two daily snapshots in the actual stage. Also schedule a daily portable
+export at 02:15 UTC on an existing independent backup runner. No schedule is
+activated in this PR. Use `bash infra/export.sh --ydb` in the checkout with
+`ACADEMY_YDB`, read-only workload credentials, `ACADEMY_RECIPIENT` (age public
+recipient), and `ACADEMY_DESTINATION` (rclone remote in another account).
+Install `infra/requirements.txt` on the runner. Store the private age identity
+elsewhere. Enable object retention outside the primary account, keep 30 daily
+and 12 monthly copies, alert on failure and test monthly. The small YDB
+export refuses truncated results or more than 500 orders. Replace it with
+a paginated, point-in-time export before scaling.
+
+1. Restore to a new isolated database, with traffic and checkout disabled.
+   Use a clean test schema for portable restore. Treat exports and the
+   reconciliation ledger as sensitive even though they contain only digests.
+2. Decrypt the snapshot on a restricted volume. Obtain an independent,
+   current ledger indexed by invoice. Reconcile authenticated merchant
+   events and the internal order, key rotation and revocation records.
+   Each entry needs `course`, `mode`, `amount`, `status` and the current
+   `hash` and `email_tag` when applicable. Never restore an obsolete binding. Map refunds to `revoked`. The provider does
+   not know the recovery hash. Never infer it from a receipt. Resolve
+   missing orders or changed keys using newer protected records. An old
+   snapshot alone cannot establish that no refunds occurred.
+3. The restore command checks full coverage, blocks discrepancies and
+   applies terminal revocations before serving traffic. Sessions are not
+   exported. If using a managed database snapshot first, keep it isolated,
+   export it and use the same reconciliation step in a clean target.
+4. Test recovery of one active and one refunded order, verify counts, then
+   switch traffic only after approval. Keep the old database isolated for
+   rollback. No automatic provider reconciliation is claimed.
+
+Local commands, using protected temporary paths, with no learner keys
+on the command line
+
+```sh
+umask 077
+python -m academy.maintenance export > .local/orders.json
+python -m academy.maintenance revoke INVOICE
+python -m academy.maintenance --db .local/clean.db restore .local/orders.json .local/ledger.json
+python -m pytest -q tests/test_contract.py -k CleanRestore
+```
+
+## Design provenance
+
+Shared header, colors, layout, image fragments and electrical text profiles
+follow the company’s public [Articles](https://fuzzy-technologies.com/articles/)
+and [Статьи](https://fuzzy-technologies.com/ru/articles/).
+Corporate CSS blob `fbe5a7a432ec7f323ec82b1489e7cd91c8fca0e3` and JS blob
+`41c96d5e501a3fa276382a9dca6516c490da9a44` provided the source.
+The two corporate marks and the 960px team WebP are reused unchanged.
+Fira Code is served locally with its OFL license. The light theme adapts the
+same tokens. Course pages disable timed effects entirely. Expanded figures
+get one opening pulse. Reduced motion disables both. Native MathML preserves
+centered mathematical notation without an external script in paid lessons.

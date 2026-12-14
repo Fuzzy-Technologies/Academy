@@ -41,6 +41,7 @@ def PythonIssues(source: str) -> list[str]:
                 issues.append(f"line {line} needs a docstring")
 
             if isinstance(node, ast.Module):
+
                 continue
 
             name = node.name
@@ -65,6 +66,9 @@ def CheckFile(name: str, data: bytes) -> list[str]:
     """Reject private file types and paid manifests without printing their contents."""
 
     path = PurePosixPath(name.lower())
+
+    if path.name in {"provider.json", "operator.json"} or re.search(rb'"tax_id"\s*:\s*"[0-9]{12}"', data):
+        return ["provider publication details must stay outside the source tree"]
 
     if BLOCKED.intersection(path.parts) or SENSITIVE.search(path.name):
         return ["local, generated or sensitive path"]
@@ -107,12 +111,15 @@ def CheckIndex() -> list[str]:
 
         if mode not in ("100644", "100755") or stage != "0":
             errors.append(f"{name} must be a regular, resolved file")
+
             continue
 
         if path.parts[0] == "courses" and (len(path.parts) != 3 or
                                             f"courses/{path.parts[1]}/course.json" not in paths or
-                                            path.suffix not in (".ipynb", ".json")):
+                                            (path.suffix not in (".ipynb", ".json") and not re.fullmatch(
+                                                r"[a-z][a-z0-9-]{0,39}-(en|ru)\.md", path.name))):
             errors.append(f"{name} is outside the public course layout")
+
             continue
 
         data = subprocess.check_output(["git", "cat-file", "blob", digest])

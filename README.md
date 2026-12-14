@@ -1,1 +1,124 @@
-# Academy
+# Fuzzy Technologies Academy
+
+![Fuzzy Technologies Academy — Learn, Practice, Explore](assets/FTech-card-Academy.png)
+
+A self-paced course engine with instant feedback, browser-based Python labs
+and a final assessment. **Course 0 is the only active pilot.** All exercises,
+orders and answer keys in this repository are synthetic. Other catalog cards
+are previews. No real courses are being produced or sold during this stage.
+
+[Русский гид](docs/ru.md) · [Course 0 progress](https://github.com/Fuzzy-Technologies/Academy/issues/1) · [Development workflow](DEVELOPMENT_PROTOCOL.md)
+
+## Try the lighthouse signal
+
+![The lighthouse signal. Course 0 with three lessons, two Python labs and an exam. The demo has no charge.](docs/lighthouse-card.png)
+
+Decode a message from a lighthouse keeper. Count flashes, handle missing
+observations, repair two Python functions and select the correct radio channel.
+The six steps take about 23 minutes. Try a wrong answer to see the hint, then
+retry. The final exam requires four correct answers and both labs still count
+toward completion.
+
+Use Python 3.13 or later. The first build downloads pinned, checksum-verified
+copies of the browser runtime, math and Markdown libraries, and fonts.
+Subsequent builds can reuse the local cache.
+
+```sh
+python -m academy.build
+python -m academy.serve
+```
+
+Open the course in [English](http://127.0.0.1:8000/?lang=en#zero)
+or [Russian](http://127.0.0.1:8000/?lang=ru#zero). On Windows, use
+`py -3.13` in place of `python`. Read lessons and take quizzes on a phone.
+Use a desktop browser for Python. Code runs in an isolated browser worker.
+
+The local simulator lets you decline a test order and try again. Confirming
+the simulated RUB 10 order unlocks both labs and the exam. No money changes
+hands. A real provider notification is a separate integration test.
+
+## Return without an account
+
+- **On this device** the browser keeps completed steps and drafts by default.
+  An active session opens the same course automatically.
+- **On another device** open the same course, choose **Restore access** and
+  enter your recovery key. Save it in a password manager. If the original
+  session is still active, use **Access granted → Replace key** there.
+  Replacing a key invalidates the old one.
+- **Email is optional.** Only a previously verified recovery address can
+  receive a new code. In the local simulator use `learner@example.test` and
+  read the code in `.local/latest-code.txt`. No email leaves the machine.
+  Without a key, an active session or a verified address, access cannot be
+  recovered automatically.
+- **Progress is separate.** Move steps and drafts using an encrypted file.
+  On the server edition, a learner with access can also opt into saving an
+  encrypted snapshot. The passphrase stays on the device. A copy cannot
+  unlock the course or certify completion.
+
+## How the pilot runs
+
+| Component | Purpose |
+| --- | --- |
+| Python builder | Produces a public catalog, sanitized notebooks, private test materials and a separate grading configuration |
+| Web client | English and Russian, two themes, reduced motion, KaTeX and local Pyodide |
+| Loopback server | SQLite, simulated orders, automatic access recovery and exam checks |
+| Isolated test deployment | API Gateway, Cloud Functions, YDB Serverless and private Object Storage in the Russian region. Checkout defaults to disabled. The repository contains deployment definitions only |
+
+The current focus is the demo and its engine. Use [the backlog](https://github.com/Fuzzy-Technologies/Academy/issues)
+to follow progress. Commercial activation, production hosting and DNS changes
+are outside this pilot. GitHub Actions validates changes without deploying them.
+
+
+## Static builds and learning tools
+
+`python -m academy.preview` assembles an open catalog in `build/pages` for a
+dedicated domain at the site root. The build rejects paid sources and exams
+that require a grading service. It excludes the test course. The separate
+`--demo` option builds `build/demo` with the synthetic lighthouse simulator.
+Neither command publishes anything. Run these commands after the main build,
+which replaces the entire output tree.
+
+The [Academy mark](web/Fuzzy-Technologies-Academy.png) is the source for
+the multi-resolution [site icon](web/favicon.ico). The shop still uses
+a local catalog snapshot and compact WebP previews. **Open original** links
+to existing public artwork in Kazakhstan Object Storage. The browser only
+contacts the bucket when the reader follows that link. External stores
+handle their own purchases.
+
+After running the local simulator, `python -m academy.admin --lang en` or
+`--lang ru` writes an offline summary of order states and exam results under
+`.local/`. The report counts attempts, including retries. Keep it private.
+
+## Contributions
+
+Start with the [contribution guide](CONTRIBUTING.md) and
+[development protocol](DEVELOPMENT_PROTOCOL.md). Review every change before
+the first push. Only synthetic demo fixtures and deliberately public free
+materials belong in this repository. Demo answers and test fixtures are
+public. Keep real commercial originals, private grading data, account details
+and deployment configuration outside GitHub. Application-level access checks
+cannot make a committed file confidential.
+
+## Checks
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m playwright install chromium --only-shell
+python -m compileall -q academy tests
+python -m ruff check .
+python -m mypy
+for file in web/*.js; do node --check "$file"; done
+python -m academy.build
+python -m academy.package
+python tools/check_repository.py
+python -m unittest discover -s tools
+python -m coverage run --branch -m pytest -q
+python -m coverage report --fail-under=80
+```
+
+After pytest, open `build/screens/index.html` for 72 captures of the catalog, shop, course overview and six steps.
+Upstream application PRs also expose synthetic captures in `academy-screens`
+for up to 14 days. Fork runs omit this artifact. The video visits the catalog, overview and free lesson.
+
+See the [author guide](docs/authoring.md), [operations](docs/operations.md)
+and [Russian quick start](docs/ru.md). No student or payment data is needed in CI.
