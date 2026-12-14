@@ -228,7 +228,7 @@ def test_UnaidedCourse(tmp_path):
         expect(page.locator("#output")).to_contain_text("округляет")
         page.fill("#edit", page.input_value("#edit").replace("//", "/"))
         page.click("#run")
-        expect(page.locator("#output .ok")).to_be_visible(timeout=30000)
+        expect(page.locator("#output .ok")).to_contain_text("Обе проверки", timeout=30000)
         expect(page.locator("#output pre")).to_contain_text("7.0")
         page.click('[data-step="watch"]')
         page.check('[value="peak"]')
