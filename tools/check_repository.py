@@ -1,10 +1,12 @@
 """Audit the Git index before commit and the proposed merge in CI."""
 
 import ast
+import io
 import json
 import re
 import subprocess
 import sys
+import tokenize
 from pathlib import PurePosixPath
 
 PASCAL = re.compile(r"[A-Z][A-Za-z0-9]*")
@@ -27,11 +29,34 @@ def Route(target: str, source: str, owner: str, repository: str) -> bool:
     return target == "develop" and bool(re.fullmatch(r"(?:feature|fix)/[^/\s]\S*", source))
 
 
+def SpacingIssues(source: str) -> list[str]:
+    """Inspect statement starts without matching strings or conditional expressions."""
+
+    lines = source.splitlines()
+    issues = []
+    first = True
+
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type in (tokenize.COMMENT, tokenize.INDENT, tokenize.DEDENT, tokenize.NL):
+
+            continue
+
+        if first and token.type == tokenize.NAME and token.string in {"else", "continue"}:
+            line = token.start[0]
+
+            if line > 1 and lines[line - 2].strip():
+                issues.append(f"line {line} needs a blank line before {token.string}")
+
+        first = token.type == tokenize.NEWLINE
+
+    return issues
+
+
 def PythonIssues(source: str) -> list[str]:
     """Enforce first-party definitions, parameters and ordinary variable bindings."""
 
     module = ast.parse(source)
-    issues = []
+    issues = SpacingIssues(source)
 
     for node in ast.walk(module):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -41,6 +66,7 @@ def PythonIssues(source: str) -> list[str]:
                 issues.append(f"line {line} needs a docstring")
 
             if isinstance(node, ast.Module):
+
                 continue
 
             name = node.name
@@ -107,12 +133,14 @@ def CheckIndex() -> list[str]:
 
         if mode not in ("100644", "100755") or stage != "0":
             errors.append(f"{name} must be a regular, resolved file")
+
             continue
 
         if path.parts[0] == "courses" and (len(path.parts) != 3 or
                                             f"courses/{path.parts[1]}/course.json" not in paths or
                                             path.suffix not in (".ipynb", ".json")):
             errors.append(f"{name} is outside the public course layout")
+
             continue
 
         data = subprocess.check_output(["git", "cat-file", "blob", digest])

@@ -15,6 +15,23 @@ from pr_merge_links import Complete, Links
 class WorkflowTests(unittest.TestCase):
     """Cover both the public contribution and trusted maintenance paths."""
 
+    def test_StatementSpacing(self):
+        """Check staged statement boundaries, including a loop with an else clause."""
+
+        sample = (
+            '"""Example."""\nfor item in items:\n    if item:\n\n        continue\n'
+            '\n    else:\n        value = (1 if item\n                 else 2)\n\nelse:\n    pass\n'
+            'text = """example\nelse:\n    continue\n"""\n'
+        )
+        self.assertEqual(PythonIssues(sample), [])
+
+        for statement in ("        continue", "    else:", "else:"):
+            gap = "\n\n" + statement
+            malformed = sample.replace(gap, "\n" + statement, 1)
+            line = sample[:sample.index(gap)].count("\n") + 2
+            keyword = statement.strip().rstrip(":")
+            self.assertEqual(PythonIssues(malformed), [f"line {line} needs a blank line before {keyword}"])
+
     def test_BranchFlow(self):
         """Contributors can propose topics while release promotion stays upstream."""
 

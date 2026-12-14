@@ -26,12 +26,14 @@ def Links(body: str) -> list[int]:
 
         if comment or "<!--" in line:
             comment = "-->" not in line.split("<!--")[-1]
+
             continue
 
         marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
 
         if marker:
             fence = marker[1]
+
             continue
 
         match = LINK.fullmatch(line.rstrip())
@@ -67,6 +69,7 @@ def Complete(pr: dict, repository: str, request: Callable = Request) -> None:
 
         if ("pull_request" in issue or issue["state"] != "open" or
                 (issue.get("type") or {}).get("name") != "Task"):
+
             continue
 
         evidence = f"Implemented by #{pr['number']} in develop at `{pr['merge_commit_sha']}`."
