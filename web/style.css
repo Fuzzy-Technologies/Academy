@@ -155,8 +155,11 @@ iframe {display:none}
 .ribbon {
   display:grid;place-items:center;position:absolute;z-index:3;top:31.3%;left:18.5%;
   width:68%;height:13%;transform:translate(-50%,-50%) rotate(-45deg);
-  background:#ffcb77;color:#171123;font-size:3.65cqw;font-weight:700;
-  letter-spacing:.02em;line-height:1;white-space:nowrap;box-shadow:0 2px 8px #0007
+  background:linear-gradient(90deg,#ff42c91f,transparent 42%,#00eaff1f),#080d1a;
+  color:#e4fcff;font-size:3.65cqw;font-weight:700;
+  border-block:1px solid #55e7ff; border-bottom-color:#ff5bd8;
+  text-shadow:0 0 6px #55e7ff88;
+  letter-spacing:.02em;line-height:1;white-space:nowrap;box-shadow:0 -1px 9px #00eaff66,0 1px 10px #ff5bd84a
 }
 .ribbon:lang(ru) {top:26.3%;left:15.6%;font-size:4.15cqw}
 [data-theme=light] :is(body,.digital-media-frame) {animation:none}
@@ -186,3 +189,57 @@ iframe {display:none}
   .team-toggle {cursor:pointer}
   .preview-summary {grid-template-columns:minmax(0,1fr);gap:1.25rem}
 }
+
+.article-index-link--top:has(#catalog[hidden]):has(#recover[hidden]) {display:none}
+.section-title {display:flex;align-items:flex-end;justify-content:space-between;gap:.65rem;
+  padding-bottom:.6rem;border-bottom:1px solid var(--border-soft);flex-wrap:wrap}
+.section-title h1 {margin:0;border:0;padding:0;line-height:1.2}
+.section-title a {display:inline-flex;align-items:center;gap:.6rem;font-weight:700;font-size:1rem}
+.shop-link svg {color:var(--cyan);filter:drop-shadow(0 0 4px #55e7ff60)}
+.shop-link:hover svg {color:var(--pink)}
+.ribbon::before,.ribbon::after {content:"";position:absolute;top:24%;height:52%;width:5.5%;
+  background:repeating-linear-gradient(110deg,currentColor 0 2px,transparent 2px 4px);opacity:.85}
+.ribbon::before {right:83%;color:#ff5bd8}
+.ribbon::after {left:83%;color:#55e7ff}
+.ribbon:lang(ru)::before {right:76%}
+.ribbon:lang(ru)::after {left:76%}
+.product {display:grid;grid-template-columns:32% minmax(0,1fr);gap:clamp(1.6rem,5vw,4rem);
+  margin:2.6rem 0;padding-bottom:2.6rem;border-bottom:1px solid var(--border)}
+.book-art .article-lightbox-trigger {min-height:0}
+.book-art img {display:block;border-radius:4px;box-shadow:0 10px 24px #02061c36}
+.book-art .article-lightbox-trigger:hover img {outline:1px solid var(--cyan)}
+.variants {display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1.5rem}
+.variants figure {margin:0}
+.variants img {width:100%;aspect-ratio:1;object-fit:cover}
+.variants figcaption {margin-top:.5rem;font-size:.8rem}
+.book-copy h2 {margin:.3rem 0;border:none;padding:0;line-height:1.3}
+.subtitle {margin:0;font-size:1.02rem;color:var(--text-strong)}
+.author {color:var(--muted);margin:.4rem 0 1.3rem}
+.edition {margin-top:1rem;border-top:1px solid var(--border-soft);padding-top:.85rem}
+.edition h3 {font-size:.92rem;color:var(--text-strong);text-shadow:none;margin:0 0 .4rem}
+.edition div {display:flex;gap:.5rem 1.25rem;flex-wrap:wrap}
+.edition a {font-size:.9rem;border-bottom:1px solid currentColor}
+.store {overflow-wrap:anywhere}
+@media (max-width:680px) {
+  .section-title h1 {font-size:clamp(1.1rem,5.1vw,1.58rem)}
+  .section-title a {font-size:.875rem;gap:.35rem}
+  .section-title .shop-link svg {width:1rem;height:1rem}
+  .product {grid-template-columns:100%;margin:1.75rem 0;gap:1.5rem}
+  .book-art {width:min(80%,275px);margin:auto}
+  .edition a {padding-block:.25rem}
+}
+@media (max-width:355px) {.section-title .shop-link svg {display:none}}
+.prose {overflow-wrap:anywhere}
+.prose .katex-display,.prose pre,.formula {display:block;max-width:100%;overflow-x:auto;padding-block:.4rem}
+.prose .katex-display,.prose math[display=block] {font-size:1.28rem;text-align:center;color:var(--text-strong)}
+.prose pre {white-space:pre-wrap}
+.prose table {display:block;max-width:100%;overflow:auto;border-collapse:collapse}
+.prose :is(td,th) {padding:.4rem .7rem;border:1px solid var(--border)}
+.prose .math-error {color:var(--pink)!important}
+#course-tools {border-top:1px solid var(--border-soft);padding-top:1rem;margin-top:1.8rem}
+#course-tools button {font-size:.875rem}
+#restart {color:var(--muted)}
+#restart:hover {color:var(--pink)}
+#archive[hidden] {display:none}
+#modal #passphrase {margin:.5rem 0}
+#transfer-note {color:var(--cyan);font-size:.9rem}

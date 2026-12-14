@@ -39,7 +39,10 @@ def NextLessons(page, touch=False):
     for expected, answer in (("silence", "2"), ("fractions", "5")):
         press("#feedback a")
         expect(page.locator(".current")).to_have_attribute("data-step", expected)
-        expect(page.locator("math")).to_be_visible()
+        expect(page.locator('math[display="block"]')).to_be_visible()
+        if expected == "fractions":
+            expect(page.locator(".prose math")).to_have_count(2)
+            expect(page.locator(".math-error")).to_have_count(0)
         press(f'[value="{answer}"]')
         press("#check")
 
@@ -198,7 +201,7 @@ def Capture(page, target):
     """Check font, media, horizontal fit and absence of private dialogs before capture."""
 
     page.evaluate("document.fonts.ready")
-    page.evaluate("Promise.all(Array.from(document.querySelectorAll('main img'), i=>i.decode()))")
+    page.evaluate("Promise.all(Array.from(document.querySelectorAll('main img'), i=>{i.loading='eager';return i.decode()}))")
     assert page.evaluate("""document.fonts.check('15px "Fira Code"')""")
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     assert page.locator("dialog[open], #key").count() == 0
@@ -233,6 +236,11 @@ def test_VisualMatrix(tmp_path):
                         Capture(page, output / f"{device}-{locale}-{theme}-{name}.png")
                         page.click("#theme")
 
+                page.click(".shop-link")
+                expect(page.locator(".product")).to_have_count(5)
+                BothThemes("08-shop")
+                page.click("#catalog")
+                page.wait_for_selector(".article-feed-item")
                 BothThemes("01-catalog")
                 page.click("[data-start]")
                 page.wait_for_selector("math")
@@ -272,7 +280,7 @@ def test_VisualMatrix(tmp_path):
                 assert not errors, errors
                 page.close()
 
-    assert len(list(output.glob("*-0[1-7]-*.png"))) == 56
+    assert len(list(output.glob("*-0[1-8]-*.png"))) == 64
     (output / "index.html").write_text(Path("tests/gallery.html").read_text(encoding="utf-8"), encoding="utf-8")
 
 
@@ -541,3 +549,177 @@ def test_MathOnlyCourse(tmp_path):
         page.goto(server.origin + "/#zero/beacon")
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit")).to_have_count(0)
+
+
+def test_StaticShopAndTransfer(tmp_path):
+    """Use only the isolated static artifact across independent browser profiles."""
+
+    import shutil
+
+    from academy.preview import Static
+
+    site = Static(demo=True, dist=tmp_path)
+    root = tmp_path / "static"
+    root.mkdir()
+    shutil.copyfile(DIST / "server.json", root / "server.json")
+    site.rename(root / "public")
+    password = "test example only"
+    draft = "print('private draft')"
+
+    with Running(tmp_path, root) as (server, browser):
+        first = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+        requests = []
+        first.on("request", lambda request: requests.append(request.url))
+        first.goto(server.origin)
+        expect(first.locator(".shop-link")).to_have_text("Наш магазин")
+        expect(first.locator("#restart, #privacy")).to_have_count(0)
+        expect(first.locator("#recover")).to_be_hidden()
+        first.click(".shop-link")
+        expect(first.locator(".product")).to_have_count(5)
+        expect(first.locator(".edition a")).to_have_count(12)
+        expect(first.locator("#restart, #buy, #transfer")).to_have_count(0)
+        Capture(first, tmp_path / "shop-ru.png")
+        first.click(".product:first-of-type .book-art > button")
+        expect(first.locator("#zoom img")).to_have_attribute("alt", "Библия математика")
+        first.keyboard.press("Escape")
+        first.click("#catalog")
+        first.click(".demo-link")
+        first.check('[value="5"]')
+        first.click("#check")
+        first.click('[data-step="beacon"]')
+        first.click("#buy")
+        first.click("#pay")
+        first.fill("#edit", draft)
+        first.click("#transfer")
+        expect(first.locator("#push, #pull")).to_have_count(0)
+        first.fill("#passphrase", password)
+
+        with first.expect_download() as download:
+            first.click("#export")
+
+        saved = tmp_path / "zero.academy"
+        download.value.save_as(saved)
+        assert draft.encode() not in saved.read_bytes()
+        first.click("#close")
+        first.click("#catalog")
+        expect(first.locator(".shop-link")).to_be_visible()
+        expect(first.locator("#restart, #transfer")).to_have_count(0)
+        first.click('.article-read-more[href="#preview/history"]')
+        expect(first.locator(".announcement")).to_be_visible()
+        expect(first.locator("#restart, #transfer")).to_have_count(0)
+        first.goto(server.origin + "/#zero/watch")
+        first.check('[value="count"]')
+
+        for name, value in (("shift", "6,5"), ("radio", "9"), ("blackout", "3")):
+            first.fill(f'[name="{name}"]', value)
+
+        first.click("#submit")
+        expect(first.locator(".success h1")).to_have_text("Экзамен сдан")
+        expect(first.locator("#progress")).to_contain_text("2/6")
+        assert all("/api/" not in url and url.startswith(server.origin) for url in requests)
+        second = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+        second.goto(server.origin + "/#shop")
+        second.tap("#en")
+        second.tap("#theme")
+        expect(second.locator(".section-title h1")).to_have_text("Our shop")
+        Capture(second, tmp_path / "shop-en-mobile.png")
+        second.tap("#catalog")
+        second.tap(".demo-link")
+        second.tap("#transfer")
+        second.fill("#passphrase", "wrong password")
+        second.set_input_files("#archive", saved)
+        expect(second.locator("#transfer-note")).to_contain_text("Check the file")
+        expect(second.locator("#progress")).to_contain_text("0/6")
+        second.fill("#passphrase", password)
+        second.set_input_files("#archive", saved)
+        expect(second.locator("#progress")).to_contain_text("1/6")
+        second.tap('[data-step="beacon"]')
+        expect(second.locator("#buy")).to_be_visible()
+        second.tap("#buy")
+        second.tap("#pay")
+        expect(second.locator("#edit")).to_have_value(draft)
+        second.once("dialog", lambda dialog: dialog.accept())
+        second.tap("#restart")
+        expect(second.locator(".current")).to_have_attribute("data-step", "flash")
+        expect(second.locator("#progress")).to_contain_text("0/6")
+        second.tap('[data-step="beacon"]')
+        expect(second.locator("#buy")).to_be_visible()
+        assert second.evaluate("localStorage.getItem('draft-zero-beacon')") is None
+        assert second.evaluate("localStorage.getItem('language')") == "en"
+        assert not Export(server.app.db)["orders"]
+
+
+def test_EncryptedTransferAfterRecovery(tmp_path):
+    """Require the original grant and prevent an older browser from overwriting newer edits."""
+
+    with Running(tmp_path) as (server, browser):
+        first = browser.new_page()
+        second = browser.new_page()
+        password = "only a test phrase"
+        first.goto(server.origin + "/#zero/beacon")
+        first.click("#buy")
+        first.click("#pay")
+        key = first.inner_text("#key")
+        first.click("#saved")
+        first.fill("#edit", "print('device one')")
+        first.click("#transfer")
+        first.fill("#passphrase", password)
+        first.click("#modal summary")
+        first.click("#push")
+        expect(first.locator("#transfer-note")).to_contain_text("copy saved")
+        second.goto(server.origin + "/#zero/beacon")
+        second.click("#have")
+        second.fill("#token", key)
+        second.click("#restore button")
+        second.wait_for_selector("#edit")
+        second.click("#transfer")
+        second.fill("#passphrase", password)
+        second.click("#modal summary")
+        second.click("#pull")
+        expect(second.locator("#edit")).to_have_value("print('device one')")
+        second.fill("#edit", "print('device two')")
+        second.click("#transfer")
+        second.fill("#passphrase", password)
+        second.click("#modal summary")
+        second.click("#push")
+        expect(second.locator("#transfer-note")).to_contain_text("copy saved")
+        first.click("#push")
+        expect(first.locator("#transfer-note")).to_contain_text("newer copy")
+        assert b"device one" not in (tmp_path / "test.db").read_bytes()
+        assert password.encode() not in (tmp_path / "test.db").read_bytes()
+
+
+def test_IndependentLabAndMath(tmp_path):
+    """Run a three-cell notebook with a different function, three checks, no pulse chart and a matrix."""
+
+    import shutil
+
+    from academy.build import ROOT, Build, Read, Write
+
+    source, dist = tmp_path / "courses", tmp_path / "site"
+    folder = source / "vectors"
+    shutil.copytree(ROOT / "courses/zero", folder)
+    course = dict(Read(folder / "course.json"), id="vectors", access="free", price="0.00")
+    course["steps"] = [course["steps"][0], course["steps"][3]]
+    Write(folder / "course.json", course)
+    book = Read(folder / "beacon.ipynb")
+    book["cells"][0]["source"] = [r"**Matrix** $\begin{pmatrix}1&2\\3&4\end{pmatrix}$ and `$raw$`.",
+                                   "\n\n<img src='https://invalid.example/bad'>"]
+    book["cells"][2]["source"] = ["a = [2,3]"]
+    book["cells"][3]["source"] = ["def Squared(v):\n    return sum(i*i for i in v)\nprint(Squared(sample))"]
+    book["cells"].insert(3, dict(book["cells"][2], id="data-vector", source=["sample = a + [4]"]))
+    Write(folder / "beacon.ipynb", book)
+    checks = [dict(samples=v, expected=sum(i*i for i in v)) for v in ([2, 3, 4], [-1], [1, 0, 0])]
+    Write(folder / "beacon.json", dict(function="Squared", examples=checks, hint={"en": "Square", "ru": "Квадрат"}))
+    Build(source, dist)
+    assert not (dist / "public/materials/vectors/beacon.svg").exists()
+
+    with Running(tmp_path, dist) as (server, browser):
+        page = browser.new_page()
+        page.goto(server.origin + "/#vectors/beacon")
+        expect(page.locator(".prose math mtable")).to_be_visible()
+        expect(page.locator(".prose code")).to_have_text("$raw$")
+        expect(page.locator("#body img")).to_have_count(0)
+        page.click("#run")
+        expect(page.locator("#output .ok")).to_contain_text("All checks passed", timeout=30000)
+        expect(page.locator("#output pre")).to_contain_text("29")

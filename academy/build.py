@@ -1,10 +1,10 @@
 """Publish a fresh allowlist, never a copy of the author tree."""
 
 import argparse
-import ast
 import hashlib
 import html
 import json
+import keyword
 import math
 import re
 import shutil
@@ -17,6 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build"
 WEB = (
+    "shop.js", "shop.json", "lessons.js", "progress.js", "Fuzzy-Technologies-Academy.webp",
+    "journal-algebra-cover.webp", "journal-algebra-gift.webp", "journal-algebra-paperback.webp",
+    "journal-history-cover.webp", "journal-equations-cover.webp", "journal-calendar-2026.webp",
+    "journal-road-of-life.webp",
     "index.html", "app.js", "style.css", "runner.html", "brand.css", "effects.js",
     "team.webp", "FTech-mark-mini.svg", "FuzzyTechnologies-Logo-registered.svg",
 )
@@ -25,6 +29,37 @@ FONT = "https://registry.npmjs.org/@fontsource-variable/fira-code/-/fira-code-5.
 ARCHIVE = "https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz"
 DIGEST = "89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343"
 PART = 1_400_000
+
+
+def Typesetting(public):
+    """Serve pinned, offline Markdown and TeX engines without running package scripts."""
+
+    cache = ROOT / ".cache"
+    cache.mkdir(exist_ok=True)
+
+    for name, version, digest in (
+        ("markdown-it", "14.1.1", "26ae94d662cc6ccfde9a36660e281fed0e363470ff7e532127a313d7a4437f15"),
+        ("katex", "0.16.22", "e9e0d167db3175481cbadaff38e8d90b130f6a3ddb451a47e43c577fd511f365"),
+    ):
+        archive = cache / f"{name}.tgz"
+
+        if not archive.exists():
+            url = f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"
+
+            with urllib.request.urlopen(url, timeout=60) as response:
+                archive.write_bytes(response.read())
+
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Invalid {name} archive")
+
+        with tarfile.open(archive) as tar:
+            for src, dst in (("LICENSE", name + "-LICENSE.txt"), (f"dist/{name}.min.js", name + ".min.js")):
+                part = tar.extractfile("package/" + src)
+
+                if part is None:
+                    raise ValueError("Missing typesetting asset")
+
+                (public / dst).write_bytes(part.read())
 
 
 def Runtime(public):
@@ -125,11 +160,16 @@ def Student(notebook, lang):
 
     clean = []
 
-    for key in (lang, "data", "edit"):
+    setup = [key for key in cells if re.fullmatch(r"data(?:-[a-z0-9-]+)?", key)]
+
+    if len(setup) > 16 or lang not in cells or "edit" not in cells:
+        raise ValueError("Invalid student notebook layout")
+
+    for key in (lang, *setup, "edit"):
         kind = "markdown" if key == lang else "code"
         source = "".join(cells[key]["source"])
 
-        if cells[key]["cell_type"] != kind or not source.strip() or "{{" in source:
+        if cells[key]["cell_type"] != kind or not source.strip() or (kind == "code" and "{{" in source):
             raise ValueError("Invalid student cell")
 
         cell: dict = dict(id=key, cell_type=kind, source=source, metadata={})
@@ -155,14 +195,14 @@ def Render(book, quarto):
         output = result.stdout.decode()
 
         for tag in re.findall(r"<[^>]*>", output):
-            if not re.fullmatch(r'</?(?:p|em|strong|code|div|pre)>|<pre class="python">|<div id="(?:en|ru|data|edit)" class="cell (?:code|markdown)">', tag):
+            if not re.fullmatch(r'</?(?:p|em|strong|code|div|pre)>|<pre class="python">|<div id="(?:en|ru|data(?:-[a-z0-9-]+)?|edit)" class="cell (?:code|markdown)">', tag):
                 raise ValueError("Unsafe or unsupported notebook markup")
 
         return output
 
-    intro, data, edit = [html.escape(cell["source"]) for cell in book["cells"]]
+    intro, *code = [html.escape(cell["source"]) for cell in book["cells"]]
 
-    return f"<p>{intro}</p><pre><code>{data}</code></pre><pre><code>{edit}</code></pre>"
+    return f"<p>{intro}</p>" + "".join(f"<pre><code>{source}</code></pre>" for source in code)
 
 
 def Chart(values, pulses=False):
@@ -332,6 +372,11 @@ def BuildCourse(folder, target, quarto):
             for field in ("hint", "why", "question"):
                 Select(step["quiz"][field], "en ru")
 
+            if step["text"] == "markdown":
+                step["text"] = {
+                    lang: (folder / f"{key}-{lang}.md").read_text(encoding="utf-8") for lang in ("en", "ru")
+                }
+
             Select(step["text"], "en ru")
 
             if access == "paid" and index:
@@ -381,25 +426,30 @@ def BuildCourse(folder, target, quarto):
                 raise ValueError("Invalid pass threshold")
 
         else:
-            Select(spec, "examples hint")
+            spec.setdefault("display", None)
+            Select(spec, "examples hint function display")
             Select(spec["hint"], "en ru")
             notebook = Read(folder / f"{key}.ipynb")
-            data = Student(notebook, "en")["cells"][1]["source"]
-            spec["samples"] = ast.literal_eval(data.splitlines()[0].removeprefix("flashes = "))
+            entry = spec["function"]
 
-            if len(spec["examples"]) != 2:
-                raise ValueError("Provide two public examples for this lab template")
+            if (not re.fullmatch(r"[a-zA-Z][a-zA-Z_0-9]{0,63}", entry) or keyword.iskeyword(entry)
+                    or not 1 <= len(spec["examples"]) <= 32):
+                raise ValueError("Invalid callable or public check count")
 
-            for index, example in enumerate(spec["examples"]):
-                Select(example, "samples expected" if index else "expected")
-                values = example.get("samples", spec["samples"])
+            for example in spec["examples"]:
+                Select(example, "samples expected")
+                values = example["samples"]
 
-                if (not isinstance(values, list) or not values
-                        or not all(type(v) in (float, int) and math.isfinite(v) for v in values)
-                        or not math.isclose(example["expected"], sum(values) / len(values), abs_tol=1e-8)):
-                    raise ValueError("Invalid public mean check")
+                if (not isinstance(values, list) or len(values) > 256 or
+                        not all(type(v) in (float, int) and math.isfinite(v)
+                                for v in [*values, example["expected"]])):
+                    raise ValueError("Invalid public numeric check")
 
-            (dest / f"{key}.svg").write_text(Chart(spec["samples"]), encoding="utf-8")
+            step["has_chart"] = spec["display"] is not None
+
+            if spec["display"] is not None:
+                Select(spec["display"], "en ru")
+                (dest / f"{key}.svg").write_text(Chart(spec["examples"][0]["samples"]), encoding="utf-8")
 
             for lang in ("en", "ru"):
                 book = Student(notebook, lang)
@@ -421,6 +471,8 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True):
         public.mkdir()
         (target / "paid").mkdir()
         catalog, exams = [], {}
+
+        Typesetting(public)
 
         for file in WEB:
             shutil.copyfile(ROOT / "web" / file, public / file)

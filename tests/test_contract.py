@@ -1,5 +1,6 @@
 """Payment, delivery, publication, backup and authoring boundaries."""
 
+import base64
 import hashlib
 import json
 import shutil
@@ -537,3 +538,87 @@ def test_NoChartInPrivateLesson(tmp_path):
     assert client.Send("files/silence.json").status == 200
     assert client.Send("files/silence.svg").status == 403
     assert not (dist / "paid/zero/silence.svg").exists()
+
+
+def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
+    """Check grant isolation, malformed payloads, stale writes and the offline admin view."""
+
+    import sys
+
+    from academy import admin
+
+    path = tmp_path / "test.db"
+    client = Client(path)
+    packet = base64.b64encode(b"\x01" + b"x"*72).decode()
+    assert client.Send("load").status == 403
+    assert client.Send("save", revision=0, packet=packet).status == 403
+    key = client.Buy()
+    invoice = Export(client.api.db)["orders"][0]["id"]
+
+    for bad in ("not-base64", "AQ==", "AA"*100, "AQAA"*4000):
+        assert client.Send("save", revision=0, packet=bad).status == 403
+
+    assert client.Send("save", revision=False, packet=packet).status == 403
+    assert json.loads(client.Send("save", revision=0, packet=packet).body) == {"revision": 1}
+    assert json.loads(client.Send("save", revision=0, packet=packet).body) == {"conflict": True}
+    assert json.loads(client.Send("load").body) == dict(revision=1, packet=packet)
+    other = Client(path)
+    other.Buy()
+    assert json.loads(other.Send("load").body) == {"revision": 0}
+    assert packet not in json.dumps(Export(client.api.db))
+    answers = dict(units="count", shift="6.5", blackout="3", radio="9")
+    assert client.Send("exam", step="watch", answers={}).status == 403
+    assert client.Send("exam", step="watch", answers=dict(answers, units="peak")).status == 200
+    assert client.Send("exam", step="watch", answers=answers).status == 200
+    client.api.db.Run(lambda tx: Revoke(tx, invoice))
+    assert client.Send("load").status == 403
+    assert client.Send("save", revision=1, packet=packet).status == 403
+
+    monkeypatch.setattr(admin, "ROOT", tmp_path)
+    before = path.read_bytes()
+
+    for locale in ("en", "ru"):
+        monkeypatch.setattr(sys, "argv", ["admin", "--db", str(path), "--lang", locale])
+        admin.Main()
+        html = (tmp_path / f".local/dashboard-{locale}.html").read_text(encoding="utf-8")
+        assert "1 / 2 · 50.0%" in html and "units · 1" in html
+        assert all(text not in html for text in (packet, invoice, key, "<script", "peak", "6.5"))
+
+    assert before == path.read_bytes()
+
+
+def test_StaticPublicationBoundary(tmp_path):
+    """The release candidate is separate from all synthetic and server-only material."""
+
+    from academy.preview import Static
+
+    site = Static(dist=tmp_path)
+    assert (site / ".nojekyll").is_file()
+    assert all(c["access"] == "free" for c in Read(site / "catalog.json"))
+    assert (site / "Fuzzy-Technologies-Academy.png").read_bytes().startswith(b"\x89PNG")
+    assert len(Read(site / "shop.json")["items"]) == 5
+    assert not list(site.rglob("*zero*"))
+    assert "auth.robokassa" not in (site / "index.html").read_text(encoding="utf-8")
+
+    for name in ("practice", "preview.js", "server.json", "paid", "admin.py", "dashboard-ru.html", "check.json"):
+        assert not list(site.rglob(name))
+
+    source = tmp_path / "input"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/course.json"
+    Write(path, dict(Read(path), access="paid"))
+
+    with pytest.raises(ValueError, match="Paid input"):
+        Static(dist=tmp_path, source=source)
+
+    Write(path, dict(Read(path), access="free", price="0.00"))
+
+    with pytest.raises(ValueError, match="Free exams"):
+        Static(dist=tmp_path, source=source)
+
+    course = Read(path)
+    course["steps"] = course["steps"][:-1]
+    Write(path, course)
+    site = Static(dist=tmp_path, source=source)
+    assert (site / "materials/zero/beacon-en.ipynb").is_file()
+    assert (site / "pulse-zero-flash.svg").is_file()

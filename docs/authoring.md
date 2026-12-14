@@ -21,7 +21,7 @@ contradictory prices. The browser never receives repository credentials.
 | demo | 10.00 in Course 0 | All practice lessons and a bilingual warning | Test-only labs and exam |
 | paid | Positive RUB, two decimal places | Catalog, outline and the first lesson | Later lessons, labs and exam |
 
-Student builds omit exam keys in every mode. A public source file remains readable on GitHub. A free course never
+Server-backed builds omit exam keys from every student file. The isolated static demo includes synthetic answers for local grading. A public source file remains readable on GitHub. A free course never
 creates a checkout session. The pilot has no live payment adapter, including
 for the paid tier. Changing a published free item to paid cannot retract
 earlier downloads. Use a new product ID for a different product.
@@ -46,8 +46,7 @@ The optional course field `completion` defaults to `all`. Course 0 uses this
 rule. Passing the exam with two skipped labs shows the score and links to the
 remaining steps. The student can finish them in either order. The alternative
 `exam` requires exactly one exam and treats a passing grade as completion
-while still reporting actual step counts. The browser remembers progress on
-the current device. It is not proof of identity or certification.
+while still reporting actual step counts. Progress is a learner preference. Never use an imported snapshot as proof of identity or certification.
 
 ## Try a second product locally
 
@@ -78,21 +77,28 @@ Open its lab in a clean browser. A free notebook is served at
 - For another free step, insert a copy of the lesson object in `course.json`.
   Change its ID, quiz ID, localized text, options, correct answer, hint and
   explanation. Omit `samples` for no chart or supply 1–8 counts from 0 to 12.
-  Omit `formula` for prose. Simple expressions such as `1/2 + 1/4 = 3/4`
-  render as stacked fractions. A course can consist entirely of lessons.
-  The free quiz is for practice and its answer is intentionally public.
-- A lab uses `<step>.ipynb` and `<step>.json`. Keep two localized markdown
-  cells `en` and `ru`, one `data` cell beginning with a literal `flashes` list
-  and an `edit` cell implementing `Average(values)`. Start with a useful mistake.
-  The chart derives from the first line. The first example checks the displayed
-  data. The other example should include fractional output and another length.
-  These are visible formative checks. The browser never decides exam results.
+  Use `formula` for a standalone TeX expression. Put longer text in UTF-8
+  files named `<step>-en.md` and `<step>-ru.md` with `"text": "markdown"`.
+  See [the fractions lesson](../courses/zero/fractions-en.md). Inline text
+  and notebook introductions also support Markdown. Use `$...$` or `\(...\)`
+  for inline math and `$$...$$` or `\[...\]` for display math. The browser
+  renders KaTeX's supported commands as MathML. Invalid math stays visible
+  as escaped source. Raw HTML, remote images and trusted commands are disabled.
+  A course can consist entirely of lessons. Practice quiz answers are public.
+- A lab uses `<step>.ipynb` and `<step>.json`. Keep two localized Markdown
+  cells with IDs `en` and `ru`. Include zero to sixteen read-only Python cells
+  with IDs `data` or `data-<slug>` in execution order and one editable cell
+  with ID `edit`. All those cells are student-visible. Set `function` in JSON
+  to a Python function accepting a list and returning one number. Supply
+  a bilingual `hint` and 1–32 public `examples` with numeric `samples` and
+  `expected` values. Include a localized `display` caption only to show
+  the first example as a count chart. See [a lab specification](../courses/zero/beacon.json).
 - An exam uses `<step>.json`. Set a point threshold. Each choice or numeric
   question has a stable ID, localized prompt, one answer and a review step ID.
   Use an earlier step for review. Numeric grading accepts a comma or period,
   compares exact decimals and rejects non-finite numbers. Hints contain no key.
 - The pilot template targets one numeric skill. A new task family, chart type,
-  rich Markdown or multi-cell kernel requires an engine extension. A new
+  or persistent kernel requires an engine extension. A new
   language variant does not need another dataset, solution or grading rule.
 
 ## Publication
@@ -109,8 +115,7 @@ student files and exam prompts. `server.json` stays in the function bundle.
 Never upload the build root, CI captures or original notebooks to a public bucket.
 Run the README checks on the final build and inspect the rendered lessons.
 
-The student receives a two-code-cell notebook. The page reads the sanitized
-HTML, uses the dataset cell and edits the second cell. One isolated worker is
+The page reads the sanitized notebook and edits its last cell. One isolated worker is
 discarded per run. It has no Academy DOM, cookie API, session keys or network
 access. A learner can still copy visible materials or fake local progress.
 A dedicated JupyterLite build adds a file browser, local storage and kernel

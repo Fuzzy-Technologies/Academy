@@ -1,7 +1,29 @@
 {
-  "examples": [{"expected":7},{"samples":[2,3],"expected":2.5}],
+  "examples": [
+    {
+      "expected": 7,
+      "samples": [
+        4,
+        6,
+        8,
+        10
+      ]
+    },
+    {
+      "samples": [
+        2,
+        3
+      ],
+      "expected": 2.5
+    }
+  ],
   "hint": {
-    "en":"Your function must return the mean for any non-empty list. Use sum(values) for the total and len(values) for the count. Divide with / to preserve fractions.",
-    "ru":"Функция должна вернуть среднее для любого непустого списка. sum(values) даёт сумму, len(values) — количество. Делите через /, чтобы сохранить дробную часть."
+    "en": "Your function must return the mean for any non-empty list. Use sum(values) for the total and len(values) for the count. Divide with / to preserve fractions.",
+    "ru": "Функция должна вернуть среднее для любого непустого списка. sum(values) даёт сумму, len(values) — количество. Делите через /, чтобы сохранить дробную часть."
+  },
+  "function": "Average",
+  "display": {
+    "en": "Recorded flashes",
+    "ru": "Запись вспышек"
   }
 }

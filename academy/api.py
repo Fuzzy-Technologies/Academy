@@ -1,5 +1,6 @@
 """One course entitlement per purchase, with no learner profile or score log."""
 
+import base64
 import json
 import re
 import secrets
@@ -15,7 +16,7 @@ TTL = 30 * 86400
 TYPES = {"json": "application/json", "ipynb": "application/x-ipynb+json",
          "html": "text/html", "svg": "image/svg+xml", "js": "text/javascript",
          "css": "text/css", "bin": "application/octet-stream", "woff2": "font/woff2",
-         "webp": "image/webp", "txt": "text/plain"}
+         "webp": "image/webp", "png": "image/png", "txt": "text/plain"}
 
 
 @dataclass
@@ -45,13 +46,14 @@ def Session(tx, name, invoice, reply, secure):
     return reply
 
 
-def Grade(questions, exam, answers):
+def Grade(questions, exam, answers, record=None):
     """Return a score and topics to revisit, never expected answers."""
 
     if not isinstance(answers, dict) or set(answers) != set(questions):
         raise Refused
 
     review = []
+    missed = []
     score = 0
 
     for question in exam["questions"]:
@@ -76,9 +78,54 @@ def Grade(questions, exam, answers):
 
         else:
             review.append(topic)
+            missed.append(key)
+
+    if record:
+        record(score >= exam["threshold"], missed)
 
     return Json(score=score, threshold=exam["threshold"], total=len(questions),
                 passed=score >= exam["threshold"], review=list(dict.fromkeys(review)))
+
+
+def RecordExam(tx, course, step, passed, missed):
+    """Keep anonymous counters only for fully graded submissions."""
+
+    key = f"stats:{course}:{step}"
+    stats = tx.Get(key) or {"attempts": 0, "passes": 0, "misses": {}}
+    stats["attempts"] += 1
+    stats["passes"] += int(passed)
+
+    for question in missed:
+        stats["misses"][question] = stats["misses"].get(question, 0) + 1
+
+    tx.Put(key, stats)
+
+
+def Progress(tx, invoice, action, payload):
+    """Store an opaque client-encrypted packet with optimistic concurrency."""
+
+    key = "progress:" + invoice
+    current = tx.Get(key) or {"revision": 0}
+
+    if action == "load" and not payload:
+        return Json(**current)
+
+    if (action != "save" or set(payload) != {"revision", "packet"}
+            or type(payload["revision"]) is not int or not isinstance(payload["packet"], str)):
+        raise Refused
+
+    packet = base64.b64decode(payload["packet"], validate=True)
+
+    if not 46 <= len(packet) <= 11500 or packet[0] != 1:
+        raise Refused
+
+    if current["revision"] != payload["revision"]:
+        return Json(conflict=True)
+
+    revision = current["revision"] + 1
+    tx.Put(key, {"revision": revision, "packet": payload["packet"]})
+
+    return Json(revision=revision)
 
 
 class Academy:
@@ -152,7 +199,7 @@ class Academy:
                 if action != "exam" or not isinstance(step, str) or step not in self.open_exams[slug]:
                     raise Refused
 
-                return Grade(self.exams[slug][step], self.open_exams[slug][step], payload.get("answers"))
+                return self.Assess(slug, step, self.open_exams[slug][step], payload.get("answers"))
 
             if self.merchant is None:
                 if action == "status":
@@ -179,19 +226,29 @@ class Academy:
                 step = payload["step"]
                 exam = json.loads(self.Material(slug, step + ".json").body)
 
-                return Grade(self.exams[slug][step], exam, payload.get("answers"))
+                return self.Assess(slug, step, exam, payload.get("answers"))
 
             return reply
 
         except (Refused, ValueError, UnicodeError, RecursionError):
             return Reply(b"{}", status=403)
 
+    def Assess(self, slug, step, exam, answers):
+        """Record attempt totals without any answers, identifiers or learner code."""
+
+        def Record(passed, missed):
+            """Keep the counter increment inside one database transaction."""
+
+            self.db.Run(lambda tx: RecordExam(tx, slug, step, passed, missed))
+
+        return Grade(self.exams[slug][step], exam, answers, Record)
+
     def Material(self, slug, file):
         """Allow only exact published lesson artifacts of the entitled course."""
 
         for step in self.courses[slug]["steps"]:
             lesson_files = (".json", ".svg") if step.get("has_chart", True) else (".json",)
-            suffixes = {"lab": (".json", ".svg", "-en.html", "-ru.html", "-en.ipynb", "-ru.ipynb"),
+            suffixes = {"lab": lesson_files + ("-en.html", "-ru.html", "-en.ipynb", "-ru.ipynb"),
                         "exam": (".json",), "lesson": () if "text" in step else lesson_files}.get(step["kind"], ())
 
             if any(file == step["id"] + suffix for suffix in suffixes):
@@ -283,6 +340,9 @@ class Academy:
 
         if not order or state != "paid":
             raise Refused
+
+        if action in ("save", "load"):
+            return Progress(tx, order["id"], action, payload)
 
         if action == "unlink" and order.get("email_tag"):
             tx.Put("e:" + order.pop("email_tag"), None)

@@ -4,7 +4,7 @@
 <title>Offline Python worker</title>
 <script type="text/plain" id="program">
 self.onmessage = async ({data}) => {
-  const {files, code, tests} = data;
+  const {files, code, tests, entry} = data;
   // Only runtime bytes supplied by the parent. CSP also blocks native network requests.
   self.fetch = async url => {
     const name = String(url).split('/').pop();
@@ -16,8 +16,9 @@ self.onmessage = async ({data}) => {
   try {
     const py = await loadPyodide({indexURL:'https://offline.invalid/', stdout:print, stderr:print});
     py.runPython(code);
+    const check = py.globals.get(entry);
     for (const test of tests) {
-      const actual = py.runPython('Average(' + JSON.stringify(test.samples) + ')');
+      const actual = check(py.toPy(test.samples));
       if (typeof actual !== 'number' || Math.abs(actual - test.expected) > 1e-8 || !Number.isFinite(actual)) {
         postMessage({output, failed: test.samples, actual: String(actual).slice(0,100)});
         return;

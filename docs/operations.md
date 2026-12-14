@@ -2,7 +2,8 @@
 
 The selected region is Russia (`ru-central1`). These instructions describe
 a test deployment. CI validates only. Never deploy from a pull request.
-Do not use the journal's resources, DNS, production payments or GitHub Pages.
+Leave the journal, DNS and production payments untouched. Keep the static
+GitHub Pages candidate separate from this server-backed test deployment.
 
 ## Trust boundaries
 
@@ -26,10 +27,13 @@ Do not use the journal's resources, DNS, production payments or GitHub Pages.
   files and previously displayed data remain available to their recipients.
 - Browser drafts, attempts and completion indicators are local conveniences.
   The API receives structured exam answers, returns score, threshold and
-  review topics, and stores no attempt log. The closed lab uses public example
-  checks inside an opaque sandbox and an offline worker. No user Python is sent
-  to the backend. The lab is for learning, not high-stakes certification.
-- Store only invoice, course, amount, mode, state, recovery digest and session
+  review topics, and stores aggregate counters for attempts, passes and
+  misses per question. There is no individual score log. Code runs inside
+  an isolated browser worker. A learner may explicitly save encrypted drafts
+  and progress to a file or to a confirmed order. The server stores one opaque
+  versioned snapshot per order. The passphrase stays on the client. A snapshot
+  cannot grant access. Order exports omit snapshots and aggregate counters.
+- Purchase records include invoice, course, amount, mode, state, recovery digest and session
   links with expiry. For opt-in email recovery also store a course- and
   mode-scoped HMAC of the verified address, a digest of a random 96-bit
   challenge and rate counters. Rights are derived from the order's current state.

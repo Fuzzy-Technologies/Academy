@@ -111,7 +111,8 @@ def CheckIndex() -> list[str]:
 
         if path.parts[0] == "courses" and (len(path.parts) != 3 or
                                             f"courses/{path.parts[1]}/course.json" not in paths or
-                                            path.suffix not in (".ipynb", ".json")):
+                                            (path.suffix not in (".ipynb", ".json") and not re.fullmatch(
+                                                r"[a-z][a-z0-9-]{0,39}-(en|ru)\.md", path.name))):
             errors.append(f"{name} is outside the public course layout")
             continue
 

@@ -38,7 +38,7 @@
         4,
         6
       ],
-      "formula": "x̄ = (2 + 4 + 6) / 3 = 4",
+      "formula": "\\bar{x}=\\frac{2+4+6}{3}=4",
       "quiz": {
         "id": "even",
         "options": [
@@ -78,7 +78,7 @@
         0,
         6
       ],
-      "formula": "x̄ = (3 + 0 + 6) / 3 = 3",
+      "formula": "\\bar{x}=\\frac{3+0+6}{3}=3",
       "quiz": {
         "id": "dark",
         "options": [
@@ -109,15 +109,11 @@
         "en": "Half a flash?",
         "ru": "Полвспышки?"
       },
-      "text": {
-        "en": "Two bursts contain three and four flashes. Seven flashes over two bursts gives a mean of 3.5. Every flash is whole. The fraction describes the average across bursts. In our puzzle the keeper doubles this mean to get a radio channel number. Here the channel is 7.",
-        "ru": "В двух сериях было три и четыре вспышки. В среднем на серию приходится 3,5 вспышки. Каждая вспышка целая, а среднее может быть дробным. У смотрителя есть условный код. Чтобы узнать номер радиоканала, удвойте среднее число вспышек в серии. Здесь это канал 7."
-      },
+      "text": "markdown",
       "samples": [
         3,
         4
       ],
-      "formula": "x̄ = (3 + 4) / 2 = 3.5",
       "quiz": {
         "id": "channel",
         "options": [
