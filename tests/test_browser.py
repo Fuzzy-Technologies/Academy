@@ -1085,8 +1085,68 @@ def test_InformationPages(tmp_path):
 
         for locale in ("en", "ru"):
             plain.goto(server.origin + f"/consent-{locale}.html")
-            expect(plain).to_have_url(server.origin + f"/privacy-{locale}.html#email-consent")
-            expect(plain.locator("#email-consent h2")).to_be_in_viewport()
+            CheckConsentHeading(plain, server.origin, locale)
+
+
+def CheckConsentHeading(page, origin, locale):
+    """Measure native fragment landing after font settlement without moving the viewport."""
+
+    page.wait_for_url(f"{origin}/privacy-{locale}.html#email-consent", wait_until="load", timeout=5000)
+    page.evaluate("document.fonts.ready")
+    bounds = page.locator("#email-consent h2").bounding_box()
+    assert bounds and 0 <= bounds["y"] < bounds["y"] + bounds["height"] <= page.viewport_size["height"], (
+        page.url, page.viewport_size, bounds
+    )
+
+
+def test_ConsentFragment(tmp_path):
+    """Keep the entire heading visible on first navigation through either public URL without JS."""
+
+    def NarrowFallback(route):
+        """Model a narrower system monospace on Linux without downloading another font."""
+
+        css = (DIST / "public/brand.css").read_text(encoding="utf-8")
+        css = css.replace("'Fira Code', ui-monospace", "'Fira Code', TestMono, ui-monospace")
+        css += """\n@font-face {font-family:TestMono;size-adjust:91%;
+                  src:local("DejaVu Sans Mono"),local("Liberation Mono"),local("Courier New")}"""
+        route.fulfill(content_type="text/css", body=css)
+
+    def Visit(browser, origin, locale, path, width, height, narrow=False):
+        """Delay the script-specific subset while leaving the other responses untouched."""
+
+        page = browser.new_page(viewport=dict(width=width, height=height), java_script_enabled=False,
+                                is_mobile=width < 700)
+        delayed = "cyrillic.woff2" if locale == "ru" else "latin.woff2"
+        fonts = []
+
+        def Stagger(route):
+            """Model network timing only. Never delay the geometry assertion."""
+
+            font = route.request.url.rsplit("/", 1)[-1]
+            fonts.append(font)
+
+            if font == delayed:
+                page.wait_for_timeout(180)
+
+            route.continue_()
+
+        if narrow:
+            page.route("**/brand.css", NarrowFallback)
+
+        page.route("**/*.woff2", Stagger)
+        page.goto(origin + path)
+        CheckConsentHeading(page, origin, locale)
+        assert delayed in fonts and "latin.woff2" in fonts
+        page.close()
+
+    with Running(tmp_path) as (server, browser):
+        for locale in ("ru", "en"):
+            for path in (f"/consent-{locale}.html", f"/privacy-{locale}.html#email-consent"):
+                Visit(browser, server.origin, locale, path, 1280, 720)
+                Visit(browser, server.origin, locale, path, 375, 812)
+
+                if locale == "ru":
+                    Visit(browser, server.origin, locale, path, 1280, 720, narrow=True)
 
 
 def test_CourseOverview(tmp_path):
