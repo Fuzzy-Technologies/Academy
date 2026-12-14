@@ -336,7 +336,13 @@
     zoom.showModal();
     zoom.classList.add('is-open');
     document.documentElement.classList.add('article-lightbox-open');
-    await large.decode();
+    try {
+      await large.decode();
+    } catch (error) {
+      // Closing or replacing the preview can cancel a pending image decode.
+      if (active !== gate || !zoom.open) return;
+      throw error;
+    }
     if (active !== gate || reducedMotion.matches || !zoom.open) return;
     const duration = Math.round(randomBetween(480, 650));
     const count = Math.round(randomBetween(3, 6));
@@ -352,6 +358,7 @@
     if (e.target !== large && e.target !== original) zoom.close();
   });
   zoom.onclose = () => {
+    if (zoom.open) return;
     stopOpening();
     zoom.classList.remove('is-open');
     document.documentElement.classList.remove('article-lightbox-open');

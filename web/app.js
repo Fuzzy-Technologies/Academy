@@ -617,7 +617,7 @@ async function render() {
   if (shopping) {
     $('#catalog').hidden = false;
     $('#recover').hidden = true;
-    document.title = t('Our shop','Наш магазин')+' · Fuzzy Technologies Academy';
+    document.title = t('Shop','Магазин')+' · Fuzzy Technologies Academy';
     scrollTo(0,0);
     await shopPage(id);
     return;
@@ -647,7 +647,7 @@ async function render() {
     main.innerHTML = `<section class="articles-heading">
       <p class="eyebrow">${t('by Fuzzy Technologies','от Fuzzy Technologies')}</p>
       <div class="section-title"><h1>${t('Courses','Каталог курсов')}</h1>
-        <a class="shop-link" href="#shop">${bagIcon}${t('Our shop','Наш магазин')}</a>
+        <a class="shop-link" href="#shop">${bagIcon}${t('Shop','Магазин')}</a>
       </div>
       ${banner()}
       <div class="catalog-intro">
