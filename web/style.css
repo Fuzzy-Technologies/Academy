@@ -103,3 +103,5 @@ iframe {display:none}
   input,textarea {font-size:16px}
   footer, .small,figcaption {font-size:.78rem}
 }
+
+.digital-glitch-fragment[hidden] {display:none}

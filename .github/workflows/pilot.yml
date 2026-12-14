@@ -26,6 +26,7 @@ jobs:
       - run: python -m compileall -q academy tests && python -m ruff check . && python -m mypy
       - run: node --check web/app.js && node --check web/effects.js && python -m academy.build && python -m academy.package
       - run: python -m pytest -q
+      - run: bash -n infra/export.sh
       - name: Save synthetic UI review captures
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

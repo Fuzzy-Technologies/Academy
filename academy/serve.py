@@ -11,7 +11,7 @@ from .payments import Merchant
 from .store import LOCAL, SQLite
 
 CSP = ("default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; "
-       "form-action https://auth.robokassa.ru; script-src 'self'; img-src 'self' blob:")
+       "form-action https://auth.robokassa.ru; script-src 'self'; img-src 'self' blob: data:")
 
 
 class PilotServer(ThreadingHTTPServer):

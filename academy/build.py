@@ -45,7 +45,10 @@ def Runtime(public):
         with urllib.request.urlopen(FONT, timeout=90) as response:
             font.write_bytes(response.read())
 
-    print("Fira Code 5.2.7", hashlib.sha256(font.read_bytes()).hexdigest())
+    fingerprint = "ac69375d1763089a6d224e0ce6aaba66bdb5a0ca26fc887e666599ec9c914a88"
+
+    if hashlib.sha256(font.read_bytes()).hexdigest() != fingerprint:
+        raise ValueError("Invalid Fira Code archive. Remove .cache/fira-code.tgz and retry.")
 
     with tarfile.open(font) as tar:
         for name in ("latin", "cyrillic", "LICENSE"):
