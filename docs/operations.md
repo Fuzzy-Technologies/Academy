@@ -39,9 +39,26 @@ The GitHub repository hosts the code and CI. It does not host the commercial ser
   challenge and rate counters. Rights are derived from the order's current state.
   HTTPS cookies are host-only, HttpOnly, SameSite=Lax and Secure. The loopback
   development cookie works over local HTTP. Tokens have 32 random bytes.
-  Copy the key once. A session can replace it. Rotation and revocation remove the old key index. Unlinking email
-  removes the address lookup. Expired sessions still need scheduled cleanup. Sessions expire after 30 days. Before a live release
-  add expired-record cleanup, rate limits and abuse monitoring.
+  Copy the key once. An active session can replace it. Rotation and
+  revocation remove the old key index and pending codes. Unlinking email
+  removes the address lookup and outstanding recovery code.
+- A valid recovery key can open five new sessions in a 60-second window.
+  The counter belongs to that purchase. Incorrect keys never consume its
+  allowance or create records. Existing sessions keep working. No IP
+  address or device fingerprint is needed. A mail code expires after ten
+  minutes or five incorrect entries. Sending is limited to one code per
+  minute per address and challenge, with a pilot ceiling of 30 per hour.
+  A verified binding permits an immediate recovery test.
+- Sessions expire after 30 days even when the database is idle. Access
+  checks enforce expiry independently of cleanup. Course status reads
+  reclaim up to 32 temporary records per request across key ranges for
+  sessions, codes and rate limits. A full pass pauses for one minute
+  before the next one starts. For idle databases, run
+  `python -m academy.maintenance cleanup` against the local pilot or add
+  `--ydb` before `cleanup` on an authorized isolated database. Each page
+  commits separately. These operations leave orders, recovery keys,
+  verified bindings and progress intact. There is no background job.
+  Review traffic controls and monitoring before any live use.
 - This isolated test disables both gateway and function logging. It does
   not create a [Cloud Logging group](https://yandex.cloud/ru/docs/logging/migration-to-monium)
   or enable a paid replacement. Confirm delivery using the signed notification

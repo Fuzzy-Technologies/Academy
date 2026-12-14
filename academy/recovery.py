@@ -10,6 +10,95 @@ from dataclasses import dataclass, field
 from .payments import Digest, Refused
 
 CONSENT = "2026-12-14"
+CODE_TTL = 600
+COOLDOWN = 60
+MAX_ERRORS = 5
+KEY_GRANTS = 5
+TEMPORARY = ("s:", "bind:", "restore:", "cool:", "grant:")
+PAGE_SIZE = 32
+
+
+def AllowGrant(tx, invoice):
+    """Bound new sessions per verified key. Unknown keys never consume another order's budget."""
+
+    key = "grant:" + invoice
+    now = int(time.time())
+    quota = tx.Get(key)
+
+    if quota is not None and (not isinstance(quota, dict) or type(quota.get("expires")) is not int
+                              or type(quota.get("count")) is not int or quota["count"] < 0):
+        raise Refused
+
+    if quota is None or quota["expires"] <= now:
+        quota = dict(expires=now + COOLDOWN, count=0)
+
+    if quota["count"] >= KEY_GRANTS:
+        return False
+
+    quota["count"] += 1
+    tx.Put(key, quota)
+
+    return True
+
+
+def ClearPending(tx, invoice):
+    """Forget temporary codes and limits when the underlying key disappears."""
+
+    for prefix in ("bind:", "restore:", "grant:"):
+        tx.Put(prefix + invoice, None)
+
+
+def Expired(prefix, value, now):
+    """Only purge recognized temporary records, including legacy consumed codes."""
+
+    if prefix == "cool:":
+        return type(value) is int and value + COOLDOWN <= now
+
+    if not isinstance(value, dict):
+        return False
+
+    if prefix in ("bind:", "restore:"):
+        return not value or (type(value.get("sent")) is int and value["sent"] + CODE_TTL <= now)
+
+    return prefix in ("s:", "grant:") and type(value.get("expires")) is int and value["expires"] <= now
+
+
+def Cleanup(tx, cursor=TEMPORARY[0]):
+    """Reclaim one page in one transaction. Each prefix range ends just after the colon."""
+
+    if not isinstance(cursor, str) or not cursor.startswith(TEMPORARY):
+        raise ValueError("Invalid cleanup range")
+
+    prefix = cursor.partition(":")[0] + ":"
+    index = TEMPORARY.index(prefix)
+    end = prefix[:-1] + ";"
+    rows = tx.Page(cursor, end, PAGE_SIZE)
+    now = int(time.time())
+
+    for key, value in rows:
+        if not cursor < key < end:
+            raise ValueError("Unexpected cleanup cursor")
+
+        if Expired(prefix, value, now):
+            tx.Put(key, None)
+
+        cursor = key
+
+    if len(rows) == PAGE_SIZE:
+        return cursor
+
+    return TEMPORARY[index + 1] if index + 1 < len(TEMPORARY) else None
+
+
+def Maintain(tx):
+    """Advance the sweep on status reads, at most one page per request."""
+
+    now = int(time.time())
+    state = tx.Get("cleanup") or {}
+
+    if state.get("next", 0) <= now:
+        cursor = Cleanup(tx, state.get("cursor", TEMPORARY[0]))
+        tx.Put("cleanup", dict(cursor=cursor) if cursor else dict(next=now + COOLDOWN))
 
 
 @dataclass(repr=False)
@@ -96,7 +185,10 @@ class Recovery:
         now = int(time.time())
 
         if not verify:
-            if challenge.get("sent", 0) + 60 > now or (tx.Get("cool:" + tag) or 0) + 60 > now:
+            last = tx.Get("cool:" + tag)
+
+            if ((challenge and challenge["sent"] + COOLDOWN > now)
+                    or (last is not None and last + COOLDOWN > now)):
                 return None
 
             # Bound the small test stage's total mail spend even across different orders.
@@ -114,15 +206,25 @@ class Recovery:
 
             return Message(address, code, payload.get("lang", "en"), bind)
 
+        if not challenge or tag != challenge.get("tag"):
+            return None
+
+        if challenge["sent"] + CODE_TTL <= now or challenge.get("epoch") != order.get("hash"):
+            tx.Put(key, None)
+
+            return None
+
         code = payload.get("code")
 
         if (not isinstance(code, str) or not re.fullmatch("[a-f0-9]{24}", code)
-                or challenge.get("sent", 0) + 600 <= now or tag != challenge.get("tag")
-                or challenge.get("epoch") != order.get("hash")
-                or not hmac.compare_digest(challenge.get("digest", ""), Digest(code))):
-            raise Refused
+                or not hmac.compare_digest(challenge["digest"], Digest(code))):
+            challenge["errors"] = challenge.get("errors", 0) + 1
+            # Keep the resend delay even after invalidating the code.
+            tx.Put(key, challenge if challenge["errors"] < MAX_ERRORS else dict(sent=challenge["sent"]))
 
-        tx.Put(key, {})
+            return None
+
+        tx.Put(key, None)
 
         if bind:
             tx.Put(index, order["id"])
@@ -130,6 +232,6 @@ class Recovery:
             order["email_consent"] = dict(version=CONSENT, confirmed=now)
             tx.Put("o:" + order["id"], order)
             # Allow the owner to test recovery immediately after verification.
-            tx.Put("cool:" + tag, 0)
+            tx.Put("cool:" + tag, None)
 
         return order["id"]
