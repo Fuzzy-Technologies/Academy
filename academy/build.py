@@ -19,10 +19,7 @@ from .information import Information
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "build"
 WEB = (
-    "favicon.ico", "shell.js", "shop.js", "shop.json", "lessons.js", "progress.js", "Fuzzy-Technologies-Academy.webp",
-    "journal-algebra-cover.webp", "journal-algebra-gift.webp", "journal-algebra-paperback.webp",
-    "journal-history-cover.webp", "journal-equations-cover.webp", "journal-calendar-2026.webp",
-    "journal-road-of-life.webp",
+    "favicon.ico", "shell.js", "shop.js", "lessons.js", "progress.js", "Fuzzy-Technologies-Academy.webp",
     "index.html", "app.js", "style.css", "runner.html", "brand.css", "effects.js",
     "team.webp", "FTech-mark-mini.svg", "FuzzyTechnologies-Logo-registered.svg",
 )
@@ -481,6 +478,8 @@ def BuildCourse(folder, target, quarto):
 def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provider_path=None):
     """Stage outputs before replacing the previous known artifact set."""
 
+    from .shop import Load
+
     with tempfile.TemporaryDirectory(dir=dist.parent) as temp:
         target = Path(temp)
         public = target / "public"
@@ -493,6 +492,8 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
         for file in WEB:
             shutil.copyfile(ROOT / "web" / file, public / file)
 
+        shop, _ = Load(public)
+        Write(public / "shop.json", shop)
         Information(public, provider_path=provider_path)
 
         for cover in COVERS:
@@ -520,10 +521,23 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
         if runtime:
             Runtime(public)
 
-        if dist.exists():
-            shutil.rmtree(dist)
+        previous = target.with_name(target.name + ".previous")
+        replacing = dist.exists()
 
-        target.rename(dist)
+        if replacing:
+            dist.rename(previous)
+
+        try:
+            target.rename(dist)
+
+        except OSError:
+            if replacing:
+                previous.rename(dist)
+
+            raise
+
+        if replacing:
+            shutil.rmtree(previous)
 
 
 if __name__ == "__main__":

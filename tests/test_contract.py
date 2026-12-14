@@ -630,7 +630,7 @@ def test_StaticPublicationBoundary(tmp_path):
     assert (site / ".nojekyll").is_file()
     assert all(c["access"] == "free" for c in Read(site / "catalog.json"))
     assert (site / "Fuzzy-Technologies-Academy.png").read_bytes().startswith(b"\x89PNG")
-    assert len(Read(site / "shop.json")["items"]) == 5
+    assert Read(site / "shop.json") == Read(DIST / "public/shop.json")
     assert not list(site.rglob("*zero*"))
     assert "auth.robokassa" not in (site / "index.html").read_text(encoding="utf-8")
 
@@ -785,7 +785,7 @@ def test_IsolatedProviderDetails(tmp_path):
             Provider(source)
 
     with pytest.raises(ValueError, match="outside"):
-        Provider(ROOT / "web/shop.json")
+        Provider(ROOT / "web/upcoming.json")
 
     site = Static(demo=True, dist=tmp_path)
     assert (site / "index.html").read_text(encoding="utf-8") == index

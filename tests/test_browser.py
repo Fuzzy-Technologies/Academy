@@ -8,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from academy.build import DIST
+from academy.build import DIST, Read
 from academy.maintenance import Export, Revoke
 from academy.serve import Create
 from academy.store import SQLite
@@ -282,6 +282,70 @@ def Capture(page, target):
     page.screenshot(path=target, full_page=True, animations="disabled")
 
 
+def CheckShop(page, locale):
+    """Match every visible format, caption and seller to the locally built file in order."""
+
+    shop = Read(DIST / "public/shop.json")
+    expect(page.locator(".product")).to_have_count(len(shop["items"]))
+    expect(page.locator(".section-title h1")).to_have_text("Магазин" if locale == "ru" else "Shop")
+    expect(page.locator(".section-title a")).to_have_attribute("href", shop["shop_url"])
+    expect(page.locator(".section-title a")).to_have_text(shop["ui"][locale]["shop_label"])
+
+    for card, item in zip(page.locator(".product").all(), shop["items"], strict=True):
+        for selector, key in (("h2", "title"), (".eyebrow", "kind"), (".subtitle", "subtitle"),
+                              (".author", "author"), (".author + p", "description")):
+            expect(card.locator(selector)).to_have_text(item[key][locale])
+
+        photos = [item["cover_original"], *[p["original"] for p in item.get("gallery", [])]]
+        assert card.locator(".book-art img").evaluate_all("imgs => imgs.map(i=>i.dataset.original)") == photos
+        assert card.locator("figcaption").all_text_contents() == [
+            photo["caption"][locale] for photo in item.get("gallery", [])
+        ]
+
+        for group, offer in zip(card.locator(".edition").all(), item["offers"], strict=True):
+            expect(group.locator("h3")).to_have_text(offer["title"][locale])
+            links = group.locator("a").evaluate_all("a => a.map(x=>[x.textContent,x.getAttribute('href')])")
+            assert links == [[link["label"][locale], link["url"]] for link in offer["links"]]
+            assert group.locator("p").all_text_contents() == ([offer["note"][locale]] if "note" in offer else [])
+
+
+def test_ShopGallery(tmp_path):
+    """Stay on the local shop through zoom, quick dismissal, language switching and return."""
+
+    with Running(tmp_path) as (server, browser):
+        page = browser.new_page(reduced_motion="reduce")
+        requests, errors = [], []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("request", lambda request: requests.append(request.url))
+        page.goto(server.origin + "/?lang=ru#shop")
+        CheckShop(page, "ru")
+        page.evaluate("""() => {
+            const panel = document.querySelector('#zoom');
+            document.querySelector('.book-art img').click();
+            panel.close();
+            panel.querySelector('img').removeAttribute('src');
+        }""")
+        expect(page.locator("#original")).not_to_have_attribute("href", re.compile(".+"))
+
+        CheckShop(page, "ru")
+
+        for image in page.locator(".book-art img").all():
+            source = image.get_attribute("data-original")
+            image.click()
+            expect(page.locator("#original")).to_have_attribute("href", source)
+            expect(page.locator("#zoom img")).to_have_attribute("src", image.evaluate("node => node.src"))
+            page.keyboard.press("Escape")
+            expect(page.locator("#original")).not_to_have_attribute("href", re.compile(".+"))
+
+        page.click("#en")
+        CheckShop(page, "en")
+        page.click(".store > a.btn")
+        expect(page.locator(".shop-link")).to_have_text("Shop")
+        assert not errors
+        assert server.origin + "/shop.json" in requests
+        assert all(url.startswith(server.origin + "/") for url in requests if url.startswith("http"))
+
+
 def test_VisualMatrix(tmp_path):
     """Capture the catalog and all steps at two breakpoints in both locales and themes."""
 
@@ -310,7 +374,7 @@ def test_VisualMatrix(tmp_path):
                         page.click("#theme")
 
                 page.click(".shop-link")
-                expect(page.locator(".product")).to_have_count(5)
+                CheckShop(page, locale)
                 BothThemes("08-shop")
                 page.click("#catalog")
                 page.wait_for_selector(".article-feed-item")
@@ -664,17 +728,16 @@ def test_StaticShopAndTransfer(tmp_path):
         requests = []
         first.on("request", lambda request: requests.append(request.url))
         first.goto(server.origin + "/?lang=ru")
-        expect(first.locator(".shop-link")).to_have_text("Наш магазин")
+        expect(first.locator(".shop-link")).to_have_text("Магазин")
         expect(first.locator("#restart, #privacy")).to_have_count(0)
         expect(first.locator("#recover")).to_be_hidden()
         first.click(".shop-link")
-        expect(first.locator(".product")).to_have_count(5)
-        expect(first.locator(".edition a")).to_have_count(12)
+        CheckShop(first, "ru")
         expect(first.locator("#restart, #buy, #transfer")).to_have_count(0)
         Capture(first, tmp_path / "shop-ru.png")
         first.click(".product:first-of-type .book-art > button")
-        expect(first.locator("#zoom img")).to_have_attribute("alt", "Библия математика")
-        assert first.locator(".book-art img[data-original]").count() == 7
+        featured = Read(DIST / "public/shop.json")["items"][0]
+        expect(first.locator("#zoom img")).to_have_attribute("alt", featured["title"]["ru"])
         original = first.locator("#original")
         expect(original).to_have_text("Открыть оригинал ↗")
         expect(original).to_have_attribute("rel", "noopener noreferrer")
@@ -684,7 +747,7 @@ def test_StaticShopAndTransfer(tmp_path):
             stem = image.get_attribute("src").removeprefix("/journal-").removesuffix(".webp")
             assert re.fullmatch(pattern + re.escape(stem) + r"\.(jpg|png)", image.get_attribute("data-original"))
 
-        expect(original).to_have_attribute("href", re.compile(pattern + r"algebra-cover\.png$"))
+        expect(original).to_have_attribute("href", featured["cover_original"])
         first.keyboard.press("Escape")
         expect(original).not_to_have_attribute("href", re.compile(".+"))
         first.click("#catalog")
@@ -726,11 +789,14 @@ def test_StaticShopAndTransfer(tmp_path):
         second = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
         second.goto(server.origin + "/?lang=en#shop")
         second.tap("#theme")
-        expect(second.locator(".section-title h1")).to_have_text("Our shop")
+        expect(second.locator(".section-title h1")).to_have_text("Shop")
         Capture(second, tmp_path / "shop-en-mobile.png")
-        second.tap(".variants button >> nth=0")
+        variants = second.locator(".variants img")
+        thumbnail = variants.first if variants.count() else second.locator(".book-art img").first
+        source = thumbnail.get_attribute("data-original")
+        thumbnail.tap()
         expect(second.locator("#original")).to_have_text("Open original ↗")
-        expect(second.locator("#original")).to_have_attribute("href", re.compile(pattern + r"algebra-gift\.jpg$"))
+        expect(second.locator("#original")).to_have_attribute("href", source)
         CheckSpacing(second, "#zoom img, #original, #zoom button", 3)
         second.tap(".article-lightbox__close")
         second.tap("#catalog")
@@ -867,10 +933,10 @@ def test_FirstVisitAndPrivacy(tmp_path):
             page.click("#en")
             page.reload()
             expect(page.locator(".section-title h1")).to_have_text("Courses")
-            expect(page.locator(".shop-link")).to_have_text("Our shop")
+            expect(page.locator(".shop-link")).to_have_text("Shop")
             expect(page.locator(".storage-strip")).to_be_hidden()
             page.goto(server.origin + "/?lang=ru#shop")
-            expect(page.locator(".section-title h1")).to_have_text("Наш магазин")
+            expect(page.locator(".section-title h1")).to_have_text("Магазин")
             assert page.url == server.origin + "/#shop"
             page.close()
 
@@ -884,16 +950,16 @@ def test_FirstVisitAndPrivacy(tmp_path):
 
         page.route(server.origin + "/", Country)
         page.goto(server.origin)
-        expect(page.locator(".shop-link")).to_have_text("Наш магазин")
+        expect(page.locator(".shop-link")).to_have_text("Магазин")
         page.click("#en")
         page.reload()
-        expect(page.locator(".shop-link")).to_have_text("Our shop")
+        expect(page.locator(".shop-link")).to_have_text("Shop")
         blocked = browser.new_page(locale="ru-RU")
         blocked.add_init_script("""for (const name of ['localStorage','sessionStorage']) {
             Object.defineProperty(window,name,{get(){throw new DOMException('Blocked','SecurityError')}});
         }""")
         blocked.goto(server.origin)
-        expect(blocked.locator(".shop-link")).to_have_text("Наш магазин")
+        expect(blocked.locator(".shop-link")).to_have_text("Магазин")
         blocked.click("#en")
         blocked.click(".demo-link")
         blocked.click("#begin")

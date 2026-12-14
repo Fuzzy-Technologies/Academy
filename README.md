@@ -21,9 +21,11 @@ toward completion.
 
 Use Python 3.13 or later. The first build downloads pinned, checksum-verified
 copies of the browser runtime, math and Markdown libraries, and fonts.
-Subsequent builds can reuse the local cache.
+Subsequent builds can reuse the runtime cache. Every build also verifies
+the pinned company shop catalog and schema from GitHub.
 
 ```sh
+python -m pip install -r requirements-build.txt
 python -m academy.build
 python -m academy.serve
 ```
@@ -79,8 +81,8 @@ Neither command publishes anything. Run these commands after the main build,
 which replaces the entire output tree.
 
 The [Academy mark](web/Fuzzy-Technologies-Academy.png) is the source for
-the multi-resolution [site icon](web/favicon.ico). The shop still uses
-a local catalog snapshot and compact WebP previews. **Open original** links
+the multi-resolution [site icon](web/favicon.ico). The [shop](docs/shop.md) uses the pinned
+company catalog at build time and local WebP previews in the browser. **Open original** links
 to existing public artwork in Kazakhstan Object Storage. The browser only
 contacts the bucket when the reader follows that link. External stores
 handle their own purchases.
