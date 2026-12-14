@@ -651,7 +651,22 @@ def test_DocumentEditions(tmp_path):
                 assert not any(token in markup for token in ("[server]", "[static]", "/app.js", "/api/", "mailto:"))
                 assert not re.search(r"\d{12}|\]\([a-z]+\)", markup)
                 assert '<script defer src="/shell.js"></script>' in markup
-                assert all((folder / href).is_file() for href in re.findall('href="/([^"?]+)"', markup))
+                for href in re.findall('href="/([^"?]+)"', markup):
+                    path, _, anchor = href.partition("#")
+                    destination = folder / path
+                    assert destination.is_file()
+                    if anchor:
+                        assert f'id="{anchor}"' in destination.read_text(encoding="utf-8")
+
+            about = (folder / f"about-{lang}.html").read_text(encoding="utf-8")
+            assert ("объединяет авторские материалы" if lang == "ru" else "original material") in about
+            assert "Мансура Гильмуллина" not in about and "Mansur Gilmullin" not in about
+            policy = (folder / f"privacy-{lang}.html").read_text(encoding="utf-8")
+            assert policy.count('<section id="email-consent"') == 1
+            assert f'href="/privacy-{lang}.html#email-consent"' in policy
+            assert f"/consent-{lang}.html" not in policy
+            redirect = (folder / f"consent-{lang}.html").read_text(encoding="utf-8")
+            assert f'content="0;url=/privacy-{lang}.html#email-consent"' in redirect
 
         policy = (folder / "privacy-ru.html").read_text(encoding="utf-8")
         assert ("нет серверной регистрации" in policy) == (folder == demo)

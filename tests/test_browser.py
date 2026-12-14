@@ -340,6 +340,14 @@ def test_EmailAcrossDevices(tmp_path):
         page.click("#pay")
         page.click("#bindNow")
         expect(page.locator("#modal")).to_contain_text("только для восстановления")
+        with page.expect_popup() as popup:
+            page.click('#emailForm a[href="/privacy-ru.html#email-consent"]')
+        policy = popup.value
+        expect(policy.locator("#email-consent h2")).to_be_in_viewport()
+        policy.click('.language-switch a[lang="en"]')
+        expect(policy).to_have_url(server.origin + "/privacy-en.html#email-consent")
+        expect(policy.locator("#email-consent h2")).to_be_in_viewport()
+        policy.close()
         assert page.evaluate("document.querySelector('dialog').scrollWidth <= innerWidth")
         address = "learner@example.test"
         page.fill("#email", address)
@@ -750,7 +758,8 @@ def test_FirstVisitAndPrivacy(tmp_path):
             assert page.locator(".article-feed-item h2 a").evaluate_all(
                 "items => items.map(item=>item.hash)"
             ) == ["#preview/trading", "#preview/algebra", "#preview/data", "#preview/history", "#zero/flash"]
-            expect(page.locator("footer nav:visible a")).to_have_count(7)
+            expect(page.locator("footer nav:visible a")).to_have_count(6)
+            expect(page.locator('footer a[href*="consent"]')).to_have_count(0)
             expect(page.locator(".storage-strip")).to_be_visible()
             assert not page.context.cookies()
             assert page.evaluate("localStorage.length + sessionStorage.length") == 0
@@ -843,3 +852,8 @@ def test_InformationPages(tmp_path):
         plain.click('.language-switch a[lang="en"]')
         expect(plain.locator(".information")).to_contain_text("Draft terms")
         expect(plain.locator(".storage-strip")).to_be_hidden()
+
+        for locale in ("en", "ru"):
+            plain.goto(server.origin + f"/consent-{locale}.html")
+            expect(plain).to_have_url(server.origin + f"/privacy-{locale}.html#email-consent")
+            expect(plain.locator("#email-consent h2")).to_be_in_viewport()

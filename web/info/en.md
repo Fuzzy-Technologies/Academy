@@ -10,7 +10,7 @@ The [catalog](catalog) lists both available and upcoming courses. An “Under co
 
 ## Team and authors
 
-Our mathematics courses draw on work by Mansur Gilmullin and the editorial team of [Mathematics with Mansur](journal). Explore our other projects on the [Fuzzy Technologies website](company).
+Our mathematics courses bring together original material from the Academy and the editorial team of [Mathematics with Mansur](journal). Explore our other projects on the [Fuzzy Technologies website](company).
 
 ## Contact
 
@@ -121,7 +121,7 @@ Your language, theme, completed steps, Python drafts and unfinished answers supp
 
 To provide and restore access, the server processes order and course identifiers, amount, payment status, session expiry and protected key references. These activities fulfil user requests and, where a contract exists, deliver the agreed service. Mandatory transaction records follow statutory requirements. The Academy does not receive card numbers or CVCs.
 
-Recovery email is optional and subject to [separate consent](consent). The provider verifies a code and stores a protected address identifier. There are no marketing emails. A payment provider may separately request a contact address for a receipt.
+After payment, you receive a recovery key for the course. If you lose the key, you can recover access with a code sent to your email address, provided you linked and verified it beforehand. Linking an address is optional and requires [separate consent](consent). An address entered for a payment receipt is not automatically linked to the course.
 
 When you submit an exam, the server checks your answers and updates counts of attempts, passes and errors by question. It keeps no individual answer history. The result provides learning feedback. At your request, the server can keep the latest encrypted copy of completed steps and drafts. The passphrase stays on your device.
 
@@ -167,9 +167,11 @@ In the server edition, the access cookie lasts up to 30 days. Keep your recovery
 
 “Got it” dismisses the notice. It does not enable analytics, advertising or email campaigns. See the [privacy policy](privacy) for purposes and rights.
 
-# consent | Email consent | Consent to process email for access recovery
+# consent | Recovery email | Consent to use email for course access recovery
 
-This is a separate, optional consent for the server edition. Reading this page does not grant consent. The static demo does not request an email address.
+[static] This demo does not collect learner email addresses or send codes. The address at the bottom of the page is for contacting the provider.
+
+This consent only covers linking your email address to a specific course. To link it, tick the box in the form and verify your address with the code we send you. Reading this page or paying for the course does not grant consent.
 
 ## What I agree to
 

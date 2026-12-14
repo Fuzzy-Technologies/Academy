@@ -74,6 +74,11 @@ function appearance(locale) {
 if (document.documentElement.hasAttribute('data-document')) {
   appearance(document.documentElement.lang);
   for (const link of document.querySelectorAll('.language-switch a')) {
-    link.addEventListener('click',()=>academyStorage.setItem('language',link.lang));
+    link.addEventListener('click',()=>{
+      academyStorage.setItem('language',link.lang);
+      if (document.documentElement.dataset.document==='privacy') {
+        link.hash = location.hash==='#email-consent' ? location.hash : '';
+      }
+    });
   }
 }

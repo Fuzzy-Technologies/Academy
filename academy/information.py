@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "web"
-PAGES = ("about", "offer", "refunds", "privacy", "cookies", "consent", "disclaimer")
+PAGES = ("about", "offer", "refunds", "privacy", "cookies", "disclaimer")
 EDITION = "2026-12-14"
 
 
@@ -25,7 +25,7 @@ def Load(locale):
 
         pages[slug] = (html.escape(label), html.escape(title), body.strip())
 
-    if tuple(pages) != PAGES:
+    if "consent" not in pages or tuple(slug for slug in pages if slug != "consent") != PAGES:
         raise ValueError("Both editions need every information page")
 
     return pages
@@ -98,11 +98,17 @@ def Identity(locale, provider, *, footer=False):
             f'<span>{label} {provider["tax_id"]}</span><div>{"".join(contacts)}</div></section>')
 
 
-def Copy(body, locale, static, identity):
+def ConsentUrl(locale):
+    """Keep the former standalone URL and the form pointing to one policy section."""
+
+    return f"/privacy-{locale}.html#email-consent"
+
+
+def Copy(body, locale, static, identity, heading="h2"):
     """Render headings, paragraphs and reviewed link destinations with escaped text."""
 
     links = {page: f"/{page}-{locale}.html" for page in PAGES}
-    links.update(company=Company(locale), contact="https://t.me/fuzzy_technologies",
+    links.update(company=Company(locale), contact="https://t.me/fuzzy_technologies", consent=ConsentUrl(locale),
                  journal="https://history-math.org/" + ("ru/" if locale == "ru" else ""),
                  catalog=f"/?lang={locale}#catalog", shop=f"/?lang={locale}#shop")
 
@@ -128,7 +134,7 @@ def Copy(body, locale, static, identity):
             line = line.removeprefix("[identity] ")
 
         line = line.removeprefix("[static] ").removeprefix("[server] ")
-        tag = "h2" if line.startswith("## ") else "p"
+        tag = heading if line.startswith("## ") else "p"
         text = re.sub(r"\[([^\]]+)\]\(([a-z]+)\)", Link, html.escape(line.removeprefix("## ")))
         lines.append(f"<{tag}>{text}</{tag}>")
 
@@ -173,7 +179,25 @@ def Information(public, static=False, provider_path=None):
         date = "14 декабря 2026 г." if ru else "14 December 2026"
         home = f"/?lang={locale}#catalog"
 
-        for slug, (_, title, body) in items.items():
+        label, heading, terms = items["consent"]
+        target = ConsentUrl(locale)
+        redirect = f"""<!doctype html>
+<html lang="{locale}"><head><meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="refresh" content="0;url={target}">
+<title>{label}</title></head><body><a href="{target}">{heading}</a></body></html>
+"""
+        (public / f"consent-{locale}.html").write_text(redirect, encoding="utf-8")
+
+        for slug in PAGES:
+            _, title, body = items[slug]
+            content = Copy(body, locale, static, identities[locale])
+
+            if slug == "privacy":
+                content += (f'\n<section id="email-consent" tabindex="-1" aria-labelledby="consent-title">'
+                            f'<h2 id="consent-title">{heading}</h2>\n'
+                            f'{Copy(terms, locale, static, identities[locale], heading="h3")}\n</section>')
+
             nav = header.replace('href="#catalog"', f'href="{home}"').replace(Company("en"), Company(locale))
 
             for other in ("en", "ru"):
@@ -203,7 +227,7 @@ def Information(public, static=False, provider_path=None):
       <div class="between"><a href="{home}">← {back}</a><time datetime="{EDITION}">{date}</time></div>
       <p class="eyebrow">{section}</p>
       <h1>{title}</h1>
-      {Copy(body, locale, static, identities[locale])}
+      {content}
       <a class="btn" href="{home}">{back}</a>
     </article>
     {end}

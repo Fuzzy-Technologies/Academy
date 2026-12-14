@@ -271,6 +271,13 @@ html:has(.storage-strip:not([hidden])) {scroll-padding-bottom:6rem}
 .information p {margin-block:.85rem 1rem}
 .information p a {text-decoration:underline;text-underline-offset:3px}
 .information .btn {margin-top:1.4rem}
+.information #email-consent {
+  margin-top:2rem;padding:clamp(.9rem,3vw,1.5rem);scroll-margin-top:1rem;
+  background:var(--panel);border:1px solid var(--border-soft);border-left:3px solid var(--cyan);border-radius:6px
+}
+.information #email-consent h2 {margin-top:0}
+.information #email-consent h3 {margin-top:1.4rem;color:var(--text-strong);font-size:1.05rem}
+.information #email-consent p:last-child {margin-bottom:0}
 html[data-document=offer] .information h1+p {padding:.75rem 1rem;background:var(--panel);border-left:2px solid var(--pink)}
 .language-switch a {display:inline-flex;align-items:center;justify-content:center;min-width:2.25rem;height:42px;
   padding:0 .4rem;border:1px solid var(--border-soft);border-radius:5px;text-align:center}

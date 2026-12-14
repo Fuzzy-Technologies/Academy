@@ -52,12 +52,12 @@ function showKey(key,c,status) {
     <p>${t('Save your recovery key in a password manager. It opens this course on another device.',
           'Сохраните ключ восстановления в менеджере паролей. Он откроет курс на другом устройстве.')}</p>
     <pre id="key">${escapeText(key)}</pre>
-    <p class="small">${status.email ? t('A verified recovery email is optional. We use it only to restore course access.',
-        'Можно подтвердить почту. Она нужна только для восстановления доступа к курсу.') :
+    <p class="small">${status.email ? t('If you lose your key, you can get back in with a code sent to an email address you verified in advance.',
+        'Если потеряете ключ, вернуть доступ можно по коду из письма. Для этого заранее привяжите и подтвердите почту.') :
       t('Keep your key. Without a key or active session, access cannot be restored.',
         'Без ключа и действующей сессии восстановить доступ не получится.')}</p>
     <div class="row"><button id="saved">${t('I saved the key','Ключ сохранён')}</button>
-      ${status.email && !status.linked?simple(t('Add email','Добавить почту'),'bindNow'):''}</div>`);
+      ${status.email && !status.linked?simple(t('Add recovery email (optional)','Привязать почту по желанию'),'bindNow'):''}</div>`);
   if ($('#bindNow')) $('#bindNow').onclick = () => emailForm(c,status,true);
   $('#saved').onclick = () => modal.close();
 }
@@ -74,8 +74,10 @@ function emailForm(c,status,bind) {
   const note = status.preview ? t('Local test only. Use learner@example.test. Read the code in .local/latest-code.txt. No email is sent.',
     'Локальный тест. Укажите learner@example.test. Код появится в .local/latest-code.txt. Письмо не отправляется.') : '';
   showDialog(`<h2>${heading}</h2><p>${tr(c.title)}</p>
-    <p class="small">${t('Email is optional and used only to restore access to this course. No newsletters.',
-    'Почта необязательна. Используем её только для восстановления доступа к этому курсу. Никаких рассылок.')}</p>
+    <p class="small">${bind ? t('Your key works without email. If you lose it, a verified email lets you recover access to this course. No newsletters.',
+      'Ключ работает и без почты. Почта нужна только для восстановления доступа к этому курсу, если вы потеряете ключ. Рассылок нет.') :
+      t('Enter the email you verified for this course. An email used only for a receipt will not work.',
+        'Введите адрес, который вы подтвердили для этого курса. Если вы указали почту только для чека, восстановить доступ по ней не получится.')}</p>
     <p class="small">${note}</p>
     <form id="emailForm">
       <label>${bind?t('Email','Почта'):t('Previously verified email','Ранее подтверждённая почта')}
@@ -83,9 +85,8 @@ function emailForm(c,status,bind) {
       ${bind?`<label class="small consent-line">
         <input id="email-consent" type="checkbox" required>
         <span>${t('I agree to the use of my email to recover access to this course.','Соглашаюсь на обработку почты для восстановления доступа к этому курсу.')}
-        <a target="_blank" rel="noopener" href="/consent-${lang}.html">${t('Read consent','Текст согласия')}</a></span>
-      </label>`:''}
-      <p class="small"><a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy policy','Политика обработки данных')}</a></p>
+        <a target="_blank" rel="noopener" href="/privacy-${lang}.html#email-consent">${t('Read consent','Текст согласия')}</a></span>
+      </label>`:`<p class="small"><a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy policy','Политика обработки данных')}</a></p>`}
       <p><button id="sendCode">${t('Send code','Получить код')}</button></p>
     </form>
     <form id="codeForm" hidden>

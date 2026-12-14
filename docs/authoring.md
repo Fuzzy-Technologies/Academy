@@ -135,3 +135,6 @@ An optional country hint in the first-party navigation response takes priority
 over device language and time zone. The static fallback is approximate.
 The application does not send an IP lookup to a third party. Storage notice
 dismissal is independent from optional, versioned recovery email consent.
+The `consent` text is a separate section of each privacy policy. Link to
+`/privacy-ru.html#email-consent` or `/privacy-en.html#email-consent` from the
+optional recovery form. The old consent URLs forward to those sections.
