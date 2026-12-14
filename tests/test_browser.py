@@ -745,6 +745,8 @@ def test_FirstVisitAndPrivacy(tmp_path):
             page.goto(server.origin)
             expect(page.locator(".article-feed-item")).to_have_count(5)
             expect(page.locator("html")).to_have_attribute("lang", expected)
+            heading = "Каталог курсов" if expected == "ru" else "Courses"
+            expect(page.locator(".section-title h1")).to_have_text(heading)
             assert page.locator(".article-feed-item h2 a").evaluate_all(
                 "items => items.map(item=>item.hash)"
             ) == ["#preview/trading", "#preview/algebra", "#preview/data", "#preview/history", "#zero/flash"]
@@ -756,6 +758,7 @@ def test_FirstVisitAndPrivacy(tmp_path):
             page.click(".storage-strip button:visible")
             page.click("#en")
             page.reload()
+            expect(page.locator(".section-title h1")).to_have_text("Courses")
             expect(page.locator(".shop-link")).to_have_text("Our shop")
             expect(page.locator(".storage-strip")).to_be_hidden()
             page.goto(server.origin + "/?lang=ru#shop")

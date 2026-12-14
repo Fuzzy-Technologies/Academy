@@ -580,7 +580,7 @@ async function render() {
     if (id !== generation) return;
     main.innerHTML = `<section class="articles-heading">
       <p class="eyebrow">${t('by Fuzzy Technologies','от Fuzzy Technologies')}</p>
-      <div class="section-title"><h1>${t('Course catalog','Каталог курсов')}</h1>
+      <div class="section-title"><h1>${t('Courses','Каталог курсов')}</h1>
         <a class="shop-link" href="#shop">${bagIcon}${t('Our shop','Наш магазин')}</a>
       </div>
       ${banner()}
