@@ -166,7 +166,9 @@ async function recover(c) {
       await post('recover', {key:$('#token').value.trim()},c);
       accessGranted(c);
     } catch {
-      if ($('#issue')) $('#issue').innerHTML = notice(t('Check your key and course.','Проверьте ключ и выбранный курс.'));
+      if ($('#issue')) $('#issue').innerHTML = notice(t(
+        'Check your key and course. If you have tried several times, wait a minute and try again.',
+        'Проверьте ключ и выбранный курс. Если было несколько попыток, подождите минуту и попробуйте снова.'));
     }
   };
 }
