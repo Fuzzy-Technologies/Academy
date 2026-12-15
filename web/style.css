@@ -294,14 +294,21 @@ html[lang=en] :is(.info-footer,.storage-strip) > [lang=ru],
 .information p {margin-block:.85rem 1rem}
 .information p a {text-decoration:underline;text-underline-offset:3px}
 .information .btn {margin-top:1.4rem}
-/* A late font swap above the fragment can move its heading outside the viewport.
-   Use the same local Fira Code files, with no post-paint swap on consent landings. */
+/* Latin and Cyrillic can be cached independently. A change in the width of
+   "0" resizes the 78ch column and rewraps the policy after native scrolling.
+   Use local metrics above the target without changing plain policy visits. */
+html[data-document=privacy]:has(#email-consent:target) body {
+  font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size-adjust:ch-width .6
+}
+/* The consent block can use the brand font without moving its own start. */
 @font-face {font-family:'Privacy Fira';font-weight:400;font-display:optional;
   src:url('/cyrillic.woff2') format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face {font-family:'Privacy Fira';font-weight:400;font-display:optional;
   src:url('/latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-html[data-document=privacy]:has(#email-consent:target) body {
-  font-family:'Privacy Fira', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace
+html[data-document=privacy] #email-consent:target {
+  font-family:'Privacy Fira', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size-adjust:none
 }
 /* Let native fragment navigation handle font reflow without a second scroll adjustment. */
 html[data-document=privacy]:has(#email-consent:target) {overflow-anchor:none}

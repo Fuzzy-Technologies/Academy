@@ -1257,13 +1257,55 @@ def test_WarmConsentFragment(tmp_path):
                         page.goto(server.origin + path)
                         CheckConsentHeading(page, server.origin, locale)
                         displays = page.evaluate("""() => {
-                            const family = getComputedStyle(document.body).fontFamily.split(',')[0];
+                            const heading = document.querySelector('#email-consent h2');
+                            const family = getComputedStyle(heading).fontFamily.split(',')[0];
                             return [...document.fonts].filter(font => font.family === family.replace(/["']/g, ''))
                                 .map(font => font.display);
                         }""")
                         assert displays == ["optional", "optional"]
 
                 page.close()
+
+
+def test_MixedConsentFragmentMetrics(tmp_path):
+    """The document position of consent must survive independent script subset metrics."""
+
+    def Position(browser, origin, locale, width, height, narrow):
+        """Use local faces to make mixed font widths deterministic without network timing."""
+
+        page = browser.new_page(viewport=dict(width=width, height=height), java_script_enabled=False,
+                                is_mobile=width < 700)
+
+        def MixedFonts(route):
+            """Model one narrower fallback alongside a warm subset in the privacy font."""
+
+            css = (DIST / "public" / route.request.url.rsplit("/", 1)[-1]).read_text(encoding="utf-8")
+
+            for subset in ("latin", "cyrillic"):
+                source = f"src:url('/{subset}.woff2') format('woff2')"
+                size = 91 if subset == narrow else 100
+                assert source in css
+                css = css.replace(source, f"size-adjust:{size}%;src:local('Consolas'),local('DejaVu Sans Mono'),"
+                                  "local('Liberation Mono'),local('Courier New')")
+
+            route.fulfill(content_type="text/css", body=css)
+
+        page.route("**/style-*.css", MixedFonts)
+        page.goto(f"{origin}/privacy-{locale}.html#email-consent")
+        CheckConsentHeading(page, origin, locale)
+        loaded = page.evaluate("""() => [...document.fonts].filter(font =>
+            font.family === 'Privacy Fira' && font.status === 'loaded').length""")
+        assert loaded >= (2 if locale == "ru" else 1)
+        position = page.locator("#email-consent").evaluate("node => node.getBoundingClientRect().top + scrollY")
+        page.close()
+        return position
+
+    with Running(tmp_path) as (server, browser):
+        for width, height in ((1280, 720), (375, 812)):
+            for locale in ("ru", "en"):
+                positions = [Position(browser, server.origin, locale, width, height, narrow)
+                             for narrow in (None, "latin", "cyrillic")]
+                assert max(positions) - min(positions) <= 1, (width, locale, positions)
 
 
 def test_ConsentFragment(tmp_path):
