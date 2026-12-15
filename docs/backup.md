@@ -78,5 +78,5 @@ by the producer. Keep the previous verified copy until the new check passes.
 
 The encrypted archive contains `RECOVERY.md`, `manifest.json`, `schema.json`,
 `data.json`, `source/` and `objects/`. A restore requires a separate current
-ledger and an isolated drill under #19. Verification never grants access.
+ledger and an [isolated recovery drill](restore.md). Verification never grants access.
 Use synthetic records and temporary volumes for local acceptance.
