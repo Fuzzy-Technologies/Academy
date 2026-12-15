@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 
-from .api import Academy, Reply
+from .api import MAX_BODY, Academy, Reply
 from .payments import Digest, Merchant, Refused
 from .recovery import Recovery
 
@@ -182,14 +182,32 @@ def Service():
                    authorize_order=AuthorizeOrder)
 
 
+def RequestBody(event):
+    """Bound the encoded input before decoding or initializing the application."""
+
+    body = event.get("body") or ""
+    encoded = event.get("isBase64Encoded", False)
+    limit = ((MAX_BODY + 2) // 3) * 4 if encoded else MAX_BODY
+
+    if not isinstance(body, str) or len(body) > limit:
+        raise Refused
+
+    raw = base64.b64decode(body, validate=True) if encoded else body.encode()
+
+    if len(raw) > MAX_BODY:
+        raise Refused
+
+    return raw
+
+
 def Handler(event, context):
     """Do not log transport data or expose internal exceptions."""
 
     try:
         path = event["path"]
         headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
-        body = event.get("body") or ""
-        raw = base64.b64decode(body, validate=True) if event.get("isBase64Encoded") else body.encode()
+        headers.pop("x-academy-preview", None)
+        raw = RequestBody(event)
 
         if path in ("/success", "/fail") and event["httpMethod"] in ("GET", "POST"):
             reply = Reply(b"", status=303, headers={"Location": "/#" + path[1:]})
@@ -200,6 +218,9 @@ def Handler(event, context):
 
         else:
             reply = Service().Handle(event["httpMethod"], path, headers, raw)
+
+    except Refused:
+        reply = Reply(b"{}", status=403)
 
     except Exception:
         reply = Reply(b"{}", status=503)

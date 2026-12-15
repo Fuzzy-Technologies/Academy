@@ -116,7 +116,7 @@ def test_ReleaseInventory(pilot, tmp_path):
     for folder in ("public", "paid"):
         shutil.copytree(DIST / folder, dist / folder)
 
-    for name in ("server.json", "function.zip", "gateway.json"):
+    for name in ("server.json", "function.zip", "authorizer.zip", "gateway.json"):
         shutil.copy(DIST / name, dist / name)
 
     inventory = dict(revision=pilot.revision, versions=Versions(Assets(pilot.revision, dist)))

@@ -22,6 +22,33 @@ class Mismatch(Exception):
     """Report a failed check without printing a request, response or local file name."""
 
 
+class PreviewConnection(HTTPSConnection):
+    """Attach the preview pass only to a separately pinned TLS gateway."""
+
+    def __init__(self, origin: str, gateway_host: str, preview_pass: str):
+        """Validate both independently supplied destinations before opening a socket."""
+
+        if (not re.fullmatch(rf"{LABEL}(?:\.{LABEL})?\.apigw\.yandexcloud\.net", gateway_host)
+                or origin != "https://" + gateway_host or not re.fullmatch(r"[a-f0-9]{64}", preview_pass)):
+            raise Mismatch("Expected a pinned isolated HTTPS test gateway and preview pass")
+
+        super().__init__(gateway_host, timeout=15)
+        self.set_debuglevel(0)
+        self._gateway_host = gateway_host
+        self._preview_pass = preview_pass
+
+    def Headers(self, method: str, url: str) -> dict[str, str]:
+        """Return the preview header only for the pinned delivery check."""
+
+        if self.host != self._gateway_host or self.port != 443 or not (
+            (method == "GET" and url.startswith("/") and not url.startswith("//"))
+            or (method == "POST" and url == "/api/zero/status")
+        ):
+            raise Mismatch("Unexpected preview request")
+
+        return {"X-Academy-Preview": self._preview_pass}
+
+
 def Inventory(dist: Path) -> dict[str, Path]:
     """Use the accepted server build, never a self-contained static practice export."""
 
@@ -44,7 +71,9 @@ def Inventory(dist: Path) -> dict[str, Path]:
     if {p.name for p in private.iterdir() if p.is_file()} != RESTRICTED:
         raise Mismatch("Incomplete or changed Course 0 inventory")
 
-    if any(p.name in RESTRICTED or p.name in {"server.json", "function.zip", "gateway.json"} for p in files.values()):
+    internal = {"server.json", "function.zip", "authorizer.zip", "gateway.json"}
+
+    if any(p.name in RESTRICTED or p.name in internal for p in files.values()):
         raise Mismatch("Restricted file in public build")
 
     files["/"] = files["/index.html"]
@@ -56,7 +85,15 @@ def CheckFile(connection: HTTPConnection, route: str, file: Path, *, private: bo
               denied: bool = False, cookie: str = "") -> None:
     """Compare bounded responses directly. Redirects and login pages never prove delivery."""
 
-    connection.request("GET", route, headers={"Cookie": cookie} if cookie else {})
+    headers = connection.Headers("GET", route) if isinstance(connection, PreviewConnection) else {}
+
+    if cookie:
+        if isinstance(connection, PreviewConnection):
+            raise Mismatch("Preview checks require an anonymous learner")
+
+        headers["Cookie"] = cookie
+
+    connection.request("GET", route, headers=headers)
 
     with connection.getresponse() as reply:
         directives = {part.strip().lower() for part in reply.headers.get("Cache-Control", "").split(",")}
@@ -90,11 +127,12 @@ def Restricted(connection: HTTPConnection, dist: Path, *, cookie: str = "", gran
 
 
 def Verify(connection: HTTPConnection, origin: str, dist: Path) -> tuple[int, int]:
-    """Read the status without credentials and verify the full public and anonymous delivery matrix."""
+    """Read the status without a learner session and verify the full anonymous delivery matrix."""
 
     files = Inventory(dist)
+    headers = connection.Headers("POST", "/api/zero/status") if isinstance(connection, PreviewConnection) else {}
     connection.request("POST", "/api/zero/status", body=b"{}",
-                       headers={"Origin": origin, "Content-Type": "application/json"})
+                       headers={**headers, "Origin": origin, "Content-Type": "application/json"})
 
     with connection.getresponse() as reply:
         data = reply.read(257)
@@ -109,19 +147,18 @@ def Verify(connection: HTTPConnection, origin: str, dist: Path) -> tuple[int, in
     return len(files), Restricted(connection, dist)
 
 
-def Stage(origin: str) -> tuple[int, int]:
+def Stage(origin: str, *, gateway_host: str = "", preview_pass: str = "") -> tuple[int, int]:
     """Use only the dedicated gateway hostname with certificate verification and no redirects."""
 
-    if not re.fullmatch(rf"https://{LABEL}(?:\.{LABEL})?\.apigw\.yandexcloud\.net", origin):
-        raise Mismatch("Expected an isolated HTTPS test gateway")
-
-    with closing(HTTPSConnection(origin.removeprefix("https://"), timeout=15)) as connection:
+    with closing(PreviewConnection(origin, gateway_host, preview_pass)) as connection:
         return Verify(connection, origin, DIST)
 
 
 if __name__ == "__main__":
     try:
-        routes, denied_files = Stage(os.environ.get("ACADEMY_TEST_ORIGIN", ""))
+        routes, denied_files = Stage(os.getenv("ACADEMY_TEST_ORIGIN", ""),
+                                     gateway_host=os.getenv("ACADEMY_TEST_GATEWAY_HOST", ""),
+                                     preview_pass=os.getenv("ACADEMY_PREVIEW_PASS", ""))
 
     except Mismatch as error:
         raise SystemExit(str(error)) from None

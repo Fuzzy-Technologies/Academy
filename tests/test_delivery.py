@@ -1,18 +1,24 @@
 """Verify every public and restricted Course 0 route on an isolated loopback server."""
 
+import hashlib
+import socket
 import threading
 import unittest
 from contextlib import closing, contextmanager
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from academy.build import DIST
-from academy.delivery import RESTRICTED, CheckFile, Inventory, Mismatch, Restricted, Stage, Verify
+from academy.delivery import RESTRICTED, CheckFile, Inventory, Mismatch, PreviewConnection, Restricted, Stage, Verify
 from academy.maintenance import Export, Revoke
-from academy.serve import Create
+from academy.serve import Create, Handler
 from academy.store import SQLite
+
+HOST = "demo.apigw.yandexcloud.net"
+ORIGIN = "https://" + HOST
+PASS = hashlib.sha256(b"synthetic preview").hexdigest()
 
 
 @contextmanager
@@ -102,17 +108,66 @@ class DeliveryTests(unittest.TestCase):
     def test_OfflineByDefault(self):
         """Reject non-test origins before opening a connection, including paths and credentials."""
 
-        with patch("academy.delivery.HTTPSConnection") as connect:
-            origin = "https://demo.apigw.yandexcloud.net"
-
-            for invalid in ("", "http://demo.apigw.yandexcloud.net", "https://example.org", origin + "/",
-                            origin + ".example.org", origin + "?lang=ru", origin.replace("demo", "user@demo")):
+        with patch.object(HTTPSConnection, "connect") as connect:
+            for invalid in ("", "http://" + HOST, "https://example.org", ORIGIN + "/", ORIGIN + ":443",
+                            ORIGIN + ".example.org", ORIGIN + "?lang=ru", ORIGIN.replace("demo", "user@demo"),
+                            ORIGIN.replace("demo", "different")):
                 with self.assertRaises(Mismatch):
-                    Stage(invalid)
+                    Stage(invalid, gateway_host=HOST, preview_pass=PASS)
+
+            for host, token in (("", PASS), (ORIGIN, PASS), (HOST, ""), (HOST, PASS.upper()), (HOST, PASS + "\n")):
+                with self.assertRaises(Mismatch):
+                    Stage(ORIGIN, gateway_host=host, preview_pass=token)
+
+            with self.assertRaises(Mismatch):
+                Stage(ORIGIN)
+
+            with closing(PreviewConnection(ORIGIN, HOST, PASS)) as connection:
+                for url in ("//other.example", "https://other.example/"):
+                    with self.assertRaises(Mismatch):
+                        CheckFile(connection, url, DIST / "public/index.html")
+
+                with self.assertRaises(Mismatch):
+                    connection.Headers("POST", "/api/zero/order")
+
+                with self.assertRaises(Mismatch):
+                    Restricted(connection, DIST, cookie="synthetic")
+
+                connection.host = "other.apigw.yandexcloud.net"
+
+                with self.assertRaises(Mismatch):
+                    connection.Headers("GET", "/")
 
             connect.assert_not_called()
 
-            with patch("academy.delivery.Verify", return_value=(69, 13)) as check:
-                self.assertEqual(Stage(origin), (69, 13))
-                connect.assert_called_once_with("demo.apigw.yandexcloud.net", timeout=15)
-                check.assert_called_once_with(connect.return_value, origin, DIST)
+    def test_PinnedPreview(self):
+        """Check all headers in memory against a loopback fixture and stop at the first redirect."""
+
+        with Pilot() as (server, _):
+            server.app.origin = ORIGIN
+            server.app.merchant = None
+            seen = []
+            finish = Handler.end_headers
+
+            def Connect(connection):
+                """Replace only the transport, keeping the production request logic."""
+
+                connection.sock = socket.create_connection(server.server_address, timeout=10)
+
+            def Observe(handler):
+                """Record only whether this request had the expected single synthetic header."""
+
+                seen.append(handler.headers.get_all("X-Academy-Preview") == [PASS] and
+                            handler.headers.get("Host") == HOST and not handler.headers.get("Cookie"))
+                finish(handler)
+
+            with patch.object(HTTPSConnection, "connect", Connect), patch.object(Handler, "end_headers", Observe):
+                public, restricted = Stage(ORIGIN, gateway_host=HOST, preview_pass=PASS)
+                self.assertEqual(seen, [True] * (1 + public + restricted))
+                seen.clear()
+
+                with patch("academy.delivery.Inventory", return_value={"/success": server.files["/"]}):
+                    with self.assertRaises(Mismatch):
+                        Stage(ORIGIN, gateway_host=HOST, preview_pass=PASS)
+
+                self.assertEqual(seen, [True, True])
