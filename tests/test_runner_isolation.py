@@ -122,6 +122,22 @@ def test_RunnerIsolation(tmp_path):
         expect(page.locator("#progress")).to_contain_text("0/6")
         WaitForCleanup(page)
 
+        # A language change replaces this lesson while Python is still running.
+        with page.expect_event("worker") as interrupted:
+            page.click("#run")
+
+        assert interrupted.value != first
+        page.click("#ru")
+        expect(page.locator("html")).to_have_attribute("lang", "ru")
+        expect(page.locator("#edit")).to_have_value(busy)
+        WaitForCleanup(page)
+        page.clock.fast_forward(20_001)
+        expect(page.locator("#progress")).to_contain_text("0/6")
+        expect(page.locator("#output")).to_be_empty()
+        page.click("#en")
+        expect(page.locator("html")).to_have_attribute("lang", "en")
+        expect(page.locator("#edit")).to_have_value(busy)
+
         # Revocation must remain authoritative even when a downloaded exercise passes locally.
         database = server.app.db
         order, = Export(database)["orders"]
