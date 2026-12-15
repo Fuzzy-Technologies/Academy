@@ -4,6 +4,8 @@ const main = $('#view'), modal = $('#modal');
 const standalone = document.documentElement.hasAttribute('data-static');
 let lang = firstLanguage();
 let courses, upcoming, course, current, generation = 0, pending, stopRun;
+// A language change replaces the DOM but keeps the same purchase. This marker never holds a key.
+let purchaseView;
 const t = (en, ru) => lang === 'ru' ? ru : en;
 const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -130,7 +132,9 @@ function emailForm(c,status,bind) {
   };
 }
 async function recover(c) {
+  const view = purchaseView;
   const status = await post('status',{},c);
+  if (view !== purchaseView) return;
   if (status.key) return showKey(status.key,c,status);
   if (status.status === 'paid' && current && c === course) {
     const panel = $('#access-tools');
@@ -409,6 +413,7 @@ function locked(status,id) {
     };
   }
   if (checking) {
+    const owner = course, view = purchaseView;
     const refresh = $('#check-payment');
     const feedback = $('#body [role="status"]');
     const check = async () => {
@@ -417,7 +422,7 @@ function locked(status,id) {
       refresh.disabled = true;
       let update;
       try {
-        update = await post('status');
+        update = await post('status',{},owner);
       } catch {
         if (id !== generation) return;
         feedback.textContent = t('Payment status unavailable. Check again later. Do not pay again.',
@@ -425,12 +430,12 @@ function locked(status,id) {
         refresh.disabled = false;
         return;
       }
-      if (id !== generation) return;
+      if (view !== purchaseView || owner !== course) return;
       if (update.status !== 'pending') {
-        // render() closes the old dialog synchronously. The one-time key only exists in this reply.
-        render();
-        if (update.key) showKey(update.key,course,update);
-      } else {
+        // Never redraw a newer view. The first paid response alone contains the recovery key.
+        if (id === generation) render();
+        if (update.key) showKey(update.key,owner,update);
+      } else if (id === generation) {
         feedback.textContent = message;
         refresh.disabled = false;
         pending = setTimeout(check,4000);
@@ -598,8 +603,10 @@ async function exam(s,base,id) {
     }
   };
 }
-async function render() {
+async function render({languageChange = false} = {}) {
   const id = ++generation;
+  if (!languageChange) purchaseView = {};
+  const view = purchaseView;
   if (modal.open) modal.close();
   if ($('#zoom').open) $('#zoom').close();
   clearTimeout(pending);
@@ -615,7 +622,7 @@ async function render() {
   for (const locale of ['en','ru']) {
     $('#'+locale).classList.toggle('active',lang === locale);
     $('#'+locale).setAttribute('aria-pressed',String(lang === locale));
-    $('#'+locale).onclick = () => {lang=locale;academyStorage.setItem('language',lang);render();};
+    $('#'+locale).onclick = () => {lang=locale;academyStorage.setItem('language',lang);render({languageChange:true});};
   }
   if (!courses) {
     [courses,upcoming] = await Promise.all(['/catalog.json','/upcoming.json'].map(async url=>(await get(url)).json()));
@@ -664,8 +671,8 @@ async function render() {
     const demo = listed.find(c=>c.access==='demo');
     const cards = await Promise.all(listed.map(async c => {
       const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
-      if (state.status==='disabled') $('#recover').hidden = true;
-      if (state.key) showKey(state.key,c,state);
+      if (state.status==='disabled' && id===generation) $('#recover').hidden = true;
+      if (state.key && view===purchaseView) showKey(state.key,c,state);
       return catalog(c,state.status);
     }));
     if (id !== generation) return;
@@ -686,10 +693,12 @@ async function render() {
     return;
   }
   const free = course.access==='free';
-  const status = free ? {status:'free'} : await post('status');
-  if (status.key) showKey(status.key,course,status);
-  if (status.status==='disabled') $('#recover').hidden = true;
+  const status = free ? {status:'free'} : await post('status',{},selected);
+  if (view !== purchaseView || selected !== course) return;
+  if (status.key) showKey(status.key,selected,status);
   if (id !== generation) return;
+  if (status.status==='disabled') $('#recover').hidden = true;
+  if (status.status!=='paid' && status.status!=='pending') purchaseView = {};
   main.innerHTML = `<article class="article-content">
     <p class="eyebrow"><a href="${course.overview?courseHome(course):'#catalog'}">${tr(course.label)} · ${tr(course.title)}</a></p>
     <h1>${tr(current.title)}</h1>
@@ -710,10 +719,13 @@ async function render() {
   courseTools(course,status,id);
   if ($('#rotate')) $('#rotate').onclick = async event => {
     const button = event.currentTarget;
+    const original = purchaseView;
     button.disabled = true;
     try {
-      const replacement = await post('rotate');
-      if (id === generation) showKey(replacement.key,course,replacement);
+      const replacement = await post('rotate',{},selected);
+      if (original !== purchaseView || selected !== course) return;
+      purchaseView = {};
+      showKey(replacement.key,selected,replacement);
     } catch {
       if (id === generation) showDialog(notice(t('Could not replace the key. Check your connection and try again.',
         'Не удалось заменить ключ. Проверьте соединение и попробуйте ещё раз.')));

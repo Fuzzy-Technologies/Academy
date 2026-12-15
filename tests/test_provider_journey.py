@@ -14,6 +14,8 @@ from academy.payments import Merchant
 from academy.serve import Create
 from academy.store import SQLite
 
+pytestmark = pytest.mark.windows_acceptance
+
 CHECKOUT = "https://auth.robokassa.ru/Merchant/Index.aspx"
 
 
@@ -44,8 +46,52 @@ def TestStage(tmp_path, monkeypatch):
             thread.join()
 
 
-@pytest.mark.parametrize("locale, landing", [("en", "success"), ("ru", "fail")])
-def test_ProviderJourney(tmp_path, monkeypatch, locale, landing):
+def DeliverAfterNavigation(page, origin, destination):
+    """Release the first paid response only after a newer view has finished rendering."""
+
+    held = []
+
+    def Hold(route):
+        """Keep the one-time reply in memory, without exposing its contents in logs or storage."""
+
+        held.append((route, route.fetch()))
+        page.evaluate("document.body.dataset.paymentHeld = 'yes'")
+
+    page.route(origin + "/api/zero/status", Hold, times=1)
+    page.click("#ru" if destination == "other-render" else "#check-payment")
+    expect(page.locator("body")).to_have_attribute("data-payment-held", "yes")
+    (route, response), = held
+    assert response.status == 200 and bool(response.json().get("key"))
+
+    if destination.startswith("other"):
+        page.evaluate("location.hash = '#other/flash'")
+        expect(page.locator("#quiz")).to_be_visible()
+
+    else:
+        language = "ru" if destination == "rotate" else destination
+        page.click("#" + language)
+        expect(page.locator("html")).to_have_attribute("lang", language)
+        expect(page.locator("#edit")).to_be_visible()
+
+    expect(page.locator("#key")).to_have_count(0)
+
+    if destination == "rotate":
+        page.click("#access-tools summary")
+        page.click("#rotate")
+        expect(page.locator("#key")).to_be_visible()
+
+    with page.expect_request_finished(lambda request: request == route.request):
+        route.fulfill(response=response)
+
+    page.clock.run_for(50)
+
+
+@pytest.mark.parametrize("locale, landing, destination", [
+    ("en", "success", None), ("ru", "fail", None),
+    ("en", "success", "ru"), ("ru", "fail", "en"), ("en", "success", "rotate"),
+    ("en", "success", "other"), ("en", "success", "other-render"),
+])
+def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
     """Only a signed server notification unlocks the original order, even after an uncertain return."""
 
     with TestStage(tmp_path, monkeypatch) as (server, browser, provider, invitation):
@@ -62,6 +108,11 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing):
             if request.url == CHECKOUT and request.method == "POST":
                 forms.append(request.post_data_json)
                 route.fulfill(content_type="text/html", body=f'<a href="{origin}/{landing}">Return</a>')
+
+            elif request.url == origin + "/catalog.json" and destination in ("other", "other-render"):
+                catalog = route.fetch().json()
+                other = dict(catalog[0], id="other", access="free", listed=False)
+                route.fulfill(json=[*catalog, other])
 
             elif request.url == origin + "/api/zero/order":
                 orders.append(request.method)
@@ -133,7 +184,19 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing):
         assert first.request.get(notebook).status == 403
         Notify()
 
-        if landing == "fail":
+        if destination:
+            DeliverAfterNavigation(first, origin, destination)
+
+            if destination.startswith("other"):
+                expect(first.locator("#modal[open],#key,#edit")).to_have_count(0)
+                expect(first.locator("#quiz")).to_be_visible()
+                assert orders == ["POST"] and len(forms) == 1 and not unexpected
+
+                return
+
+            expect(first.locator("#saved")).to_have_text("I saved the key" if destination == "en" else "Ключ сохранён")
+
+        elif landing == "fail":
             refresh.click()
 
         else:
@@ -141,6 +204,8 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing):
 
         expect(first.locator("#key")).to_be_visible()
         key = first.inner_text("#key")
+        assert first.evaluate("""() => !JSON.stringify([localStorage, sessionStorage])
+            .includes(document.querySelector('#key').textContent)""")
         first.click("#saved")
         expect(first.locator("#download")).to_be_visible()
         assert first.request.get(notebook).status == 200
