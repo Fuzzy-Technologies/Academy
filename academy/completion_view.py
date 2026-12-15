@@ -7,6 +7,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+TEMPLATE = 1
+PRINT_DATE = re.compile(rb"/(CreationDate|ModDate) \(D:([0-9]{14})")
 WEB = Path(__file__).resolve().parents[1] / "web"
 COMMON = """
 *{box-sizing:border-box}
@@ -31,6 +33,7 @@ main{height:100%;display:flex;flex-direction:column;justify-content:space-betwee
 .hero{background:#08101d;color:white;padding:8mm 10mm;position:relative;isolation:isolate;height:108mm}
 .coast{position:absolute;width:52%;right:0;bottom:2mm;z-index:-1}
 .course{width:58%;height:78mm;display:flex;flex-direction:column;justify-content:center;gap:4mm}
+.holder{font-size:20px;line-height:1.25;color:#d4e6f4;overflow-wrap:anywhere;white-space:pre-wrap}
 .course p{font:700 16px/1.45 Consolas,monospace;letter-spacing:1px;color:#55e7ff}
 h1{font-size:46px;line-height:1.12;letter-spacing:-.7px;overflow-wrap:anywhere}
 dl,section,footer{margin:0 10mm}
@@ -156,17 +159,72 @@ def Paper(record: dict, url: str) -> str:
         raise ValueError("Unexpected verification link")
 
     lang = record.get("course_lang")
+    template = record.get("template", TEMPLATE)
 
-    if lang not in ("en", "ru"):
+    if template == 0:
+        return LegacyPaper(record, url)
+
+    if template != TEMPLATE or lang not in ("en", "ru"):
         raise ValueError("Expected the course language at completion")
+
+    holder = record.get("holder")
+    overlay = ""
+
+    if holder is not None:
+        if (type(holder) is not str or not holder.strip() or len(holder) > 64
+                or not holder.isprintable() or holder != holder.strip()):
+            raise ValueError("Expected a single printable holder label")
+
+        overlay = f'<div class="holder">{escape(holder)}</div>'
 
     heading = Text(lang, "COURSE COMPLETION", "ПРОХОЖДЕНИЕ КУРСА")
     verify = Text(lang, "Verify this sample", "Проверить образец")
     return Page(PAPER, f"""<div class="hero">{Masthead(lang)}
 <img class="coast" alt="" src="{Image('coast.svg')}">
-<div class="course"><p>{heading}</p><h1>{escape(record['title'])}</h1></div></div>
+<div class="course"><p>{heading}</p><h1>{escape(record['title'])}</h1>{overlay}</div></div>
 {Details(record)}
 <section><h2>{verify}</h2><a href="{url}">{url}</a></section>""", lang)
+
+
+def LegacyPaper(record: dict, url: str) -> str:
+    """Reconstruct only the original two-title layout for existing issued hashes."""
+
+    styles = PAPER + "h1{font-size:40px}h1 span{margin-top:10px;font-size:.81em;color:#d4e6f4}"
+    title = Text(None, record["title_en"], record["title_ru"])
+    body = f"""<div class="hero">{Masthead(None)}
+<img class="coast" alt="" src="{Image('coast.svg')}">
+<div class="course"><p>COURSE COMPLETION<span lang="ru">ПРОХОЖДЕНИЕ КУРСА</span></p>
+<h1>{title}</h1></div></div>
+{Details(record)}
+<section><h2>Verify this sample / Проверить образец</h2><a href="{url}">{url}</a></section>"""
+    return Page(styles, body, None).replace("<title>Course 0 · Sample ·", "<title>Course 0 · Sample / Образец ·")
+
+
+def PrintDates(pdf: bytes) -> list[str]:
+    """Read the fixed-width UTC creation and modification times from Chromium metadata."""
+
+    entries = PRINT_DATE.findall(pdf[:2048])
+
+    if [key for key, _ in entries] != [b"CreationDate", b"ModDate"]:
+        raise ValueError("Unexpected PDF dates")
+
+    return [stamp.decode("ascii") for _, stamp in entries]
+
+
+def Stamp(pdf: bytes, dates: list[str]) -> bytes:
+    """Use the original UTC instants on every print without changing PDF byte offsets."""
+
+    PrintDates(pdf)
+
+    if len(dates) != 2 or not all(re.fullmatch(r"[0-9]{14}", stamp) for stamp in dates):
+        raise ValueError("Invalid issuance times")
+
+    data = bytearray(pdf)
+
+    for match, stamp in zip(PRINT_DATE.finditer(pdf[:2048]), dates, strict=True):
+        data[match.start(2):match.end(2)] = stamp.encode("ascii")
+
+    return bytes(data)
 
 
 def RenderPdf(record: dict, url: str) -> bytes:
@@ -180,7 +238,8 @@ def RenderPdf(record: dict, url: str) -> bytes:
         try:
             page = browser.new_page(offline=True, java_script_enabled=False, service_workers="block")
             page.set_content(html)
-            return page.pdf(print_background=True, prefer_css_page_size=True)
+            pdf = page.pdf(print_background=True, prefer_css_page_size=True)
+            return Stamp(pdf, record["dates"]) if "dates" in record else pdf
 
         finally:
             browser.close()

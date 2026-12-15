@@ -11,13 +11,13 @@ from pathlib import Path
 from threading import RLock
 
 from .completion import CheckSubject, Completion
-from .completion_view import RenderPdf
+from .completion_view import TEMPLATE, PrintDates, RenderPdf
 
 COURSE = Path(__file__).resolve().parents[1] / "courses/zero/course.json"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS samples (
     token TEXT PRIMARY KEY, subject TEXT NOT NULL, decision TEXT NOT NULL,
-    details TEXT NOT NULL, sha256 TEXT NOT NULL, pdf BLOB NOT NULL, checksum TEXT NOT NULL,
+    details TEXT NOT NULL, sha256 TEXT NOT NULL, checksum TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('active', 'replaced', 'revoked'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS current_sample ON samples(subject) WHERE state='active';
@@ -36,8 +36,54 @@ def Checksum(token: str, subject: str, decision: str, details: str, digest: str)
     return Digest(json.dumps([token, subject, decision, details, digest]).encode())
 
 
+def Prepare(database: sqlite3.Connection) -> None:
+    """Compact old local demo rows atomically, retaining only their immutable print inputs."""
+
+    database.executescript(SCHEMA)
+
+    if not any(column[1] == "pdf" for column in database.execute("PRAGMA table_info(samples)")):
+        return
+
+    database.execute("PRAGMA secure_delete=ON")
+
+    with database:
+        database.execute("BEGIN IMMEDIATE")
+        records = database.execute("SELECT token, subject, decision, details, sha256, pdf, checksum FROM samples")
+
+        for token, subject, decision, payload, digest, pdf, checksum in records:
+            if Checksum(token, subject, decision, payload, digest) != checksum or Digest(pdf) != digest:
+                raise ValueError("Invalid original sample")
+
+            match = re.search(rb"(http://127\.0\.0\.1:[1-9][0-9]{0,4})/verify/" + re.escape(token.encode()), pdf)
+
+            if not match:
+                raise ValueError("Original verification link missing")
+
+            data = json.loads(payload)
+            data.update(template=1 if "course_lang" in data else 0,
+                        dates=PrintDates(pdf), origin=match[1].decode("ascii"))
+            payload = json.dumps(data)
+            checksum = Checksum(token, subject, decision, payload, digest)
+            database.execute("UPDATE samples SET details=?, checksum=? WHERE token=?", (payload, checksum, token))
+
+        database.execute("ALTER TABLE samples DROP COLUMN pdf")
+
+    database.execute("VACUUM")
+
+
+def PrintSample(details: dict, token: str) -> bytes:
+    """Render a private document in memory from the pinned layout and issuance record."""
+
+    pdf = RenderPdf(details, details["origin"] + "/verify/" + token)
+
+    if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF"):
+        raise ValueError("Incomplete PDF")
+
+    return pdf
+
+
 class Samples:
-    """Retain the original PDF and issue metadata independently of the current catalog."""
+    """Keep immutable print inputs and a digest, never an individual PDF."""
 
     def __init__(self, database: sqlite3.Connection, service: Completion, origin: str):
         """Use a private synthetic database and a loopback verifier on a fixed port."""
@@ -52,22 +98,25 @@ class Samples:
         self._lock = RLock()
         self._service = service
         self._origin = origin
-        database.executescript(SCHEMA)
+        Prepare(database)
 
-    def Issue(self, subject: str, decision_id: str, *, requested: bool = False) -> str:
+    def Issue(self, subject: str, decision_id: str, *, requested: bool = False,
+              holder: str | None = None) -> str:
         """Require an explicit request and a replayed eligible decision for first issuance."""
 
-        return self.Create(subject, decision_id, requested, None)
+        return self.Create(subject, decision_id, requested, None, holder)
 
-    def Replace(self, subject: str, decision_id: str, token: str, *, requested: bool = False) -> str:
+    def Replace(self, subject: str, decision_id: str, token: str, *, requested: bool = False,
+                holder: str | None = None) -> str:
         """Retire the current sample only when the replacement can be committed."""
 
         if not isinstance(token, str) or not token:
             raise ValueError("Expected the original record")
 
-        return self.Create(subject, decision_id, requested, token)
+        return self.Create(subject, decision_id, requested, token, holder)
 
-    def Create(self, subject: str, decision_id: str, requested: bool, previous: str | None) -> str:
+    def Create(self, subject: str, decision_id: str, requested: bool, previous: str | None,
+               holder: str | None) -> str:
         """Use only the synthetic demonstration product. There is no optional purchase path."""
 
         if requested is not True:
@@ -92,19 +141,17 @@ class Samples:
                 self.Retire(subject, previous, "replaced")
 
             token = secrets.token_urlsafe(32)
+            now = datetime.now(UTC)
             details = dict(course_lang=decision.course_lang, title=course["title"][decision.course_lang],
-                           issued=datetime.now(UTC).date().isoformat(), content_version=decision.content_version,
-                           assessment_version=decision.assessment_version, revision=decision.revision)
-            pdf = RenderPdf(details.copy(), self._origin + "/verify/" + token)
-
-            if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF"):
-                raise ValueError("Incomplete PDF")
-
+                           issued=now.date().isoformat(), content_version=decision.content_version,
+                           assessment_version=decision.assessment_version, revision=decision.revision,
+                           template=TEMPLATE, origin=self._origin, dates=[now.strftime("%Y%m%d%H%M%S")] * 2,
+                           holder=holder)
             payload = json.dumps(details)
-            digest = Digest(pdf)
+            digest = Digest(PrintSample(details, token))
             checksum = Checksum(token, subject, decision_id, payload, digest)
-            self._db.execute("INSERT INTO samples VALUES (?, ?, ?, ?, ?, ?, ?, 'active')",
-                             (token, subject, decision_id, payload, digest, pdf, checksum))
+            self._db.execute("INSERT INTO samples VALUES (?, ?, ?, ?, ?, ?, 'active')",
+                             (token, subject, decision_id, payload, digest, checksum))
             return token
 
     def Retire(self, subject: str, token: str, state: str) -> None:
@@ -146,12 +193,21 @@ class Samples:
 
         with self._lock:
             token = self.Current(subject)
-            row = Read(self._db, token)
+            row = Read(self._db, token, subject)
 
         if not row:
             raise ValueError("No current sample")
 
-        return row[2]
+        pdf = PrintSample(json.loads(row[0]), token)
+
+        if Digest(pdf) != row[1]:
+            raise ValueError("Generated file differs from the original sample")
+
+        with self._lock:
+            if Read(self._db, token, subject) != row:
+                raise ValueError("Sample retired during rendering")
+
+        return pdf
 
     def Verify(self, token: str) -> dict | None:
         """Expose only fixed issue fields and the expected digest for an active reference."""
@@ -160,20 +216,28 @@ class Samples:
             return Lookup(self._db, token)
 
 
-def Read(database: sqlite3.Connection, token: str) -> tuple[str, str, bytes] | None:
-    """Check the stored PDF and its immutable metadata together."""
+def Read(database: sqlite3.Connection, token: str, subject: str | None = None) -> tuple[str, str] | None:
+    """Check the original immutable inputs and file digest without rendering anything."""
 
     if type(token) is not str or not re.fullmatch(r"[a-zA-Z0-9_-]{43}", token):
         return None
 
-    row = database.execute("SELECT details, sha256, pdf, subject, decision, checksum "
+    row = database.execute("SELECT details, sha256, subject, decision, checksum "
                            "FROM samples WHERE token=? AND state='active'",
                            (token,)).fetchone()
 
-    if not row or Digest(row[2]) != row[1] or Checksum(token, row[3], row[4], row[0], row[1]) != row[5]:
+    if not row:
         return None
 
-    return row[0], row[1], row[2]
+    details, digest, owner, decision, checksum = row
+
+    if subject is not None and owner != subject:
+        return None
+
+    if Checksum(token, owner, decision, details, digest) != checksum:
+        return None
+
+    return details, digest
 
 
 def Lookup(database: sqlite3.Connection, token: str) -> dict | None:

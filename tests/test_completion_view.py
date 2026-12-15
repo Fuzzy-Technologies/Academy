@@ -6,7 +6,7 @@ from hashlib import sha256
 import pytest
 from playwright.sync_api import sync_playwright
 
-from academy.completion_view import Paper, RenderPdf, RenderStatus
+from academy.completion_view import Paper, RenderPdf, RenderStatus, Stamp
 
 RECORD = {
     "title": "The lighthouse signal", "course_lang": "en", "issued": "2026-12-15",
@@ -51,6 +51,25 @@ def test_MissingLanguage():
     refused = RenderStatus(None)
     assert "Record unavailable" in refused and "Запись недоступна" in refused
     assert "<code>" not in refused and RECORD["issued"] not in refused
+
+
+def test_HolderText():
+    """Only print an explicit label inside the private template, using literal plain text."""
+
+    assert '<div class="holder">' not in Paper(RECORD, URL)
+    record = dict(RECORD, holder="A & <B>")
+    assert '<div class="holder">A &amp; &lt;B&gt;</div>' in Paper(record, URL)
+    assert "A &amp;" not in RenderStatus(dict(record, sha256="d" * 64))
+
+    for invalid in ("", " ", "name\nline", 123, "x" * 65, "name "):
+        with pytest.raises(ValueError):
+            Paper(dict(RECORD, holder=invalid), URL)
+
+    with pytest.raises(ValueError):
+        Paper(dict(RECORD, template=999), URL)
+
+    with pytest.raises(ValueError):
+        Stamp(b"/CreationDate (D:20260101000000) /ModDate (D:20260101000000)", ["bad"])
 
 
 def test_UnexpectedVerificationLink():
