@@ -1,4 +1,20 @@
-variable "folder_id" { type = string }
+variable "academy_cloud_id" {
+  type        = string
+  nullable    = false
+  description = "Explicitly approved isolated Academy test cloud."
+  validation {
+    condition     = can(regex("^[a-z0-9]+$", var.academy_cloud_id))
+    error_message = "Supply the explicit ID of the isolated Academy test cloud."
+  }
+}
+variable "folder_id" {
+  type     = string
+  nullable = false
+  validation {
+    condition     = can(regex("^[a-z0-9]+$", var.folder_id))
+    error_message = "Supply the explicit ID of the isolated Academy test folder."
+  }
+}
 variable "secret_id" { type = string }
 variable "secret_version_id" {
   type        = string
@@ -38,25 +54,39 @@ variable "origin" {
 }
 
 provider "yandex" {
+  cloud_id  = var.academy_cloud_id
   folder_id = var.folder_id
   endpoint  = "api.cloud.yandex.net:443"
   zone      = "ru-central1-a"
 }
 
+data "yandex_resourcemanager_cloud" "stage" {
+  cloud_id = var.academy_cloud_id
+  lifecycle {
+    postcondition {
+      condition     = self.id == var.academy_cloud_id && self.name == "academy-test"
+      error_message = "The selected cloud must match the approved ID and be named academy-test."
+    }
+  }
+}
+
 data "yandex_resourcemanager_folder" "stage" {
   folder_id = var.folder_id
+  lifecycle {
+    postcondition {
+      condition = (
+        self.id == var.folder_id && self.cloud_id == data.yandex_resourcemanager_cloud.stage.id &&
+        self.name == "academy-test" && lower(self.status) == "active"
+      )
+      error_message = "Use the active academy-test folder in the approved Academy test cloud."
+    }
+  }
 }
 
 resource "yandex_iam_service_account" "app" {
   for_each  = toset(["gateway", "api"])
-  folder_id = var.folder_id
+  folder_id = data.yandex_resourcemanager_folder.stage.id
   name      = "academy-test-${each.key}"
-  lifecycle {
-    precondition {
-      condition     = data.yandex_resourcemanager_folder.stage.name == "academy-test"
-      error_message = "Only the isolated academy-test folder is supported."
-    }
-  }
 }
 
 locals {
@@ -167,7 +197,8 @@ resource "yandex_ydb_database_iam_binding" "connect" {
 
 # Metadata only. Never read a payload data source from Terraform.
 data "yandex_lockbox_secret" "test" {
-  secret_id = var.secret_id
+  secret_id  = var.secret_id
+  depends_on = [data.yandex_resourcemanager_folder.stage]
 }
 
 resource "yandex_lockbox_secret_iam_binding" "read" {
@@ -184,7 +215,7 @@ resource "yandex_lockbox_secret_iam_binding" "read" {
 }
 
 resource "yandex_function" "api" {
-  folder_id          = var.folder_id
+  folder_id          = data.yandex_resourcemanager_folder.stage.id
   name               = "academy-test-api"
   runtime            = "python314"
   entrypoint         = "index.Handler"
@@ -277,7 +308,7 @@ locals {
 }
 
 resource "yandex_api_gateway" "test" {
-  folder_id = var.folder_id
+  folder_id = data.yandex_resourcemanager_folder.stage.id
   name      = "academy-test"
   log_options {
     disabled = true

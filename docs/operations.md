@@ -109,6 +109,25 @@ or use cloud identities. Keep all live parameters and operator procedures
 outside the repository. Never attach credentials or raw logs to a PR.
 The synthetic demo is independent of every cloud environment.
 
+Both roots require an explicit `academy_cloud_id`. They read the cloud by
+ID and require the exact name `academy-test`. Bootstrap checks the cloud
+before requesting a folder. A newly created folder can only be verified
+after it receives an ID. Bootstrap reads it back before the state bucket
+or secret container can be created. It rejects a renamed or moved folder.
+The stage root checks the supplied folder ID, exact name `academy-test`,
+active status and actual parent cloud before provisioning the workload.
+A matching folder name in a different cloud fails the check.
+
+The [backend example](../infra/backend.hcl.example) enables
+[S3 lock files](https://developer.hashicorp.com/terraform/language/backend/s3#state-locking).
+Before using a remote backend, verify
+[conditional creation](https://yandex.cloud/en/docs/storage/s3/api-ref/object/upload)
+on a disposable key in the selected versioned bucket. Two contenders
+using `If-None-Match: *` must produce exactly one successful write.
+Verify that the winner can read and release its lock, then acquire it
+again. Stop if any check fails. Version history supports recovery but
+does not serialize writers. Offline validation cannot prove these checks.
+
 Run `python -m academy.build` and `python -m academy.package` together before
 validating the stage. Packaging writes `build/gateway.json` next to the function
 archive, outside both content trees. It lists exact HTTP methods and paths.
@@ -116,6 +135,12 @@ Only the synthetic Course 0 has checkout routes. Free courses retain status
 and exam submission. Restricted files use individual GET routes through the
 function. The local simulator stays on loopback. Terraform omits the three
 mail operations when the sender is disabled.
+
+After backend-free initialization, run `terraform test` in each root.
+The scope suites use a mock provider and plan-only runs with synthetic
+metadata. They cover incorrect names, missing IDs, a folder in another
+cloud, an inactive folder and an invalid state bucket. No test creates
+a real folder or exercises its post-creation read.
 
 The initial placeholder origin is valid only with checkout disabled. Before
 testing the locked site, set the exact HTTPS origin from the dedicated
