@@ -16,8 +16,11 @@ mock_provider "yandex" {
   mock_resource "yandex_api_gateway" {
     defaults = { id = "testgateway", domain = "fixture.apigw.yandexcloud.net" }
   }
+  mock_resource "yandex_ydb_database_serverless" {
+    defaults = { ydb_full_endpoint = "grpcs://db.example.invalid:2135/?database=/fixture" }
+  }
   mock_resource "yandex_function" {
-    defaults = { id = "testfunction" }
+    defaults = { id = "testfunction", version = "fixtureversion" }
   }
   mock_resource "yandex_sws_advanced_rate_limiter_profile" {
     defaults = { id = "testlimit" }
@@ -30,7 +33,7 @@ mock_provider "yandex" {
 override_resource {
   override_during = plan
   target          = yandex_function.preview
-  values          = { id = "gatekeeper" }
+  values          = { id = "gatekeeper", version = "fixtureversion" }
 }
 
 override_resource {
@@ -378,4 +381,72 @@ run "reject_checkout_without_security_profile" {
     values          = { id = "" }
   }
   expect_failures = [yandex_sws_security_profile.stage]
+}
+
+run "disabled_environment" {
+  command = plan
+  assert {
+    condition = (
+      alltrue([for v in values(yandex_function.api.environment) : length(v) > 0]) &&
+      toset(keys(yandex_function.api.environment)) == toset(["ACADEMY_CHECKOUT", "ACADEMY_ORIGIN", "ACADEMY_YDB", "YDB_METADATA_CREDENTIALS"])
+    )
+    error_message = "Preview must omit all optional variables and use only nonempty values."
+  }
+}
+
+run "checkout_environment" {
+  command = plan
+  variables {
+    secret_version_id = "fixture"
+  }
+  assert {
+    condition = (
+      yandex_function.api.environment["ACADEMY_ORDER_START"] == var.order_start &&
+      yandex_function.api.environment["ACADEMY_ORDER_DIGEST"] == var.order_digest &&
+      !contains(keys(yandex_function.api.environment), "ACADEMY_SENDER")
+    )
+    error_message = "Checkout needs the order window and digest without an unconfigured sender."
+  }
+}
+
+run "mail_environment" {
+  command = plan
+  variables {
+    secret_version_id = "fixture"
+    recovery_sender   = "test@example.invalid"
+  }
+  assert {
+    condition     = yandex_function.api.environment["ACADEMY_SENDER"] == var.recovery_sender
+    error_message = "Opt-in mail must retain the configured sender."
+  }
+}
+
+run "reject_missing_api_version" {
+  command = plan
+  override_resource {
+    target          = yandex_function.api
+    override_during = plan
+    values          = { id = "api", version = "" }
+  }
+  expect_failures = [yandex_function.api]
+}
+
+run "reject_missing_preview_version" {
+  command = plan
+  override_resource {
+    target          = yandex_function.preview
+    override_during = plan
+    values          = { id = "gatekeeper", version = "" }
+  }
+  expect_failures = [yandex_function.preview]
+}
+
+run "reject_zero_api_version" {
+  command = plan
+  override_resource {
+    target          = yandex_function.api
+    override_during = plan
+    values          = { id = "api", version = "0" }
+  }
+  expect_failures = [yandex_function.api]
 }
