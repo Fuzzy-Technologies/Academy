@@ -221,8 +221,8 @@ def test_UnaidedCourse(tmp_path):
         assert page.evaluate("document.cookie") == ""
         assert page.locator("iframe").count() == 0
         page.click('[data-step="drift"]')
-        page.wait_for_selector("#edit")
-        assert "// len" in page.input_value("#edit")
+        expect(page.locator(".current")).to_have_attribute("data-step", "drift")
+        expect(page.locator("#edit")).to_have_value(re.compile(r"// len"))
         page.click("#run")
         expect(page.locator("#output pre")).to_contain_text("6", timeout=30000)
         expect(page.locator("#output")).to_contain_text("округляет")
