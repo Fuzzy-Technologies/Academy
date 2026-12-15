@@ -22,3 +22,4 @@ paid/
 *.p12
 *.key
 .ipynb_checkpoints/
+*.age
