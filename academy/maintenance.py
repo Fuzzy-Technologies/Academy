@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .cloud import Ydb
+from .recovery import Cleanup, ClearPending
 from .store import LOCAL, SQLite
 
 
@@ -19,6 +20,8 @@ def Revoke(tx, invoice):
     if not order or order["status"] not in ("paid", "revoked"):
         raise ValueError("A confirmed order is required")
 
+    ClearPending(tx, invoice)
+    tx.Put("grant:" + invoice, None)
     order["status"] = "revoked"
     if digest := order.pop("hash", None):
         tx.Put("r:" + digest, None)
@@ -88,6 +91,7 @@ def Main():
     parser.add_argument("--ydb", action="store_true")
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("export")
+    actions.add_parser("cleanup")
     actions.add_parser("revoke").add_argument("invoice")
     restore = actions.add_parser("restore")
     restore.add_argument("snapshot", type=Path)
@@ -110,6 +114,12 @@ def Main():
 
     if args.action == "export":
         json.dump(Export(db), sys.stdout)
+
+    elif args.action == "cleanup":
+        cursor = db.Run(Cleanup)
+
+        while cursor:
+            cursor = db.Run(lambda tx: Cleanup(tx, cursor))
 
     elif args.action == "restore":
         snapshot = json.loads(args.snapshot.read_text(encoding="utf-8"))
