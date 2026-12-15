@@ -320,6 +320,9 @@ class Academy:
             return Session(tx, name, order["id"], Json(status="paid"), self.secure)
 
         if action == "order":
+            if order and not self.merchant.local and order.get("status") not in ("pending", "paid"):
+                raise Refused
+
             if self.authorize_order:
                 # A shared write key serializes different clients and function instances.
                 # A restored order also consumes the allowance, even without the marker.
