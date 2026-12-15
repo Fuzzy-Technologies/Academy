@@ -34,6 +34,9 @@ async function get(url, data) {
   const options = data === undefined ? {} : {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
   };
+  if (data !== undefined && (url.endsWith('/order') || url.endsWith('/status')) && AbortSignal.timeout) {
+    options.signal = AbortSignal.timeout(15000);
+  }
   const response = await fetch(url,options);
   if (!response.ok) throw Error(String(response.status));
   return response;
@@ -355,6 +358,16 @@ function lesson(s,data,image) {
     $('#feedback').scrollIntoView({block:'nearest'});
   };
 }
+function validTestCheckout(checkout,c) {
+  const fields = checkout?.fields;
+  const names = ['MerchantLogin','OutSum','InvId','Description','IsTest','SignatureValue'];
+  return c.id==='zero' && c.access==='demo' && c.price==='10.00' &&
+    checkout?.url==='https://auth.robokassa.ru/Merchant/Index.aspx' &&
+    fields && Object.keys(fields).length===names.length && names.every(name=>typeof fields[name]==='string') &&
+    fields.IsTest==='1' && fields.OutSum===c.price && fields.Description==='Academy zero' &&
+    /^\S{1,100}$/.test(fields.MerchantLogin) && /^[1-9]\d{8}$/.test(fields.InvId) &&
+    /^[a-f0-9]{64}$/.test(fields.SignatureValue);
+}
 function checkoutForm(checkout) {
   const form = document.createElement('form');
   form.method = 'POST';
@@ -393,14 +406,24 @@ function locked(status,id) {
   }
   const sim = status.simulator;
   const waiting = status.status === 'pending';
-  const checking = waiting && !sim;
+  // Store only a per-tab poll counter. A missing order reply must never trigger another purchase.
+  const pollKey = 'payment-polls-'+course.id;
+  const delays = [4000,8000,16000,32000];
+  const attempted = academySession.getItem(pollKey) !== null;
+  const terminal = ['failed','revoked'].includes(status.status);
+  const checking = !sim && !terminal && (attempted || status.status !== 'locked');
+  const manual = t('Automatic checks have ended. Check payment status manually. Do not pay again.',
+    'Автоматические проверки завершены. Проверьте статус оплаты вручную. Не оплачивайте повторно.');
+  const uncertain = t('Order not confirmed. Check payment status. Do not pay again.',
+    'Заказ не подтверждён. Проверьте статус оплаты. Не оплачивайте повторно.');
+  const waitMessage = t('Waiting for confirmation. We check automatically. Do not pay again.',
+    'Ждём подтверждения. Статус обновится автоматически. Не оплачивайте повторно.');
   const failed = status.status === 'failed' || (waiting && academySession.getItem('failed') === course.id);
-  const message = checking ? t('Waiting for confirmation. We check automatically. Do not pay again.',
-    'Ждём подтверждения. Статус обновится автоматически. Не оплачивайте повторно.') :
+  const message = checking ? uncertain :
     failed ? t('Payment failed','Платёж не прошёл') :
     waiting ? t('Waiting for confirmation','Ждём подтверждения') :
     status.status === 'revoked' ? t('Access revoked','Доступ отозван') : '';
-  $('#body').innerHTML = `<p>${warning(course)}${checking ? '' : course.access==='demo' ?
+  $('#body').innerHTML = `<p>${warning(course)}${checking || (!sim && terminal) ? '' : course.access==='demo' ?
     t('Test the payment flow to unlock the labs and exam. No money will be charged.',
       'Чтобы открыть практикумы и экзамен, пройдите тестовую оплату. Деньги не спишутся.') :
     t('One payment unlocks this course. Study in any order without creating an account.',
@@ -412,6 +435,7 @@ function locked(status,id) {
       <a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy','Персональные данные')}</a></p>
     <div class="row">${checking ?
       `<button id="check-payment">${t('Check payment status','Проверить статус оплаты')}</button>` :
+      !sim && terminal ? '' :
       waiting && sim ?
       `<button id="pay">${t('Simulate success','Подтвердить оплату')}</button>${simple(t('Simulate failure','Отклонить платёж'),'reject')}` :
       `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${Number(course.price)} ₽</button>`}
@@ -421,12 +445,21 @@ function locked(status,id) {
   if ($('#have')) $('#have').onclick = () => recover(course);
   purchaseAction($('#buy'),id,async () => {
     const owner = course;
-    academySession.setItem('returnTo', location.hash);
-    academySession.removeItem('failed');
-    const order = await post('order',{},owner);
-    if (id !== generation || owner !== course) return;
-    if (order.checkout?.url) checkoutForm(order.checkout);
-    else render();
+    try {
+      academySession.setItem('returnTo', location.hash);
+      academySession.removeItem('failed');
+      if (!sim) academySession.setItem(pollKey,String(delays.length));
+      const order = await post('order',{},owner);
+      if (id !== generation || owner !== course) return;
+      if (sim || order.status==='paid') return render();
+      if (order.status !== 'pending' || !validTestCheckout(order.checkout,owner)) throw Error('Invalid test checkout');
+      academySession.setItem(pollKey,'0');
+      checkoutForm(order.checkout);
+    } catch {
+      if (id !== generation || owner !== course) return;
+      if (sim) return render();
+      locked({status:'unconfirmed',simulator:false},id);
+    }
   });
   for (const button of ['pay','reject']) {
     if ($('#'+button)) $('#'+button).onclick = async () => {
@@ -438,7 +471,20 @@ function locked(status,id) {
     const owner = course, view = purchaseView;
     const refresh = $('#check-payment');
     const feedback = $('#body [role="status"]');
-    const check = async () => {
+    const schedule = (afterManual=false) => {
+      const index = Number(academySession.getItem(pollKey));
+      if (!delays[index]) {
+        feedback.textContent = manual;
+        return;
+      }
+      feedback.textContent = waitMessage;
+      pending = setTimeout(() => {
+        if (id !== generation) return;
+        academySession.setItem(pollKey,String(index+1));
+        check();
+      },afterManual ? delays[0] : delays[index]);
+    };
+    const check = async (afterManual=false) => {
       if (id !== generation || refresh.disabled) return;
       clearTimeout(pending);
       refresh.disabled = true;
@@ -453,18 +499,18 @@ function locked(status,id) {
         return;
       }
       if (view !== purchaseView || owner !== course) return;
-      if (update.status !== 'pending') {
+      if (['paid','failed','revoked','disabled'].includes(update?.status)) {
         // Never redraw a newer view. The first paid response alone contains the recovery key.
         if (id === generation) render();
-        if (update.key) showKey(update.key,owner,update);
+        if (update.status==='paid' && update.key) showKey(update.key,owner,update);
       } else if (id === generation) {
-        feedback.textContent = message;
         refresh.disabled = false;
-        pending = setTimeout(check,4000);
+        if (update?.status==='pending') schedule(afterManual);
+        else feedback.textContent = uncertain;
       }
     };
-    refresh.onclick = check;
-    pending = setTimeout(check,4000);
+    refresh.onclick = () => check(true);
+    if (waiting) schedule();
   }
 }
 
@@ -733,7 +779,7 @@ async function render({languageChange = false} = {}) {
     const cards = await Promise.all(listed.map(async c => {
       const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
       if (state.status==='disabled' && id===generation) $('#recover').hidden = true;
-      if (state.key && view===purchaseView) showKey(state.key,c,state);
+      if (state.status==='paid' && state.key && view===purchaseView) showKey(state.key,c,state);
       return catalog(c,state.status);
     }));
     if (id !== generation) return;
@@ -756,7 +802,7 @@ async function render({languageChange = false} = {}) {
   const free = course.access==='free';
   const status = free ? {status:'free'} : await post('status',{},selected);
   if (view !== purchaseView || selected !== course) return;
-  if (status.key) showKey(status.key,selected,status);
+  if (status.status==='paid' && status.key) showKey(status.key,selected,status);
   if (id !== generation) return;
   if (status.status==='disabled') $('#recover').hidden = true;
   if (status.status!=='paid' && status.status!=='pending') purchaseView = {};

@@ -175,6 +175,31 @@ Before provisioning, prove all of the following in a disposable plan.
    inventory has no unexpected survivors. Reconcile residual billing after
    delayed deletions. The repository does not schedule cloud operations.
 
+## Delayed payment checks
+
+Only a matching signed notification can move a pending order to `paid`.
+Browser returns and receipt addresses confer no rights. A rejected or
+interrupted order response leaves the status check and recovery actions
+available. The browser never resubmits that order automatically. It checks
+the expected test form shape before handing it off. Merchant secrets stay
+on the server.
+
+The browser checks a pending order after delays of 4, 8, 16 and 32 seconds.
+The per-tab counter survives a language change or reload when session
+storage is available. A failed check pauses the timer. A manual check can
+resume it after four seconds within the remaining budget. Once the budget
+is exhausted, use the manual status button in the same session. It reads
+the existing order and can deliver a late confirmation without a second
+purchase.
+
+Run `python -m academy.maintenance --db PATH counts` privately to count
+`pending`, `paid`, `failed` and `revoked` entries without identifying
+learners or orders. Resolve conflicting states against an independent
+ledger before restoring. A verified refund requires explicit revocation.
+Duplicate confirmations leave granted and revoked orders unchanged.
+Failed ledger entries never become paid via notifications. The local
+simulator can start a fresh exercise after a simulated failure.
+
 ## Restore drill
 
 Managed YDB Serverless has [automatic backups](https://yandex.cloud/en/docs/ydb/pricing/serverless).
