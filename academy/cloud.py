@@ -77,6 +77,20 @@ class YdbTx:
         )
         self.tx.execute(query, {"$k": key, "$v": json.dumps(value)})
 
+    def Page(self, after, end, limit):
+        """Read one bounded primary-key range and never advance past a partial result."""
+
+        query = self.session.prepare(
+            "DECLARE $after AS Utf8; DECLARE $end AS Utf8; DECLARE $limit AS Uint64; "
+            "SELECT k,v FROM records WHERE k>$after AND k<$end ORDER BY k LIMIT $limit;"
+        )
+        result = self.tx.execute(query, {"$after": after, "$end": end, "$limit": limit})[0]
+
+        if result.truncated or len(result.rows) > limit:
+            raise ValueError("Incomplete cleanup page")
+
+        return [(row.k, json.loads(row.v)) for row in result.rows]
+
     def Orders(self):
         """Fail closed before exceeding the small pilot's snapshot capacity."""
 
