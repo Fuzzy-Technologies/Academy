@@ -124,3 +124,14 @@ for up to 14 days. Fork runs omit this artifact. The video visits the catalog, o
 
 See the [author guide](docs/authoring.md), [operations](docs/operations.md)
 and [Russian quick start](docs/ru.md). No student or payment data is needed in CI.
+
+## Synthetic completion demo
+
+Follow the [local PDF walkthrough](docs/completion-document.md) to issue,
+download, verify, replace and revoke a Course 0 sample in the language of
+the completed course. Each download renders a shared template with the
+original issue details and optional fictional holder label. The registry
+stores no PDF files. The demo uses [reproducible assessments](docs/assessment.md) and [submitted work](docs/completion.md).
+[Mastery profiles](docs/mastery.md) have no effect on eligibility.
+The [document comparison](docs/completion-options.md) explains the limits
+of the completion claim. The demo is separate from the hosted course.

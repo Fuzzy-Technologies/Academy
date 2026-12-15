@@ -11,8 +11,10 @@ from http.cookies import SimpleCookie
 from urllib.parse import parse_qs
 
 from .payments import Digest, Refused
+from .recovery import AllowGrant, ClearPending, Maintain
 
 TTL = 30 * 86400
+MAX_BODY = 16 * 1024
 TYPES = {"ico": "image/x-icon", "json": "application/json", "ipynb": "application/x-ipynb+json",
          "html": "text/html", "svg": "image/svg+xml", "js": "text/javascript",
          "css": "text/css", "bin": "application/octet-stream", "woff2": "font/woff2",
@@ -150,7 +152,7 @@ class Academy:
         """Accept form posts only for notifications, never for a browser session."""
 
         try:
-            if len(raw) > 16384:
+            if len(raw) > MAX_BODY:
                 raise Refused
 
             if method == "POST" and path == "/api/result":
@@ -265,6 +267,9 @@ class Academy:
     def Act(self, tx, slug, name, sid, action, payload):
         """Resolve rights on every request, including requests from existing sessions."""
 
+        if action == "status":
+            Maintain(tx)
+
         link = tx.Get("s:" + sid)
         order = None
 
@@ -281,7 +286,7 @@ class Academy:
             if not order or order.get("hash") != digest or order["status"] != "paid":
                 raise Refused
 
-        elif link and link["expires"] > time.time():
+        elif isinstance(link, dict) and type(link.get("expires")) is int and link["expires"] > time.time():
             order = tx.Get("o:" + link["order"])
 
         if order and (order["course"] != slug or order["mode"] != self.merchant.Mode()):
@@ -300,15 +305,25 @@ class Academy:
             if action == "mail":
                 return result
 
+            if result is None:
+                # A normal denial commits the failed attempt or expired-code deletion.
+                return Reply(b"{}", status=403)
+
             if payload["purpose"] == "bind":
                 return Json(linked=True)
 
             return Session(tx, name, result, Json(status="paid"), self.secure)
 
         if action == "recover" and order:
+            if not AllowGrant(tx, order["id"]):
+                raise Refused
+
             return Session(tx, name, order["id"], Json(status="paid"), self.secure)
 
         if action == "order":
+            if order and not self.merchant.local and order.get("status") not in ("pending", "paid"):
+                raise Refused
+
             if self.authorize_order:
                 # A shared write key serializes different clients and function instances.
                 # A restored order also consumes the allowance, even without the marker.
@@ -359,7 +374,7 @@ class Academy:
         if action == "unlink" and order.get("email_tag"):
             order.pop("email_consent", None)
             tx.Put("e:" + order.pop("email_tag"), None)
-            tx.Put("restore:" + order["id"], {})
+            tx.Put("restore:" + order["id"], None)
             tx.Put("o:" + order["id"], order)
 
             return Json(linked=False)
@@ -367,6 +382,7 @@ class Academy:
         if action in ("status", "rotate"):
             if old_digest := order.get("hash"):
                 tx.Put("r:" + old_digest, None)
+                ClearPending(tx, order["id"])
 
             token = secrets.token_urlsafe(32)
             order["hash"] = Digest(token)

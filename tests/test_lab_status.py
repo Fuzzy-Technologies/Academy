@@ -2,8 +2,28 @@
 
 import json
 
+import pytest
 from playwright.sync_api import expect
 from test_browser import Running
+
+from academy.build import DIST, Read
+
+
+def HoldRequest(page, pattern):
+    """Wait for interception before checking the number of runtime requests."""
+
+    held = []
+
+    def Hold(route):
+        """Keep the request pending until the test releases it."""
+
+        held.append(route)
+        page.evaluate("document.documentElement.dataset.runtimeHeld = 'yes'")
+
+    page.route(pattern, Hold)
+    page.click("#run")
+    expect(page.locator("html")).to_have_attribute("data-runtime-held", "yes")
+    return held
 
 
 def OpenLab(server, browser, lang):
@@ -40,9 +60,7 @@ def test_LabCheckStates(tmp_path):
         # A notebook can post arbitrary messages while the checker is still running.
         page.fill("#edit", 'from js import postMessage\npostMessage("debug")\n' + starter)
         page.evaluate("states.length = 0")
-        held = []
-        page.route("**/runtime.json", lambda route: held.append(route))
-        page.click("#run")
+        held = HoldRequest(page, "**/runtime.json")
         page.dispatch_event("#run", "click")
         expect(page.locator("#run")).to_be_disabled()
         expect(status).to_have_text("Starting Python in your browser…")
@@ -71,6 +89,35 @@ def test_LabCheckStates(tmp_path):
             ]
             assert page.evaluate("changes") == ["Completed · 1/6"]
             expect(page.locator("iframe")).to_have_count(0)
+
+
+@pytest.mark.parametrize("chunk", [False, True])
+def test_LabStartupTimeout(tmp_path, chunk):
+    """Cancel a stalled manifest or chunk before retrying the same exercise."""
+
+    with Running(tmp_path) as (server, browser):
+        page = OpenLab(server, browser, "en")
+        page.clock.install()
+        script = Read(DIST / "public" / "runtime.json")["pyodide.js"][0]
+        pattern = "**/" + (script if chunk else "runtime.json")
+        source = page.input_value("#edit").replace("return sum(values)", "return sum(values) / len(values)")
+        page.fill("#edit", source)
+        held = HoldRequest(page, pattern)
+        status = page.locator("#lab-status")
+        expect(status).to_have_attribute("data-state", "starting")
+        assert len(held) == 1
+
+        with page.expect_event("requestfailed", predicate=lambda req: req == held[0].request):
+            page.clock.fast_forward(30_001)
+
+        expect(status).to_contain_text("too long to start")
+        expect(page.locator("#run")).to_be_enabled()
+        expect(page.locator("iframe")).to_have_count(0)
+        assert page.evaluate("changes") == []
+        page.unroute(pattern)
+        page.click("#run")
+        expect(status).to_have_attribute("data-state", "passed", timeout=30000)
+        assert page.evaluate("changes") == ["Completed · 1/6"]
 
 
 def test_LabInterrupted(tmp_path):

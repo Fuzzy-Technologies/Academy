@@ -4,13 +4,30 @@ const main = $('#view'), modal = $('#modal');
 const standalone = document.documentElement.hasAttribute('data-static');
 let lang = firstLanguage();
 let courses, upcoming, course, current, generation = 0, pending, stopRun;
+// A language change replaces the DOM but keeps the same purchase. This marker never holds a key.
+let purchaseView;
+let purchaseBusy = false;
 const t = (en, ru) => lang === 'ru' ? ru : en;
 const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[x]);
 const tr = obj => escapeText(obj[lang]);
 const done = (c, s) => academyStorage.getItem(`done-${c.id}-${s.id}`) === '1';
-const mark = s => { academyStorage.setItem(`done-${course.id}-${s.id}`, '1'); updateProgress(); };
+function mark(s) {
+  const key = 'first-completion-'+course.id;
+  if (academyStorage.getItem(key) === null) {
+    // Freeze the old evidence before adding a mark from this edition.
+    academyStorage.setItem(key,JSON.stringify(firstCompletion(course)));
+  }
+  const prior = complete(course);
+  academyStorage.setItem(`done-${course.id}-${s.id}`, '1');
+  if (!prior && complete(course) && !firstCompletion(course)) {
+    academyStorage.setItem(key,JSON.stringify({
+      content_version:course.content_version ?? 1,assessment_version:course.assessment_version ?? 1
+    }));
+  }
+  updateProgress();
+}
 const route = (c, s) => `#${c.id}/${s.id}`;
 const kind = step => ({
   lesson:t('Lesson','Урок'), lab:t('Python lab','Практикум Python'), exam:t('Final exam','Экзамен')
@@ -31,6 +48,9 @@ async function get(url, data, signal) {
   const options = data === undefined ? {signal} : {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
   };
+  if (data !== undefined && (url.endsWith('/order') || url.endsWith('/status')) && AbortSignal.timeout) {
+    options.signal = AbortSignal.timeout(15000);
+  }
   const response = await fetch(url,options);
   if (!response.ok) throw Error(String(response.status));
   return response;
@@ -130,7 +150,9 @@ function emailForm(c,status,bind) {
   };
 }
 async function recover(c) {
+  const view = purchaseView;
   const status = await post('status',{},c);
+  if (view !== purchaseView) return;
   if (status.key) return showKey(status.key,c,status);
   if (status.status === 'paid' && current && c === course) {
     const panel = $('#access-tools');
@@ -161,7 +183,9 @@ async function recover(c) {
       await post('recover', {key:$('#token').value.trim()},c);
       accessGranted(c);
     } catch {
-      if ($('#issue')) $('#issue').innerHTML = notice(t('Check your key and course.','Проверьте ключ и выбранный курс.'));
+      if ($('#issue')) $('#issue').innerHTML = notice(t(
+        'Check your key and course. If you have tried several times, wait a minute and try again.',
+        'Проверьте ключ и выбранный курс. Если было несколько попыток, подождите минуту и попробуйте снова.'));
     }
   };
 }
@@ -348,6 +372,16 @@ function lesson(s,data,image) {
     $('#feedback').scrollIntoView({block:'nearest'});
   };
 }
+function validTestCheckout(checkout,c) {
+  const fields = checkout?.fields;
+  const names = ['MerchantLogin','OutSum','InvId','Description','IsTest','SignatureValue'];
+  return c.id==='zero' && c.access==='demo' && c.price==='10.00' &&
+    checkout?.url==='https://auth.robokassa.ru/Merchant/Index.aspx' &&
+    fields && Object.keys(fields).length===names.length && names.every(name=>typeof fields[name]==='string') &&
+    fields.IsTest==='1' && fields.OutSum===c.price && fields.Description==='Academy zero' &&
+    /^\S{1,100}$/.test(fields.MerchantLogin) && /^[1-9]\d{8}$/.test(fields.InvId) &&
+    /^[a-f0-9]{64}$/.test(fields.SignatureValue);
+}
 function checkoutForm(checkout) {
   const form = document.createElement('form');
   form.method = 'POST';
@@ -360,6 +394,24 @@ function checkoutForm(checkout) {
   document.body.append(form);
   form.submit();
 }
+function purchaseAction(button,id,action) {
+  if (!button) return;
+  button.disabled = purchaseBusy;
+  button.onclick = async () => {
+    if (purchaseBusy || button.disabled || id !== generation) return;
+    purchaseBusy = true;
+    $('#en').disabled = $('#ru').disabled = button.disabled = true;
+    try {
+      await action();
+    } finally {
+      purchaseBusy = false;
+      $('#en').disabled = $('#ru').disabled = false;
+      // Navigation can replace the controls. Keep the submitted order disabled until redirect.
+      const active = $('#buy, #rotate');
+      if (active && (active !== button || active.id !== 'buy')) active.disabled = false;
+    }
+  };
+}
 function locked(status,id) {
   if (status.status === 'disabled') {
     $('#body').innerHTML = warning(course) + notice(t('Test checkout is disabled. The introductory lessons are open.',
@@ -368,11 +420,24 @@ function locked(status,id) {
   }
   const sim = status.simulator;
   const waiting = status.status === 'pending';
+  // Store only a per-tab poll counter. A missing order reply must never trigger another purchase.
+  const pollKey = 'payment-polls-'+course.id;
+  const delays = [4000,8000,16000,32000];
+  const attempted = academySession.getItem(pollKey) !== null;
+  const terminal = ['failed','revoked'].includes(status.status);
+  const checking = !sim && !terminal && (attempted || status.status !== 'locked');
+  const manual = t('Automatic checks have ended. Check payment status manually. Do not pay again.',
+    'Автоматические проверки завершены. Проверьте статус оплаты вручную. Не оплачивайте повторно.');
+  const uncertain = t('Order not confirmed. Check payment status. Do not pay again.',
+    'Заказ не подтверждён. Проверьте статус оплаты. Не оплачивайте повторно.');
+  const waitMessage = t('Waiting for confirmation. We check automatically. Do not pay again.',
+    'Ждём подтверждения. Статус обновится автоматически. Не оплачивайте повторно.');
   const failed = status.status === 'failed' || (waiting && academySession.getItem('failed') === course.id);
-  const message = failed ? t('Payment failed','Платёж не прошёл') :
+  const message = checking ? uncertain :
+    failed ? t('Payment failed','Платёж не прошёл') :
     waiting ? t('Waiting for confirmation','Ждём подтверждения') :
     status.status === 'revoked' ? t('Access revoked','Доступ отозван') : '';
-  $('#body').innerHTML = `<p>${warning(course)}${course.access==='demo' ?
+  $('#body').innerHTML = `<p>${warning(course)}${checking || (!sim && terminal) ? '' : course.access==='demo' ?
     t('Test the payment flow to unlock the labs and exam. No money will be charged.',
       'Чтобы открыть практикумы и экзамен, пройдите тестовую оплату. Деньги не спишутся.') :
     t('One payment unlocks this course. Study in any order without creating an account.',
@@ -382,37 +447,84 @@ function locked(status,id) {
     <p class="small"><a target="_blank" rel="noopener" href="/offer-${lang}.html">${t('Course terms','Публичная оферта')}</a> ·
       <a target="_blank" rel="noopener" href="/refunds-${lang}.html">${t('Payment and refunds','Оплата и возврат')}</a> ·
       <a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy','Персональные данные')}</a></p>
-    <div class="row">${waiting && sim ?
+    <div class="row">${checking ?
+      `<button id="check-payment">${t('Check payment status','Проверить статус оплаты')}</button>` :
+      !sim && terminal ? '' :
+      waiting && sim ?
       `<button id="pay">${t('Simulate success','Подтвердить оплату')}</button>${simple(t('Simulate failure','Отклонить платёж'),'reject')}` :
       `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${Number(course.price)} ₽</button>`}
     ${standalone?'':simple(t('Restore access','Восстановить доступ'),'have')}</div>
     ${standalone?'':`<p class="small">${t('Keep your recovery key after payment. The payment service may ask for an email or phone for a receipt.',
        'После оплаты сохраните ключ восстановления. Для чека платёжный сервис может запросить email или телефон.')}</p>`}`;
   if ($('#have')) $('#have').onclick = () => recover(course);
-  if ($('#buy')) $('#buy').onclick = async event => {
-    event.target.disabled = true;
-    academySession.setItem('returnTo', location.hash);
-    academySession.removeItem('failed');
-    const order = await post('order');
-    if (order.checkout?.url) checkoutForm(order.checkout);
-    else render();
-  };
+  purchaseAction($('#buy'),id,async () => {
+    const owner = course;
+    try {
+      academySession.setItem('returnTo', location.hash);
+      academySession.removeItem('failed');
+      if (!sim) academySession.setItem(pollKey,String(delays.length));
+      const order = await post('order',{},owner);
+      if (id !== generation || owner !== course) return;
+      if (sim || order.status==='paid') return render();
+      if (order.status !== 'pending' || !validTestCheckout(order.checkout,owner)) throw Error('Invalid test checkout');
+      academySession.setItem(pollKey,'0');
+      checkoutForm(order.checkout);
+    } catch {
+      if (id !== generation || owner !== course) return;
+      if (sim) return render();
+      locked({status:'unconfirmed',simulator:false},id);
+    }
+  });
   for (const button of ['pay','reject']) {
     if ($('#'+button)) $('#'+button).onclick = async () => {
       await post('simulate',{success:button === 'pay'});
       render();
     };
   }
-  if (waiting && !sim) {
-    const check = async () => {
-      if (id !== generation) return;
-      const update = await post('status');
-      if (update.status === 'paid') {
-        if (update.key) showKey(update.key,course,update);
-        render();
-      } else if (id === generation) pending = setTimeout(check,4000);
+  if (checking) {
+    const owner = course, view = purchaseView;
+    const refresh = $('#check-payment');
+    const feedback = $('#body [role="status"]');
+    const schedule = (afterManual=false) => {
+      const index = Number(academySession.getItem(pollKey));
+      if (!delays[index]) {
+        feedback.textContent = manual;
+        return;
+      }
+      feedback.textContent = waitMessage;
+      pending = setTimeout(() => {
+        if (id !== generation) return;
+        academySession.setItem(pollKey,String(index+1));
+        check();
+      },afterManual ? delays[0] : delays[index]);
     };
-    pending = setTimeout(check,4000);
+    const check = async (afterManual=false) => {
+      if (id !== generation || refresh.disabled) return;
+      clearTimeout(pending);
+      refresh.disabled = true;
+      let update;
+      try {
+        update = await post('status',{},owner);
+      } catch {
+        if (id !== generation) return;
+        feedback.textContent = t('Payment status unavailable. Check again later. Do not pay again.',
+          'Статус оплаты недоступен. Проверьте его позже. Не оплачивайте повторно.');
+        refresh.disabled = false;
+        return;
+      }
+      if (view !== purchaseView || owner !== course) return;
+      if (['paid','failed','revoked','disabled'].includes(update?.status)) {
+        // Never redraw a newer view. The first paid response alone contains the recovery key.
+        if (id === generation) render();
+        if (update.status==='paid' && update.key) showKey(update.key,owner,update);
+      } else if (id === generation) {
+        refresh.disabled = false;
+        if (update?.status==='pending') schedule(afterManual);
+        else feedback.textContent = uncertain;
+      }
+    };
+    refresh.onclick = () => check(true);
+    if (waiting) schedule();
   }
 }
 
@@ -440,7 +552,7 @@ async function runPython(code, spec, signal, running) {
     frame.setAttribute('sandbox','allow-scripts');
     const channel = new MessageChannel();
     const cancel = () => finish(null);
-    const timeout = setTimeout(() => finish({timeout:true}),20000);
+    let timeout;
     function finish(data) {
       clearTimeout(timeout);
       signal.removeEventListener('abort',cancel);
@@ -450,7 +562,10 @@ async function runPython(code, spec, signal, running) {
     }
     signal.addEventListener('abort',cancel,{once:true});
     channel.port1.onmessage = ({data}) => {
-      if (data.state === 'running') running();
+      if (data.state === 'running') {
+        running();
+        timeout = setTimeout(() => finish({timeout:true}),20000);
+      }
       else finish(data);
     };
     frame.onload = () => frame.contentWindow.postMessage({code,files,tests,entry:spec.function},'*',[channel.port2,...Object.values(files)]);
@@ -524,8 +639,15 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
     const active = () => !controller.signal.aborted && id === generation &&
       location.hash === path && editor.value === source;
     feedback('starting',t('Starting Python in your browser…','Запускаем Python в браузере…'));
+    // Include the manifest, chunks and interpreter initialization in the startup budget.
+    const startup = setTimeout(() => {
+      if (active()) feedback('failed',t('Python took too long to start. Retry or download your notebook.',
+        'Python запускается слишком долго. Повторите запуск или скачайте ноутбук.'));
+      cancel();
+    },30000);
     let started = false;
     const running = () => {
+      clearTimeout(startup);
       if (!active()) return;
       started = true;
       feedback('running',t('Running your code and checking the results…','Выполняем код и проверяем результаты…'));
@@ -552,6 +674,8 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
       if (active()) feedback('failed',t('Python could not start. Retry or download your notebook.',
         'Не удалось запустить Python. Повторите запуск или скачайте ноутбук.'));
     } finally {
+      clearTimeout(startup);
+      cancel();
       if (stopRun === cancel) stopRun = null;
       button.disabled = false;
     }
@@ -606,8 +730,36 @@ async function exam(s,base,id) {
     }
   };
 }
-async function render() {
+// A language or route change during startup must share both reads and their retry budget.
+let catalogLoad;
+function loadCatalog() {
+  async function read(path,retry=true) {
+    let response;
+    try {
+      response = await fetch(path,{cache:'no-store'});
+      if (response.ok) {
+        const items = await response.json();
+        if (!Array.isArray(items)) throw Error('Expected a catalog list');
+        return items;
+      }
+    } catch (error) {
+      // Fetch rejects interrupted reads with TypeError. Malformed JSON is a SyntaxError.
+      if (!retry || !(error instanceof TypeError)) throw error;
+      return read(path,false);
+    }
+    if (retry && response.status===503) return read(path,false);
+    throw Error('Catalog unavailable');
+  }
+  return Promise.all([read('/catalog.json'),read('/upcoming.json')]);
+}
+function loadError(text) {
+  main.innerHTML = notice(text)+simple(t('Reload','Обновить'),'reload');
+  $('#reload').onclick = () => location.reload();
+}
+async function render({languageChange = false} = {}) {
   const id = ++generation;
+  if (!languageChange) purchaseView = {};
+  const view = purchaseView;
   if (modal.open) modal.close();
   if ($('#zoom').open) $('#zoom').close();
   clearTimeout(pending);
@@ -623,12 +775,25 @@ async function render() {
   for (const locale of ['en','ru']) {
     $('#'+locale).classList.toggle('active',lang === locale);
     $('#'+locale).setAttribute('aria-pressed',String(lang === locale));
-    $('#'+locale).onclick = () => {lang=locale;academyStorage.setItem('language',lang);render();};
+    $('#'+locale).onclick = () => {
+      if (purchaseBusy) return;
+      lang = locale;
+      academyStorage.setItem('language',lang);
+      render({languageChange:true});
+    };
   }
   if (!courses) {
-    [courses,upcoming] = await Promise.all(['/catalog.json','/upcoming.json'].map(async url=>(await get(url)).json()));
+    catalogLoad ??= loadCatalog();
+    try {
+      const lists = await catalogLoad;
+      if (id !== generation) return;
+      [courses,upcoming] = lists;
+    } catch {
+      if (id === generation) loadError(t('Could not load the catalog. Check your connection and reload.',
+        'Каталог не загрузился. Проверьте соединение и обновите страницу.'));
+      return;
+    }
   }
-  if (id !== generation) return;
   if (['#success','#fail'].includes(location.hash)) {
     const back = academySession.getItem('returnTo') || '#catalog';
     if (location.hash === '#fail') academySession.setItem('failed',back.slice(1).split('/')[0]);
@@ -636,10 +801,14 @@ async function render() {
   }
   const [slug,key] = location.hash.slice(1).split('/');
   const preview = slug === 'preview' ? upcoming.find(c=>c.id === key) : null;
-  const selected = courses.find(c=>c.id === slug);
+  // Aliases resolve only browser bookmarks. All state, API calls and subsequent links use canonical IDs.
+  const selected = courses.find(c=>c.id === slug || c.aliases?.includes(slug));
   const overview = selected?.overview && !key && slug!=='catalog' ? selected : null;
   course = selected || courses[0];
-  current = selected?.steps.find(s=>s.id === key);
+  current = selected?.steps.find(s=>s.id === key || s.aliases?.includes(key));
+  if ((overview || current) && (selected.id !== slug || current?.id !== key)) {
+    history.replaceState(null,'',current ? route(selected,current) : '#'+selected.id);
+  }
   const recoveryCourse = current ? course : courses.find(c => c.listed && c.access !== 'free');
   $('#recover').hidden = standalone || !current || !recoveryCourse || recoveryCourse.access === 'free';
   $('#recover').onclick = () => recover(recoveryCourse);
@@ -672,8 +841,8 @@ async function render() {
     const demo = listed.find(c=>c.access==='demo');
     const cards = await Promise.all(listed.map(async c => {
       const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
-      if (state.status==='disabled') $('#recover').hidden = true;
-      if (state.key) showKey(state.key,c,state);
+      if (state.status==='disabled' && id===generation) $('#recover').hidden = true;
+      if (state.status==='paid' && state.key && view===purchaseView) showKey(state.key,c,state);
       return catalog(c,state.status);
     }));
     if (id !== generation) return;
@@ -694,10 +863,12 @@ async function render() {
     return;
   }
   const free = course.access==='free';
-  const status = free ? {status:'free'} : await post('status');
-  if (status.key) showKey(status.key,course,status);
-  if (status.status==='disabled') $('#recover').hidden = true;
+  const status = free ? {status:'free'} : await post('status',{},selected);
+  if (view !== purchaseView || selected !== course) return;
+  if (status.status==='paid' && status.key) showKey(status.key,selected,status);
   if (id !== generation) return;
+  if (status.status==='disabled') $('#recover').hidden = true;
+  if (status.status!=='paid' && status.status!=='pending') purchaseView = {};
   main.innerHTML = `<article class="article-content">
     <p class="eyebrow"><a href="${course.overview?courseHome(course):'#catalog'}">${tr(course.label)} · ${tr(course.title)}</a></p>
     <h1>${tr(current.title)}</h1>
@@ -716,17 +887,18 @@ async function render() {
       </div></details>`:''}</article>`;
   updateProgress();
   courseTools(course,status,id);
-  if ($('#rotate')) $('#rotate').onclick = async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
+  purchaseAction($('#rotate'),id,async () => {
+    const original = purchaseView;
     try {
-      const replacement = await post('rotate');
-      if (id === generation) showKey(replacement.key,course,replacement);
+      const replacement = await post('rotate',{},selected);
+      if (original !== purchaseView || selected !== course) return;
+      purchaseView = {};
+      showKey(replacement.key,selected,replacement);
     } catch {
       if (id === generation) showDialog(notice(t('Could not replace the key. Check your connection and try again.',
         'Не удалось заменить ключ. Проверьте соединение и попробуйте ещё раз.')));
-    } finally { button.disabled = false; }
-  };
+    }
+  });
   if ($('#bindEmail')) $('#bindEmail').onclick = () => emailForm(course,status,true);
   if ($('#unlink')) $('#unlink').onclick = async () => {
     if (confirm(t('Unlink email? Save your recovery key first.','Отвязать почту? Сначала сохраните ключ восстановления.'))) {
@@ -745,9 +917,7 @@ async function render() {
   else await exam(current,base,id);
 }
 addEventListener('unhandledrejection', () => {
-  main.innerHTML = notice(t('Could not load this step. Check your connection and reload.','Шаг не загрузился. Проверьте соединение и обновите страницу.'))+
-    simple(t('Reload','Обновить'),'reload');
-  $('#reload').onclick = () => location.reload();
+  loadError(t('Could not load this step. Check your connection and reload.','Шаг не загрузился. Проверьте соединение и обновите страницу.'));
 });
 addEventListener('hashchange',render);
 render();

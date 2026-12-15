@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 
-from .api import Academy, Reply
+from .api import MAX_BODY, Academy, Reply
 from .payments import Digest, Merchant, Refused
 from .recovery import Recovery
 
@@ -76,6 +76,20 @@ class YdbTx:
             "DECLARE $k AS Utf8; DECLARE $v AS Utf8; UPSERT INTO records (k,v) VALUES ($k,$v);"
         )
         self.tx.execute(query, {"$k": key, "$v": json.dumps(value)})
+
+    def Page(self, after, end, limit):
+        """Read one bounded primary-key range and never advance past a partial result."""
+
+        query = self.session.prepare(
+            "DECLARE $after AS Utf8; DECLARE $end AS Utf8; DECLARE $limit AS Uint64; "
+            "SELECT k,v FROM records WHERE k>$after AND k<$end ORDER BY k LIMIT $limit;"
+        )
+        result = self.tx.execute(query, {"$after": after, "$end": end, "$limit": limit})[0]
+
+        if result.truncated or len(result.rows) > limit:
+            raise ValueError("Incomplete cleanup page")
+
+        return [(row.k, json.loads(row.v)) for row in result.rows]
 
     def Orders(self):
         """Fail closed before exceeding the small pilot's snapshot capacity."""
@@ -145,19 +159,45 @@ def Service():
     """Only serve the test merchant from the read-only, scoped course mount."""
 
     origin = os.environ["ACADEMY_ORIGIN"]
+    mode = os.environ["ACADEMY_CHECKOUT"]
 
-    if not origin.startswith("https://"):
-        raise ValueError("HTTPS required")
+    if mode not in ("disabled", "robokassa-test"):
+        raise ValueError("Unsupported stage mode")
+
+    bootstrap = mode == "disabled" and origin == "https://unconfigured.invalid"
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+
+    if not bootstrap and not re.fullmatch(rf"https://{label}(?:\.{label})?\.apigw\.yandexcloud\.net", origin):
+        raise ValueError("Expected the isolated test gateway")
 
     config = json.loads(Path("server.json").read_bytes())
+    merchant = Merchant.Test() if mode == "robokassa-test" else None
+    recovery = None
 
-    recovery = Recovery(os.environ["ACADEMY_MAIL_KEY"].encode()) if os.getenv("ACADEMY_SENDER") else None
-
-    merchant = Merchant.Test() if os.environ.get("ACADEMY_CHECKOUT") == "robokassa-test" else None
+    if merchant and os.getenv("ACADEMY_SENDER"):
+        recovery = Recovery(os.environ["ACADEMY_MAIL_KEY"].encode())
 
     return Academy(Ydb(os.environ["ACADEMY_YDB"]), config, merchant,
                    lambda key: (Path("/function/storage/paid") / key).read_bytes(), origin, recovery,
                    authorize_order=AuthorizeOrder)
+
+
+def RequestBody(event):
+    """Bound the encoded input before decoding or initializing the application."""
+
+    body = event.get("body") or ""
+    encoded = event.get("isBase64Encoded", False)
+    limit = ((MAX_BODY + 2) // 3) * 4 if encoded else MAX_BODY
+
+    if not isinstance(body, str) or len(body) > limit:
+        raise Refused
+
+    raw = base64.b64decode(body, validate=True) if encoded else body.encode()
+
+    if len(raw) > MAX_BODY:
+        raise Refused
+
+    return raw
 
 
 def Handler(event, context):
@@ -166,10 +206,10 @@ def Handler(event, context):
     try:
         path = event["path"]
         headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
-        body = event.get("body") or ""
-        raw = base64.b64decode(body, validate=True) if event.get("isBase64Encoded") else body.encode()
+        headers.pop("x-academy-preview", None)
+        raw = RequestBody(event)
 
-        if path in ("/success", "/fail"):
+        if path in ("/success", "/fail") and event["httpMethod"] in ("GET", "POST"):
             reply = Reply(b"", status=303, headers={"Location": "/#" + path[1:]})
 
         elif path.endswith("/mail"):
@@ -178,6 +218,9 @@ def Handler(event, context):
 
         else:
             reply = Service().Handle(event["httpMethod"], path, headers, raw)
+
+    except Refused:
+        reply = Reply(b"{}", status=403)
 
     except Exception:
         reply = Reply(b"{}", status=503)

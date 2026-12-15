@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 from .cloud import Ydb
+from .payments import ORDER_STATES
+from .recovery import Cleanup, ClearPending
 from .store import LOCAL, SQLite
 
 
@@ -19,6 +21,8 @@ def Revoke(tx, invoice):
     if not order or order["status"] not in ("paid", "revoked"):
         raise ValueError("A confirmed order is required")
 
+    ClearPending(tx, invoice)
+    tx.Put("grant:" + invoice, None)
     order["status"] = "revoked"
     if digest := order.pop("hash", None):
         tx.Put("r:" + digest, None)
@@ -34,6 +38,25 @@ def Export(store):
     """Export a consistent snapshot with hashes, never browser sessions."""
 
     return {"schema": 1, "orders": store.Run(lambda tx: tx.Orders())}
+
+
+def Counts(store):
+    """Return only aggregate state counts from a single consistent read."""
+
+    totals = dict.fromkeys(ORDER_STATES, 0)
+    seen = set()
+
+    for order in store.Run(lambda tx: tx.Orders()):
+        state = order.get("status")
+        invoice = order.get("id")
+
+        if state not in ORDER_STATES or not invoice or invoice in seen:
+            raise ValueError("Reconcile inconsistent order ledger")
+
+        seen.add(invoice)
+        totals[state] += 1
+
+    return totals
 
 
 def Restore(tx, snapshot, ledger):
@@ -54,7 +77,7 @@ def Restore(tx, snapshot, ledger):
         status = event["status"]
 
         if (not re.fullmatch("[0-9]{9}", invoice)
-                or status not in {"paid", "revoked", "failed", "pending"}
+                or status not in ORDER_STATES
                 or any(order[k] != event[k] for k in ("amount", "course", "mode"))
                 or (status != "revoked" and any(order.get(k) != event.get(k) for k in ("hash", "email_tag")))):
             raise ValueError("Reconcile identity, amount and latest key rotation first")
@@ -87,7 +110,9 @@ def Main():
     parser.add_argument("--db", type=Path, default=LOCAL)
     parser.add_argument("--ydb", action="store_true")
     actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("counts")
     actions.add_parser("export")
+    actions.add_parser("cleanup")
     actions.add_parser("revoke").add_argument("invoice")
     restore = actions.add_parser("restore")
     restore.add_argument("snapshot", type=Path)
@@ -106,10 +131,19 @@ def Main():
         if args.action != "restore" and not args.db.exists():
             raise ValueError("Missing pilot database")
 
-        db = SQLite(args.db)
+        db = SQLite(args.db, read_only=args.action == "counts")
 
-    if args.action == "export":
+    if args.action == "counts":
+        json.dump(Counts(db), sys.stdout)
+
+    elif args.action == "export":
         json.dump(Export(db), sys.stdout)
+
+    elif args.action == "cleanup":
+        cursor = db.Run(Cleanup)
+
+        while cursor:
+            cursor = db.Run(lambda tx: Cleanup(tx, cursor))
 
     elif args.action == "restore":
         snapshot = json.loads(args.snapshot.read_text(encoding="utf-8"))
