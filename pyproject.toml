@@ -29,3 +29,4 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["windows_acceptance: run this cross-platform regression on Windows Chromium as well"]

@@ -54,6 +54,13 @@ class LocalTx:
 
         self.db.execute("INSERT OR REPLACE INTO records VALUES (?,?)", (key, json.dumps(value)))
 
+    def Page(self, after, end, limit):
+        """Read a bounded key range without visiting orders or progress."""
+
+        rows = self.db.execute("SELECT k,v FROM records WHERE k>? AND k<? ORDER BY k LIMIT ?", (after, end, limit))
+
+        return [(key, json.loads(value)) for key, value in rows]
+
     def Orders(self):
         """Export purchases without sessions or temporary identifiers."""
 
