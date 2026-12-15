@@ -109,6 +109,7 @@ def test_PilotGatewayShape(tmp_path):
     "source/infra/main.tf", "objects/paid/zero/beacon-en.ipynb", "source/courses/zero/beacon.ipynb",
     "objects/public/py-pyodide.js-0.bin", "objects/public/app.js", "source/courses/zero/beacon.json",
     "objects/public/runtime.json", "objects/paid/zero/beacon.svg", "objects/public/shop.json",
+    "source/academy/authorizer.py", "objects/authorizer.zip",
     "source/academy/payments.py", "objects/public/upcoming.json", "objects/public/markdown-it.min.js",
     "objects/public/katex.min.js", "objects/public/privacy-ru.html", "objects/public/consent-en.html",
     "objects/public/latin.woff2", "objects/public/sample.webp",
@@ -241,6 +242,17 @@ def test_RejectUnexpectedOrderData(changes):
 
     with pytest.raises(ValueError):
         VerifyRows(dict(schema=1, orders=[order], progress={INVOICE: Packet()}))
+
+
+def test_AuthorizerBundle():
+    """Only the isolated authorizer from the reviewed checkout may be restored."""
+
+    for members in ({"index.py": b"changed"}, {"index.py": b"# local preview", "extra": b"data"}):
+        files = SyntheticRelease()
+        files["objects/authorizer.zip"] = SyntheticZip(members)
+
+        with pytest.raises(ValueError, match="authorizer"):
+            CheckRelease(files)
 
 
 def test_CheckStartupDependencies():

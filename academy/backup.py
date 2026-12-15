@@ -62,11 +62,7 @@ def Assets(revision: str, dist: Path) -> dict[str, bytes]:
 
         files = {"source/" + item.filename: repo.read(item) for item in repo.infolist() if not item.is_dir()}
 
-    paths = [dist / "server.json", dist / "function.zip"]
-    gateway = dist / "gateway.json"
-
-    if gateway.exists():
-        paths.append(gateway)
+    paths = [dist / name for name in ("server.json", "function.zip", "authorizer.zip", "gateway.json")]
 
     for folder in ("public", "paid"):
         root = dist / folder

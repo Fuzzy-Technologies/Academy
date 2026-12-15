@@ -31,6 +31,8 @@ def SyntheticRelease():
                               "server.json": config, "requirements.txt": b"# empty"})
     objects = {
         "objects/function.zip": SyntheticZip(bundle),
+        "objects/authorizer.zip": SyntheticZip({"index.py": b"# local preview"}),
+        "source/academy/authorizer.py": b"# local preview",
         "objects/server.json": config,
         "objects/public/catalog.json": Encode(courses),
         "objects/public/upcoming.json": b"[]",

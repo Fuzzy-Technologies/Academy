@@ -39,7 +39,7 @@ def CheckPaths(files: dict[str, bytes]) -> None:
     """Permit only the release roots and portable metadata, excluding local credentials and state."""
 
     known = {"schema.json", "data.json", "RECOVERY.md", "objects/server.json",
-             "objects/function.zip", "objects/gateway.json"}
+             "objects/function.zip", "objects/authorizer.zip", "objects/gateway.json"}
     seen = set()
 
     for path in files:
@@ -65,6 +65,16 @@ def CheckFunction(files: dict[str, bytes]) -> None:
             raise ValueError("Missing function source")
 
         expected[name] = files["source/" + name]
+
+    authorizer = files.get("source/academy/authorizer.py")
+
+    if not authorizer or not files.get("objects/authorizer.zip"):
+        raise ValueError("Missing preview authorizer")
+
+    with ZipFile(io.BytesIO(files["objects/authorizer.zip"])) as preview:
+        if (preview.namelist() != ["index.py"] or preview.getinfo("index.py").file_size != len(authorizer)
+                or preview.read("index.py") != authorizer):
+            raise ValueError("Unexpected preview authorizer")
 
     with ZipFile(io.BytesIO(files["objects/function.zip"])) as bundle:
         if len(bundle.infolist()) != len(expected) or set(bundle.namelist()) != expected.keys():

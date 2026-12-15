@@ -24,7 +24,7 @@ python -m academy.backup inventory "$(git rev-parse HEAD)" "$INVENTORY"
 Record the inventory at release preparation, before transferring any objects.
 Keep this trusted file with the release record. Never regenerate it to accept
 a failed check. The inventory uses SHA-256 content versions for the tracked
-Git tree, Terraform, function bundle, private configuration, public output,
+Git tree, Terraform, API and preview function bundles, private configuration, public output,
 gateway manifest and all restricted objects. The manifest is mandatory. The
 offline check reconstructs the exact routes from the expected learner materials,
 checkout policy and course IDs. It checks startup dependencies and rejects an
