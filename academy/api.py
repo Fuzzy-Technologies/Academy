@@ -14,6 +14,7 @@ from .payments import Digest, Refused
 from .recovery import AllowGrant, ClearPending, Maintain
 
 TTL = 30 * 86400
+MAX_BODY = 16 * 1024
 TYPES = {"ico": "image/x-icon", "json": "application/json", "ipynb": "application/x-ipynb+json",
          "html": "text/html", "svg": "image/svg+xml", "js": "text/javascript",
          "css": "text/css", "bin": "application/octet-stream", "woff2": "font/woff2",
@@ -151,7 +152,7 @@ class Academy:
         """Accept form posts only for notifications, never for a browser session."""
 
         try:
-            if len(raw) > 16384:
+            if len(raw) > MAX_BODY:
                 raise Refused
 
             if method == "POST" and path == "/api/result":

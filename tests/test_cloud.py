@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import pytest
 
 from academy import cloud
-from academy.api import Json, Session
+from academy.api import MAX_BODY, Json, Session
 from academy.build import DIST, ROOT, Read
 from academy.package import Package, StageRoutes
 from academy.store import SQLite
@@ -190,6 +190,24 @@ def test_CloudCheckoutRequiresInvitation(stage):
 
     assert cloud.Handler(stage, None)["statusCode"] == 403
     assert not cloud.Service().db.Run(lambda tx: tx.Orders())
+
+
+def test_GatewaySizeLimit(monkeypatch):
+    """Check decoded and encoded limits before any database or merchant initialization."""
+
+    raw = b"x" * MAX_BODY
+    assert cloud.RequestBody({"body": raw.decode()}) == raw
+    assert cloud.RequestBody({"body": base64.b64encode(raw).decode(), "isBase64Encoded": True}) == raw
+    called = []
+    monkeypatch.setattr(cloud, "Service", lambda: called.append(True))
+
+    for body, encoded in (("x" * (MAX_BODY + 1), False), ("é" * MAX_BODY, False),
+                          (base64.b64encode(raw + b"x").decode(), True), ("!" * (MAX_BODY * 2), True)):
+        request = dict(path="/api/result", httpMethod="POST", body=body, isBase64Encoded=encoded)
+        response = cloud.Handler(request, None)
+        assert response["statusCode"] == 403 and base64.b64decode(response["body"]) == b"{}"
+
+    assert not called
 
 
 def test_LockedGateway(stage, monkeypatch):
