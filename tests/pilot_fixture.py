@@ -1,10 +1,12 @@
 """Use only synthetic in-memory inputs for the portable pilot contract."""
 
+import hashlib
 import io
 from zipfile import ZipFile
 
 from academy.backup import Encode
 from academy.build import COVERS, WEB
+from academy.information import PAGES
 
 
 def SyntheticZip(files):
@@ -31,7 +33,8 @@ def SyntheticRelease():
         "objects/function.zip": SyntheticZip(bundle),
         "objects/server.json": config,
         "objects/public/catalog.json": Encode(courses),
-        "objects/public/shop.json": b"{}",
+        "objects/public/upcoming.json": b"[]",
+        "objects/public/shop.json": Encode({"items": [dict(cover="sample.webp")]}),
         "source/infra/requirements.txt": bundle["requirements.txt"],
         "source/infra/main.tf": b"# offline gateway.json",
         "source/infra/bootstrap/main.tf": b"# offline",
@@ -47,6 +50,15 @@ def SyntheticRelease():
     for name in (*WEB, *(f"{cover}.svg" for cover in COVERS)):
         objects["objects/public/" + name] = b"synthetic"
 
+    for name in ("katex.min.js", "markdown-it.min.js", "sample.webp", "latin.woff2", "cyrillic.woff2"):
+        objects["objects/public/" + name] = b"synthetic"
+
+    for slug in (*PAGES, "consent"):
+        for locale in ("en", "ru"):
+            objects[f"objects/public/{slug}-{locale}.html"] = b"synthetic"
+
+    digest = hashlib.sha256(b"synthetic").hexdigest()[:16]
+    objects[f"objects/public/style-{digest}.css"] = b"synthetic"
     runtime = {}
 
     for component in ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"):

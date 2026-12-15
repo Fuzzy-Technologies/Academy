@@ -184,6 +184,11 @@ def Snapshot(tx, selected: dict[str, int]) -> dict:
 
     orders = tx.Orders()
     paid = CheckOrders(orders)
+    marker = tx.Get("stage:ordered")
+
+    if marker is not None and (marker is not True or len(orders) != 1 or orders[0]["mode"] != "robokassa-test"):
+        raise ValueError("Unreconciled test attempt")
+
     packets = {}
 
     if not isinstance(selected, dict) or not selected.keys() <= paid:

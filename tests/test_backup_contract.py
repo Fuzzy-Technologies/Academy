@@ -109,7 +109,9 @@ def test_PilotGatewayShape(tmp_path):
     "source/infra/main.tf", "objects/paid/zero/beacon-en.ipynb", "source/courses/zero/beacon.ipynb",
     "objects/public/py-pyodide.js-0.bin", "objects/public/app.js", "source/courses/zero/beacon.json",
     "objects/public/runtime.json", "objects/paid/zero/beacon.svg", "objects/public/shop.json",
-    "source/academy/payments.py",
+    "source/academy/payments.py", "objects/public/upcoming.json", "objects/public/markdown-it.min.js",
+    "objects/public/katex.min.js", "objects/public/privacy-ru.html", "objects/public/consent-en.html",
+    "objects/public/latin.woff2", "objects/public/sample.webp",
 ])
 def test_MissingReleaseInput(path):
     """Stop when a runtime, author, learner or recovery dependency is missing."""
@@ -208,7 +210,7 @@ def test_VerifiedSelection():
 
     consent = dict(version="2026-12-14", confirmed=1)
     order = dict(Paid(), email_tag="b" * 64, email_consent=consent)
-    tx = SimpleNamespace(Orders=lambda: [order], Get=lambda key: Packet())
+    tx = SimpleNamespace(Orders=lambda: [order], Get=lambda key: Packet() if key.startswith("progress:") else None)
     snapshot = Snapshot(tx, {INVOICE: 1})
     assert VerifyRows(snapshot)["orders"] == 1
 
@@ -239,6 +241,31 @@ def test_RejectUnexpectedOrderData(changes):
 
     with pytest.raises(ValueError):
         VerifyRows(dict(schema=1, orders=[order], progress={INVOICE: Packet()}))
+
+
+def test_CheckStartupDependencies():
+    """Reject malformed startup lists or missing active CSS even when the source CSS exists."""
+
+    for name, value in (("upcoming.json", b"{}"), ("style.css", b"changed")):
+        files = SyntheticRelease()
+        files["objects/public/" + name] = value
+
+        with pytest.raises(ValueError):
+            CheckRelease(files)
+
+
+def test_AttemptConsistency():
+    """Stop when a recorded provider attempt cannot be reconciled with exactly one order."""
+
+    provider = dict(Paid(), mode="robokassa-test")
+
+    for rows, marker in (([], True), ([Paid()], True), ([provider], False), ([provider], 1)):
+        with pytest.raises(ValueError, match="attempt"):
+            Snapshot(SimpleNamespace(Orders=lambda: rows, Get=lambda key: marker), {})
+
+    for marker in (True, None):
+        result = Snapshot(SimpleNamespace(Orders=lambda: [provider], Get=lambda key: marker), {})
+        assert result["orders"] == [provider]
 
 
 def test_DuplicateOrderIndex():

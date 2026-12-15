@@ -1,11 +1,13 @@
 """Verify the pilot release contract offline without importing any bundled code."""
 
+import hashlib
 import io
 import json
 import re
 from zipfile import ZipFile
 
 from .build import COVERS, PART, WEB, CheckId
+from .information import PAGES
 
 MODULES = ("__init__", "api", "payments", "cloud", "recovery")
 ENTRY_POINT = b"from academy.cloud import Handler as Handler\n"
@@ -80,8 +82,28 @@ def CheckPublic(files: dict[str, bytes]) -> None:
 
     required = set(WEB) | {f"{cover}.svg" for cover in COVERS} | {"catalog.json", "shop.json", "runtime.json"}
 
+    required.update(("upcoming.json", "katex.min.js", "markdown-it.min.js", "latin.woff2", "cyrillic.woff2"))
+    required.update(f"{slug}-{lang}.html" for slug in (*PAGES, "consent") for lang in ("en", "ru"))
+
     if any(not files.get("objects/public/" + name) for name in required):
         raise ValueError("Missing public assets")
+
+    css = files["objects/public/style.css"]
+    digest = hashlib.sha256(css).hexdigest()[:16]
+
+    if (files.get(f"objects/public/style-{digest}.css") != css
+            or not isinstance(Decode(files["objects/public/upcoming.json"]), list)):
+        raise ValueError("Incomplete catalog dependencies")
+
+    shop = Decode(files["objects/public/shop.json"])
+
+    if not isinstance(shop, dict) or not isinstance(shop.get("items"), list):
+        raise ValueError("Invalid shop inventory")
+
+    for item in shop["items"]:
+        for image in (item["cover"], *(entry["image"] for entry in item.get("gallery", []))):
+            if not re.fullmatch(r"[a-z0-9-]+\.webp", image) or not files.get("objects/public/" + image):
+                raise ValueError("Missing shop image")
 
     runtime = Decode(files["objects/public/runtime.json"])
 
@@ -101,9 +123,7 @@ def CheckPublic(files: dict[str, bytes]) -> None:
             name = path.removeprefix("objects/public/")
 
             if (not re.fullmatch(r"[\w.-]+\.(?:bin|css|html|ico|js|json|png|svg|txt|webp|woff2)", name)
-                    or name.endswith((".json", ".js")) and name not in required | {
-                        "upcoming.json", "katex.min.js", "markdown-it.min.js"
-                    }):
+                    or name.endswith((".json", ".js")) and name not in required):
                 raise ValueError("Unexpected public object")
 
 
