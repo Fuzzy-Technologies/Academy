@@ -147,8 +147,6 @@ jobs:
         shell: bash
         run: |
           set -eu
-          python -m pip install -r requirements-dev.txt
-          python -m playwright install chromium --only-shell
           python -m pytest -q tests/test_browser.py \
             -k 'ConsentFragment or InformationPages or MobileStorageNotice or StaticCatalogStartup or StaticShopAndTransfer' --tb=short --no-showlocals
 
