@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import sqlite3
 import sys
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -85,6 +87,27 @@ def test_StatusCounts(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["maintenance", "--db", str(tmp_path / "test.db"), "counts"])
     Main()
     assert json.loads(capsys.readouterr().out) == dict(pending=0, paid=1, failed=0, revoked=0)
+
+
+@pytest.mark.parametrize("schema", ["", "CREATE TABLE other (k TEXT)", "CREATE TABLE records (k TEXT, v TEXT)"])
+def test_CountsRequirePilot(tmp_path, monkeypatch, capsys, schema):
+    """Refuse unrelated files without writing a table or reporting misleading zero totals."""
+
+    path = tmp_path / "unrelated #1.db"
+    path.touch()
+
+    if schema:
+        with closing(sqlite3.connect(path)) as db:
+            db.execute(schema)
+
+    previous = path.read_bytes()
+    monkeypatch.setattr(sys, "argv", ["maintenance", "--db", str(path), "counts"])
+
+    with pytest.raises(ValueError, match="pilot schema"):
+        Main()
+
+    assert path.read_bytes() == previous
+    assert not capsys.readouterr().out
 
 
 def test_ConflictingLedger(tmp_path):

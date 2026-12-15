@@ -11,10 +11,15 @@ LOCAL = Path(".local/academy.db")
 class SQLite:
     """A small local database with explicit writer serialization."""
 
-    def __init__(self, path=LOCAL):
+    def __init__(self, path=LOCAL, *, read_only=False):
         """Create only the selected local pilot database."""
 
         self.path = path
+        self.read_only = read_only
+
+        if read_only:
+            return
+
         path.parent.mkdir(parents=True, exist_ok=True)
 
         with closing(sqlite3.connect(path)) as db:
@@ -22,6 +27,19 @@ class SQLite:
 
     def Run(self, operation):
         """Commit a complete business transaction or roll it back."""
+
+        if self.read_only:
+            uri = self.path.resolve(strict=True).as_uri() + "?mode=ro"
+
+            with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
+                db.execute("BEGIN")
+                columns = list(db.execute("PRAGMA table_info(records)"))
+                expected = [(0, "k", "TEXT", 0, None, 1), (1, "v", "TEXT", 1, None, 0)]
+
+                if columns != expected:
+                    raise ValueError("Expected the existing pilot schema")
+
+                return operation(LocalTx(db))
 
         with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
             db.execute("BEGIN IMMEDIATE")

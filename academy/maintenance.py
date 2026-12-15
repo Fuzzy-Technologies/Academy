@@ -131,7 +131,7 @@ def Main():
         if args.action != "restore" and not args.db.exists():
             raise ValueError("Missing pilot database")
 
-        db = SQLite(args.db)
+        db = SQLite(args.db, read_only=args.action == "counts")
 
     if args.action == "counts":
         json.dump(Counts(db), sys.stdout)
