@@ -1,4 +1,5 @@
 -r requirements-build.txt
+-r requirements-backup.txt
 coverage==7.10.7
 mypy==2.4.1
 nbformat==5.10.4
