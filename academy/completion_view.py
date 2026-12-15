@@ -1,4 +1,4 @@
-"""Render the synthetic Course 0 PDF and its minimal, bilingual verification page."""
+"""Render the synthetic Course 0 PDF and its verification page in the course language."""
 
 import base64
 import re
@@ -18,7 +18,7 @@ header{justify-content:space-between;flex-wrap:wrap}
 .brand img{width:44px;background:#08101d;border-radius:8px;padding:4px}
 .sample{font:700 14px Consolas,monospace;letter-spacing:1px;
         padding:7px 12px;border:1px solid currentColor;color:#ff7ae4;border-radius:4px}
-[lang=ru]{display:block}
+span[lang=ru]{display:block}
 dl{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
 dt{font-size:14px;line-height:1.45;color:#486276}
 dd{margin-top:8px;font:700 19px Consolas,monospace}
@@ -32,8 +32,7 @@ main{height:100%;display:flex;flex-direction:column;justify-content:space-betwee
 .coast{position:absolute;width:52%;right:0;bottom:2mm;z-index:-1}
 .course{width:58%;height:78mm;display:flex;flex-direction:column;justify-content:center;gap:4mm}
 .course p{font:700 16px/1.45 Consolas,monospace;letter-spacing:1px;color:#55e7ff}
-h1{font-size:40px;line-height:1.12;letter-spacing:-.7px;overflow-wrap:anywhere}
-h1 span{margin-top:10px;font-size:.81em;color:#d4e6f4}
+h1{font-size:46px;line-height:1.12;letter-spacing:-.7px;overflow-wrap:anywhere}
 dl,section,footer{margin:0 10mm}
 dl div+div{padding-left:6mm;border-left:1px solid #c8dce6}
 section{padding:4mm 0;border-block:1px solid #8bb5c7}
@@ -74,26 +73,39 @@ def Image(filename: str) -> str:
     return f"data:image/svg+xml;base64,{data}"
 
 
-def Page(styles: str, content: str) -> str:
-    """Keep the same sample notice on the document and its verification page."""
+def Text(lang: str | None, en: str, ru: str) -> str:
+    """Keep both translations only for old status links and unknown records."""
 
+    if lang is None:
+        return f'{escape(en)}<span lang="ru">{escape(ru)}</span>'
+
+    if lang not in ("en", "ru"):
+        raise ValueError("Unsupported course language")
+
+    return escape(ru if lang == "ru" else en)
+
+
+def Page(styles: str, content: str, lang: str | None) -> str:
+    """Keep the page metadata, sample notice and disclaimer in the same language."""
+
+    title = Text(lang or "en", "Course 0 · Sample", "Курс № 0 · Образец")
+    notice = Text(lang, "Course 0 demonstration only. This sample confers no qualification.",
+                  "Демонстрация курса № 0. Образец не подтверждает квалификацию.")
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="{lang or 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
-<title>Course 0 · Sample / Образец · Fuzzy Technologies Academy</title>
+<title>{title} · Fuzzy Technologies Academy</title>
 <style>{COMMON}{styles}</style></head>
-<body><main>{content}
-<footer>Course 0 demonstration only. This sample confers no qualification.
-<span lang="ru">Демонстрация курса № 0. Образец не подтверждает квалификацию.</span></footer>
-</main></body></html>"""
+<body><main>{content}<footer>{notice}</footer></main></body></html>"""
 
 
-def Masthead() -> str:
+def Masthead(lang: str | None) -> str:
     """Show the Academy identity and persistent sample tag."""
 
+    label = Text(lang, "SAMPLE", "ОБРАЗЕЦ") if lang else "SAMPLE / ОБРАЗЕЦ"
     return f"""<header>
 <div class="brand"><img src="{Image('FTech-mark-mini.svg')}" alt="">Fuzzy Technologies<br>Academy</div>
-<div class="sample">SAMPLE / ОБРАЗЕЦ</div></header>"""
+<div class="sample">{label}</div></header>"""
 
 
 def Details(record: dict) -> str:
@@ -106,7 +118,7 @@ def Details(record: dict) -> str:
         ("revision", "Policy version", "Версия правил"),
     )
     cells = [
-        f'<div><dt>{en}<span lang="ru">{ru}</span></dt><dd>{escape(str(record[key]))}</dd></div>'
+        f'<div><dt>{Text(record.get("course_lang"), en, ru)}</dt><dd>{escape(str(record[key]))}</dd></div>'
         for key, en, ru in fields
     ]
 
@@ -116,40 +128,49 @@ def Details(record: dict) -> str:
 def RenderStatus(record: dict | None) -> str:
     """Give unknown and withdrawn links the same anonymous, non-verifying response."""
 
+    lang = record.get("course_lang") if record else None
+
     if record is None:
         body = """<h1>Record unavailable<span lang="ru">Запись недоступна</span></h1>
 <p>This link cannot confirm completion.
 <span lang="ru">По этой ссылке нельзя подтвердить прохождение курса.</span></p>"""
 
     else:
-        body = f"""<h1>Active sample record<span lang="ru">Запись действительна</span></h1>
-<h2>{escape(record['title_en'])}<span lang="ru">{escape(record['title_ru'])}</span></h2>
+        heading = Text(lang, "Active sample record", "Запись действительна")
+        title = escape(record["title"]) if lang else Text(None, record["title_en"], record["title_ru"])
+        check = Text(lang, "Compare the SHA-256 below with your PDF. Only an exact match confirms this file.",
+                     "Сравните SHA-256 своего PDF со значением ниже. Файл подтверждён только при полном совпадении.")
+        body = f"""<h1>{heading}</h1><h2>{title}</h2>
 {Details(record)}
-<p>Compare the SHA-256 below with your PDF. Only an exact match confirms this file.
-<span lang="ru">Сравните SHA-256 своего PDF со значением ниже. Файл подтверждён только при полном совпадении.</span></p>
-<code>{escape(record['sha256'])}</code>"""
+<p>{check}</p><code>{escape(record['sha256'])}</code>"""
 
-    return Page(SCREEN, Masthead() + "<article>" + body + "</article>")
+    return Page(SCREEN, Masthead(lang) + "<article>" + body + "</article>", lang)
 
 
 def Paper(record: dict, url: str) -> str:
-    """Compose the print layout and admit a single loopback verification link."""
+    """Print exactly one language from a verified completion record."""
 
     match = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/verify/[a-zA-Z0-9_-]{43}", url)
 
     if not match or int(match[1]) > 65535:
         raise ValueError("Unexpected verification link")
 
-    return Page(PAPER, f"""<div class="hero">{Masthead()}
+    lang = record.get("course_lang")
+
+    if lang not in ("en", "ru"):
+        raise ValueError("Expected the course language at completion")
+
+    heading = Text(lang, "COURSE COMPLETION", "ПРОХОЖДЕНИЕ КУРСА")
+    verify = Text(lang, "Verify this sample", "Проверить образец")
+    return Page(PAPER, f"""<div class="hero">{Masthead(lang)}
 <img class="coast" alt="" src="{Image('coast.svg')}">
-<div class="course"><p>COURSE COMPLETION<span lang="ru">ПРОХОЖДЕНИЕ КУРСА</span></p>
-<h1>{escape(record['title_en'])}<span lang="ru">{escape(record['title_ru'])}</span></h1></div></div>
+<div class="course"><p>{heading}</p><h1>{escape(record['title'])}</h1></div></div>
 {Details(record)}
-<section><h2>Verify this sample / Проверить образец</h2><a href="{url}">{url}</a></section>""")
+<section><h2>{verify}</h2><a href="{url}">{url}</a></section>""", lang)
 
 
 def RenderPdf(record: dict, url: str) -> bytes:
-    """Print the self-contained bilingual sample in an offline, script-free Chromium page."""
+    """Print the localized sample in an offline, script-free Chromium page."""
 
     html = Paper(record, url)
 

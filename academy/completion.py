@@ -37,6 +37,7 @@ class Decision:
     """A historical result. Only the trusted replay operation can verify the decision ID."""
 
     decision_id: str
+    course_lang: str
     course_id: str
     content_version: int
     assessment_version: int
@@ -163,7 +164,7 @@ class Completion:
         self._practice: dict[str, tuple[str, str]] = {}
         self._attempts: dict[str, Attempt] = {}
         self._answers: dict[str, Submission] = {}
-        self._decisions: dict[str, tuple[str, int, tuple[str, ...]]] = {}
+        self._decisions: dict[str, tuple[str, int, str, tuple[str, ...]]] = {}
         self.Publish(policy)
 
     def Publish(self, policy: Policy) -> None:
@@ -290,10 +291,13 @@ class Completion:
 
             return score
 
-    def Decide(self, subject: str, revision: int) -> Decision:
-        """Freeze the set of submitted attempts, so later submissions cannot change this decision."""
+    def Decide(self, subject: str, revision: int, *, course_lang: str) -> Decision:
+        """Freeze the active course language and submitted work in the trusted decision."""
 
         CheckSubject(subject)
+
+        if course_lang not in ("en", "ru"):
+            raise ValueError("Unsupported course language")
 
         with self._lock:
             if type(revision) is not int or revision != max(self._rules):
@@ -302,7 +306,7 @@ class Completion:
             ids = tuple(key for key in self._answers if self._attempts[key].subject == subject
                         and self._attempts[key].revision == revision)
             decision_id = secrets.token_hex(16)
-            self._decisions[decision_id] = (subject, revision, ids)
+            self._decisions[decision_id] = (subject, revision, course_lang, ids)
             return self.Replay(subject, decision_id)
 
     def Replay(self, subject: str, decision_id: str) -> Decision:
@@ -315,7 +319,7 @@ class Completion:
                     or self._decisions[decision_id][0] != subject):
                 raise ValueError("Unknown decision")
 
-            _, revision, ids = self._decisions[decision_id]
+            _, revision, course_lang, ids = self._decisions[decision_id]
             rules = self._rules[revision]
             scores: dict[str, list[Fraction]] = {item.target: [] for item in rules.required}
 
@@ -339,8 +343,9 @@ class Completion:
                             if score is None or score * 100 < item.minimum)
             weighted = sum((item.weight * (score or Fraction()) for item, score in zip(rules.required, best)),
                            start=Fraction())
-            return Decision(decision_id, rules.course_id, rules.content_version, rules.assessment_version, revision,
-                            not missing and weighted >= rules.threshold, missing, weighted, best, counts)
+            return Decision(decision_id, course_lang, rules.course_id, rules.content_version,
+                            rules.assessment_version, revision, not missing and weighted >= rules.threshold,
+                            missing, weighted, best, counts)
 
     def Describe(self, subject: str, decision_id: str, lang: str) -> dict:
         """Publish the complete rules and a localized explanation without exposing submitted work."""

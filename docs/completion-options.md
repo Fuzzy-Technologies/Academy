@@ -1,7 +1,8 @@
 # What an Academy completion record proves
 
-Decision for the synthetic pilot, reviewed 2026-12-15. Keep one bilingual
-Academy PDF and a private record of the decision behind it. The PDF states
+Decision for the synthetic pilot, updated 2026-12-16. Issue the Academy
+PDF in the language of the completed course and keep a private record of
+the decision behind it. The PDF states
 that the published requirements for a particular course edition were met.
 It makes no claim about identity, accreditation, professional qualification,
 academic credit, employment or independent examination.
@@ -36,7 +37,7 @@ the minimal result. A PDF or a forwarded link cannot prove who holds it.
 | --- | --- |
 | Course 0 has browser progress but a missing required lab | Show the missing work. No issue record. |
 | Eligible, no explicit request | No PDF or charge. |
-| Requested, eligible, current record and matching file | Verify the original bilingual title, date and versions. Do not expose a learner identifier. |
+| Requested, eligible, current record and matching file | Verify the original localized title, date and versions. Do not expose a learner identifier. |
 | Matching link with an altered file | The digest differs. Reject the file even if the linked record is current. |
 | Renamed course | The original record keeps the title and rule edition at issuance. |
 | Replaced or revoked link, unknown reference, or unavailable verifier | Never show a positive check. A downloaded copy can still exist. |

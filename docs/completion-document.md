@@ -1,7 +1,7 @@
 # A private Course 0 completion sample
 
-This offline experiment issues one bilingual **SAMPLE / ОБРАЗЕЦ** for the
-synthetic [completion policy](completion.md). It exercises a technical
+This offline experiment issues a sample in the language of the completed
+course under the synthetic [completion policy](completion.md). It exercises a technical
 record of completion. It makes no claim about identity, accreditation,
 qualification, independent assessment or authorship. The hosted pilot
 does not issue documents.
@@ -18,14 +18,20 @@ Use Python 3.13+, the development requirements and Playwright Chromium.
 Run in a fresh checkout. Use only the built-in synthetic learner.
 
 ```sh
-python -m academy.document_demo issue
+python -m academy.document_demo issue --lang en
 python -m academy.document_demo download
 python -m academy.document_demo serve
 ```
 
+Use `issue --lang ru` for the Russian course. The CLI simulates a course
+run in the selected language (English by default). The completion service
+records the active course language with its decision. The PDF and active
+verification page follow that decision, regardless of browser settings.
+The download command cannot select a different language.
+
 Open `.local/completion-demo/sample.pdf` on this computer. The link opens
-a script-free English and Russian verification page on IPv4 loopback,
-port 8765. The page shows the original titles, UTC issue date, content,
+a script-free verification page on IPv4 loopback,
+port 8765. The page shows the original title, UTC issue date, content,
 assessment and rule versions and the SHA-256 of the issued file. On
 Windows, compare it with the result below. A matching digest confirms
 the exact bytes while the record is active.
@@ -49,6 +55,11 @@ Try these operations one at a time in a second terminal.
 | `download` | Returns identical bytes, refuses to overwrite a file |
 | `replace` | Checks eligibility again, replaces the record and invalidates the first link atomically |
 | `revoke` | Stops verification and further downloads, including any replacement |
+
+Replacement repeats the course in the recorded language by default.
+Earlier bilingual records retain their file and status until explicitly
+replaced or revoked. For a legacy record use `replace --lang ru` or
+`replace --lang en` to simulate a new course run.
 
 Move the previous local PDF before another file download. A downloaded
 copy cannot be recalled. The verifier treats unknown, replaced and revoked

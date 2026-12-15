@@ -1,4 +1,4 @@
-"""Try a bilingual, revocable Course 0 sample locally. Never use real learner data."""
+"""Try a revocable sample in the language of the synthetic course. Never use real learner data."""
 
 import argparse
 import sqlite3
@@ -16,8 +16,11 @@ SUBJECT = "synthetic"
 PORT = 8765
 
 
-def Run(action: str, open_download: bool = False) -> None:
+def Run(action: str, open_download: bool = False, *, lang: str | None = None) -> None:
     """Perform exactly one explicit operation on the synthetic local fixture."""
+
+    if lang is not None and action not in ("issue", "replace"):
+        raise ValueError("Only a new course run can set its language")
 
     service = Pilot()
     DIRECTORY.mkdir(parents=True, exist_ok=True)
@@ -26,7 +29,15 @@ def Run(action: str, open_download: bool = False) -> None:
         samples = Samples(database, service, f"http://127.0.0.1:{PORT}")
 
         if action in ("issue", "replace"):
-            result = Complete(service, SUBJECT)
+            if action == "replace" and lang is None:
+                current = samples.Verify(samples.Current(SUBJECT))
+
+                if not current or "course_lang" not in current:
+                    raise ValueError("Specify the course language for this legacy sample")
+
+                lang = current["course_lang"]
+
+            result = Complete(service, SUBJECT, "en" if lang is None else lang)
 
             if action == "issue":
                 samples.Issue(SUBJECT, result.decision_id, requested=True)
@@ -67,13 +78,14 @@ def Main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("issue", "replace", "revoke", "download", "serve"))
     parser.add_argument("--open-download", action="store_true", help="Open the private download in your browser.")
+    parser.add_argument("--lang", choices=("ru", "en"), help="Language of the simulated course run.")
     args = parser.parse_args()
 
     if args.open_download and args.action != "serve":
         parser.error("--open-download requires serve")
 
     try:
-        Run(args.action, args.open_download)
+        Run(args.action, args.open_download, lang=args.lang)
 
     except FileExistsError:
         parser.error("Move the previous .local/completion-demo/sample.pdf before another download.")

@@ -26,7 +26,7 @@ def test_LearnerReport():
     """Publish all rules before grading, keep both locales consistent and replay historical decisions."""
 
     service = Pilot()
-    before = service.Decide("learner", 1)
+    before = service.Decide("learner", 1, course_lang="en")
     en, ru = (service.Describe("learner", before.decision_id, lang) for lang in ("en", "ru"))
     assert not before.eligible and before.percentage == 0
     assert before.missing == ("basics", "signals", "beacon", "drift", "watch")
@@ -38,9 +38,14 @@ def test_LearnerReport():
     assert en["threshold"] == ru["threshold"] == 80
     en["items"].clear()
     after = Complete(service, "learner", "ru")
-    assert after.eligible and after.percentage == 100
+    assert after.eligible and after.percentage == 100 and after.course_lang == "ru"
     assert service.Replay("learner", before.decision_id) == before
     assert service.Describe("learner", after.decision_id, "en")["message"] == "Requirements met."
+
+    assert service.Replay("learner", after.decision_id).course_lang == "ru"
+
+    with pytest.raises(ValueError):
+        service.Decide("learner", 1, course_lang="fr")
 
     for subject, identity in (("other", after.decision_id), ("learner", "invented"), ("", before.decision_id)):
         with pytest.raises(ValueError):
@@ -72,7 +77,7 @@ def test_PracticeIsSeparate():
     with pytest.raises(ValueError):
         service.Feedback("learner", task["attempt_id"], Responses(task))
 
-    assert service.Decide("learner", 1).attempts == (0, 0, 0, 0, 0)
+    assert service.Decide("learner", 1, course_lang="en").attempts == (0, 0, 0, 0, 0)
 
 
 def test_AccessAndOwnership():
@@ -95,8 +100,8 @@ def test_AccessAndOwnership():
         with pytest.raises(ValueError):
             service.Submit(subject, test["attempt_id"], Responses(test))
 
-    assert service.Decide("guest", 1).attempts == (1, 0, 0, 0, 0)
-    assert service.Decide("other", 1).percentage == 0
+    assert service.Decide("guest", 1, course_lang="en").attempts == (1, 0, 0, 0, 0)
+    assert service.Decide("other", 1, course_lang="en").percentage == 0
 
 
 def test_LabsAreMandatory():
@@ -120,17 +125,17 @@ def test_LabsAreMandatory():
         with pytest.raises(ValueError):
             service.Submit("learner", key, forged)
 
-    before = service.Decide("learner", 1)
+    before = service.Decide("learner", 1, course_lang="en")
     assert before.percentage == 85 and before.missing == ("drift",) and not before.eligible
     assert service.Submit("learner", key, expected | {"1": 0}) == Fraction(1, 2)
-    assert not service.Decide("learner", 1).eligible
+    assert not service.Decide("learner", 1, course_lang="en").eligible
 
     with pytest.raises(ValueError):
         service.Submit("learner", key, expected)
 
     retry = service.Start("learner", "drift", "en")
     service.Submit("learner", retry["attempt_id"], Responses(retry))
-    assert service.Decide("learner", 1).eligible
+    assert service.Decide("learner", 1, course_lang="en").eligible
     assert service.Replay("learner", before.decision_id) == before
 
 
@@ -148,7 +153,7 @@ def test_IdempotenceAndLimits():
         assert all(result.result() == 1 for result in results)
 
     answers.clear()
-    assert service.Decide("learner", 1).attempts[0] == 1
+    assert service.Decide("learner", 1, course_lang="en").attempts[0] == 1
 
     for _ in range(2):
         retry = service.Start("learner", "basics", "en")
@@ -157,7 +162,7 @@ def test_IdempotenceAndLimits():
     with pytest.raises(ValueError, match="No graded"):
         service.Start("learner", "basics", "en")
 
-    current = service.Decide("learner", 1)
+    current = service.Decide("learner", 1, course_lang="en")
     assert current.best[0] == 1 and current.percentage == 20
     assert current.attempts[0] == 3
 
@@ -175,14 +180,14 @@ def test_RuleRevision():
             answers = HalfCredit(task) if rule.target in ("basics", "signals") else Responses(task)
             service.Submit("learner", task["attempt_id"], answers)
 
-        current = service.Decide("learner", revision)
+        current = service.Decide("learner", revision, course_lang="en")
         assert not current.missing and current.percentage == 80
 
         if revision == 1:
             assert current.eligible
             earlier = current
             service.Publish(replace(LIGHTHOUSE, revision=2, threshold=81))
-            assert service.Decide("learner", 2).percentage == 0
+            assert service.Decide("learner", 2, course_lang="en").percentage == 0
 
         else:
             assert not current.eligible
@@ -191,7 +196,7 @@ def test_RuleRevision():
     assert service.Replay("learner", earlier.decision_id) == earlier
 
     with pytest.raises(ValueError):
-        service.Decide("learner", 1)
+        service.Decide("learner", 1, course_lang="en")
 
     with pytest.raises(ValueError):
         service.Submit("other", pending["attempt_id"], Responses(pending))
@@ -231,9 +236,9 @@ def test_AssessmentBinding():
         with patch.object(bank, "Grade", return_value=result | change), pytest.raises(ValueError):
             service.Submit("learner", key, answers)
 
-    assert service.Decide("learner", 1).percentage == 0
+    assert service.Decide("learner", 1, course_lang="en").percentage == 0
     service.Submit("learner", key, answers)
-    original = service.Decide("learner", 1)
+    original = service.Decide("learner", 1, course_lang="en")
 
     with patch.object(bank, "Grade", return_value=result | {"scored": 0}), pytest.raises(ValueError):
         service.Replay("learner", original.decision_id)

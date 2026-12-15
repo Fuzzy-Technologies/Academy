@@ -92,7 +92,7 @@ class Samples:
                 self.Retire(subject, previous, "replaced")
 
             token = secrets.token_urlsafe(32)
-            details = dict(title_en=course["title"]["en"], title_ru=course["title"]["ru"],
+            details = dict(course_lang=decision.course_lang, title=course["title"][decision.course_lang],
                            issued=datetime.now(UTC).date().isoformat(), content_version=decision.content_version,
                            assessment_version=decision.assessment_version, revision=decision.revision)
             pdf = RenderPdf(details.copy(), self._origin + "/verify/" + token)
@@ -185,9 +185,9 @@ def Lookup(database: sqlite3.Connection, token: str) -> dict | None:
         return None
 
     details = json.loads(row[0])
-    public = {key: details[key] for key in (
-        "title_en", "title_ru", "issued", "content_version", "assessment_version", "revision"
-    )}
+    # A legacy document retains its two original titles and its original file digest.
+    titles = ("course_lang", "title") if "course_lang" in details else ("title_en", "title_ru")
+    public = {key: details[key] for key in (*titles, "issued", "content_version", "assessment_version", "revision")}
     return dict(public, sha256=row[1])
 
 

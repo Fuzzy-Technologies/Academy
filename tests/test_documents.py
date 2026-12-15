@@ -29,7 +29,7 @@ def test_EligibilityAndChoice(tmp_path):
     """Only opt-in, correctly scoped work can issue a sample."""
 
     service = Pilot()
-    rejected = service.Decide("7", LIGHTHOUSE.revision)
+    rejected = service.Decide("7", LIGHTHOUSE.revision, course_lang="en")
     accepted = Complete(service, "7").decision_id
     course = json.loads(documents.COURSE.read_bytes())
     path = tmp_path / "course.json"
@@ -93,11 +93,11 @@ def test_AtomicReplacementAndRestore(tmp_path):
         old = registry.Issue("demo", decision, requested=True)
         previous = registry.Download("demo")
         issued = registry.Verify(old)
-        assert set(issued) == {"title_en", "title_ru", "issued", "content_version",
+        assert set(issued) == {"course_lang", "title", "issued", "content_version",
                                "assessment_version", "revision", "sha256"}
         assert issued["sha256"] == Digest(previous)
-        assert issued["title_en"] == course["title"]["en"]
-        assert issued["title_ru"] == course["title"]["ru"]
+        assert issued["course_lang"] == "en"
+        assert issued["title"] == course["title"]["en"]
         assert issued["revision"] == issued["assessment_version"] == issued["content_version"] == 1
 
         for invalid in ("", "other"):
@@ -121,7 +121,7 @@ def test_AtomicReplacementAndRestore(tmp_path):
             new = registry.Replace("demo", decision, old, requested=True)
 
         assert old != new and registry.Verify(old) is None
-        assert registry.Verify(new)["title_ru"] == "Изменено"
+        assert registry.Verify(new)["title"] == "Changed"
         assert registry.Download("demo") != previous
         after = db.serialize()
         assert CheckRestored(after, Digest(after), old) is None
@@ -164,12 +164,30 @@ def test_DamagedRecord(change):
             registry.Download("demo")
 
 
+def test_LegacySample():
+    """Read an existing bilingual record without changing its PDF or checksum."""
+
+    token = "z" * 43
+    pdf = b"%PDF-1.7 old %%EOF"
+    details = json.dumps(dict(title_en="Tide", title_ru="Прилив", issued="2026-12-15",
+                              content_version=1, assessment_version=1, revision=1))
+    digest = Digest(pdf)
+    checksum = documents.Checksum(token, "demo", "original", details, digest)
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        registry = Samples(db, Pilot(), ORIGIN)
+        db.execute("INSERT INTO samples VALUES (?, 'demo', 'original', ?, ?, ?, ?, 'active')",
+                   (token, details, digest, pdf, checksum))
+        assert registry.Download("demo") == pdf
+        assert registry.Verify(token) == dict(json.loads(details), sha256=digest)
+
+
 def test_LocalCommands(tmp_path, monkeypatch, capsys):
     """Reopen the private registry between commands and never overwrite a local PDF."""
 
     monkeypatch.setattr(document_demo, "DIRECTORY", tmp_path)
     monkeypatch.setattr(documents, "RenderPdf", Stub)
-    monkeypatch.setattr(sys, "argv", ["document_demo", "issue"])
+    monkeypatch.setattr(sys, "argv", ["document_demo", "issue", "--lang", "ru"])
     document_demo.Main()
     document_demo.Run("download")
     original = (tmp_path / "sample.pdf").read_bytes()
@@ -178,7 +196,15 @@ def test_LocalCommands(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         document_demo.Main()
 
+    with pytest.raises(ValueError):
+        document_demo.Run("download", lang="en")
+
     document_demo.Run("replace")
+
+    with closing(sqlite3.connect(tmp_path / "samples.db")) as db:
+        registry = Samples(db, Pilot(), ORIGIN)
+        assert registry.Verify(registry.Current("synthetic"))["course_lang"] == "ru"
+
     assert (tmp_path / "sample.pdf").read_bytes() == original
 
     with patch.object(document_demo, "VerificationServer") as constructor, \
@@ -206,11 +232,13 @@ def test_LocalCommands(tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.windows_acceptance
-def test_FreshVerifier():
+@pytest.mark.parametrize("lang,other,title", [("ru", "en", "Сигнал маяка"), ("en", "ru", "The lighthouse signal")])
+def test_FreshVerifier(lang, other, title):
     """Download identical files, then use an independent script-free phone to check each link."""
 
     service = Pilot()
-    decision = Complete(service, "demo", "ru").decision_id
+    decision = Complete(service, "demo", lang).decision_id
+    service.Describe("demo", decision, other)
 
     with closing(sqlite3.connect(":memory:", check_same_thread=False)) as db, VerificationServer(
         0, lambda token: registry.Verify(token), lambda: registry.Download("demo")
@@ -230,10 +258,11 @@ def test_FreshVerifier():
                 assert owner.request.get(server.download_url).body() == original
                 assert owner.request.get(server.download_url).body() == original
                 owner.close()
-                page = browser.new_page(java_script_enabled=False, viewport={"width": 375, "height": 667})
+                page = browser.new_page(locale=other, java_script_enabled=False, viewport={"width": 375, "height": 667})
                 assert page.goto(url).status == 200
                 assert page.locator("code").inner_text() == Digest(original)
-                assert "Сигнал маяка" in page.locator("h2").inner_text()
+                assert page.locator("html").get_attribute("lang") == lang
+                assert page.locator("h2").inner_text() == title
                 assert server.download_path not in page.content() and decision not in page.content()
                 browser.close()
 
