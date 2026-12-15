@@ -27,7 +27,9 @@ Use `issue --lang ru` for the Russian course. The CLI simulates a course
 run in the selected language (English by default). The completion service
 records the active course language with its decision. The PDF and active
 verification page follow that decision, regardless of browser settings.
-The download command cannot select a different language.
+To overlay a fixed fictional holder label, append `--with-holder` to
+`issue` or `replace`. The sample is anonymous by default. The CLI accepts
+no names. Downloads cannot change the holder or language.
 
 Open `.local/completion-demo/sample.pdf` on this computer. The link opens
 a script-free verification page on IPv4 loopback,
@@ -57,8 +59,8 @@ Try these operations one at a time in a second terminal.
 | `revoke` | Stops verification and further downloads, including any replacement |
 
 Replacement repeats the course in the recorded language by default.
-Earlier bilingual records retain their file and status until explicitly
-replaced or revoked. For a legacy record use `replace --lang ru` or
+Earlier bilingual records retain their verification link and digest until
+explicitly replaced or revoked. For a legacy record use `replace --lang ru` or
 `replace --lang en` to simulate a new course run.
 
 Move the previous local PDF before another file download. A downloaded
@@ -66,16 +68,39 @@ copy cannot be recalled. The verifier treats unknown, replaced and revoked
 references identically. Revocation is terminal in this fixture. Use a
 fresh checkout for an independent demonstration.
 
+## Shared template and private records
+
+One versioned HTML layout and the Academy artwork serve every sample.
+The trusted local command requests issuance after the service replays
+the original decision. SQLite keeps a synthetic subject and decision
+reference, opaque status token, template version, original title and
+language, revisions, issue times, verification origin, optional fictional
+holder label, checksums and state. There is no PDF column or per-learner
+file cache. The print layout escapes the holder text and never prints
+the internal subject. The public status omits both fields.
+
+Issuance prints once in memory to establish the SHA-256 and discards
+the bytes. Verification reads the record without starting Chromium.
+Each authorized download prints again using the saved inputs, restores
+the original UTC PDF timestamps and compares the digest. The service
+checks that the record is still active before returning the bytes.
+Only an explicit download saves a copy on the learner's device.
+
+Use the same Chromium build, fonts, template revision and artwork for
+repeat downloads. Different renderer output fails the digest check.
+Keep earlier layouts available across design changes. If an environment
+cannot reproduce a file, restore that renderer or explicitly replace
+the record. A changed file never silently receives a new digest.
+
+The first open of an older local demo database validates the stored
+digests, captures original print times and the verification origin,
+and drops the PDF column in a transaction. SQLite then reclaims space.
+Earlier downloads on the learner's device remain untouched.
+
 ## Data and trust boundaries
 
-The trusted local command generates structured submissions in memory and
-requests issuance explicitly. The service replays the original decision
-for that subject. The SQLite file in the ignored local directory holds
-a synthetic subject, decision reference, opaque status token, original
-metadata, PDF, checksums and state. No name or address is collected.
-Editing a title does not rewrite a record. Status and downloads both
-check the immutable metadata and file for accidental damage. These
-checksums are not signatures. The operator must trust the local database.
+The operator must trust the local database. Checksums detect accidental
+changes and provide no issuer signature. No real holder data is used.
 
 The HTTP server exposes no listing, write action, learner lookup, progress
 or grades. It makes no external calls and includes no analytics. It

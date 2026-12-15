@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 from academy import document_demo, documents
 from academy.completion import LIGHTHOUSE, Pilot
 from academy.completion_demo import Complete
+from academy.completion_view import Paper, RenderStatus
 from academy.documents import CheckRestored, Digest, Samples
 from academy.verification import VerificationServer
 
@@ -147,7 +148,7 @@ def test_AtomicReplacementAndRestore(tmp_path):
             registry.Download("demo")
 
 
-@pytest.mark.parametrize("change", ["details='{}'", "pdf=x'00'", "sha256='wrong'", "decision='other'"])
+@pytest.mark.parametrize("change", ["details='{}'", "subject='other'", "sha256='wrong'", "decision='other'"])
 def test_DamagedRecord(change):
     """Report no match if the stored bytes or immutable metadata disagree."""
 
@@ -164,22 +165,111 @@ def test_DamagedRecord(change):
             registry.Download("demo")
 
 
-def test_LegacySample():
-    """Read an existing bilingual record without changing its PDF or checksum."""
+def LegacyRecord(db, token, details, pdf):
+    """Set up the two historical layout versions without using any existing local registry."""
+
+    db.execute("""CREATE TABLE IF NOT EXISTS samples (
+        token TEXT PRIMARY KEY, subject TEXT NOT NULL, decision TEXT NOT NULL,
+        details TEXT NOT NULL, sha256 TEXT NOT NULL, pdf BLOB NOT NULL, checksum TEXT NOT NULL,
+        state TEXT NOT NULL)""")
+    digest = Digest(pdf)
+    payload = json.dumps(details)
+    checksum = documents.Checksum(token, "demo", "original", payload, digest)
+    db.execute("INSERT INTO samples VALUES (?, 'demo', 'original', ?, ?, ?, ?, 'active')",
+               (token, payload, digest, pdf, checksum))
+    db.commit()
+
+
+@pytest.mark.parametrize("localized", [True, False])
+def test_LegacySample(localized):
+    """Migrate both layouts while preserving downloads, status and the original embedded URL."""
 
     token = "z" * 43
-    pdf = b"%PDF-1.7 old %%EOF"
-    details = json.dumps(dict(title_en="Tide", title_ru="Прилив", issued="2026-12-15",
-                              content_version=1, assessment_version=1, revision=1))
-    digest = Digest(pdf)
-    checksum = documents.Checksum(token, "demo", "original", details, digest)
+    details = dict(issued="2026-12-15", content_version=1, assessment_version=1, revision=1)
+    details.update(dict(course_lang="ru", title="Прилив") if localized else dict(title_en="Tide", title_ru="Прилив"))
+    layout = dict(details, template=int(localized))
+    pdf = documents.RenderPdf(layout, ORIGIN + "/verify/" + token)
 
     with closing(sqlite3.connect(":memory:")) as db:
-        registry = Samples(db, Pilot(), ORIGIN)
-        db.execute("INSERT INTO samples VALUES (?, 'demo', 'original', ?, ?, ?, ?, 'active')",
-                   (token, details, digest, pdf, checksum))
+        LegacyRecord(db, token, details, pdf)
+        registry = Samples(db, Pilot(), "http://127.0.0.1:8123")
+        assert "pdf" not in {row[1] for row in db.execute("PRAGMA table_info(samples)")}
+        assert b"%PDF-" not in db.serialize()
         assert registry.Download("demo") == pdf
-        assert registry.Verify(token) == dict(json.loads(details), sha256=digest)
+        assert registry.Verify(token) == dict(details, sha256=Digest(pdf))
+
+
+@pytest.mark.parametrize("failure", ["checksum", "link", "dates"])
+def test_InvalidLegacyRecord(failure):
+    """Refuse a damaged migration without dropping the original column."""
+
+    token = "x" * 43
+    pdf = b"invalid" if failure == "link" else Stub({}, ORIGIN + "/verify/" + token)
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        LegacyRecord(db, token, {}, pdf)
+
+        if failure == "checksum":
+            db.execute("UPDATE samples SET sha256='broken'")
+            db.commit()
+
+        with pytest.raises(ValueError):
+            Samples(db, Pilot(), ORIGIN)
+
+        assert db.execute("SELECT pdf FROM samples").fetchone() == (pdf,)
+
+
+@pytest.mark.windows_acceptance
+def test_PrivateOverlayAndReprint(tmp_path):
+    """Share one layout between two learners and replay it after reopening the database."""
+
+    path = tmp_path / "synthetic.db"
+    course = Pilot()
+    first = Complete(course, "first", "ru")
+    second = Complete(course, "second", "ru")
+    labels = ("Ученик А", "Ученик Б")
+
+    with closing(sqlite3.connect(path)) as db, patch.object(documents, "RenderPdf", Stub):
+        registry = Samples(db, course, ORIGIN)
+        a = registry.Issue("first", first.decision_id, holder=labels[0], requested=True)
+        b = registry.Issue("second", second.decision_id, holder=labels[1], requested=True)
+        rows = [json.loads(row[0]) for row in db.execute("SELECT details FROM samples ORDER BY subject")]
+        assert rows[0]["template"] == rows[1]["template"]
+        assert [row["holder"] for row in rows] == list(labels)
+        assert b"%PDF-" not in db.serialize()
+        assert not any(row[2] == "BLOB" for row in db.execute("PRAGMA table_info(samples)"))
+        files = [registry.Download(subject) for subject in ("first", "second")]
+        assert files[0] != files[1]
+
+    with closing(sqlite3.connect(path)) as db:
+        registry = Samples(db, Pilot(), ORIGIN)
+
+        with patch.object(documents, "RenderPdf", side_effect=AssertionError):
+            for i, token in enumerate((a, b)):
+                status = registry.Verify(token)
+                assert status["sha256"] == Digest(files[i])
+                assert not ({"holder", "subject", "origin", "dates", "template"} & status.keys())
+                assert all(label not in RenderStatus(status) for label in labels)
+                sheet = Paper(rows[i], ORIGIN + "/verify/" + token)
+                assert labels[i] in sheet and labels[1 - i] not in sheet
+
+        with patch.object(documents, "RenderPdf", side_effect=Stub) as renderer:
+            assert registry.Download("first") == registry.Download("first") == files[0]
+            assert renderer.call_count == 2
+
+        with patch.object(documents, "RenderPdf", return_value=b"%PDF-1.7 changed %%EOF"), pytest.raises(ValueError):
+            registry.Download("first")
+
+        def Withdraw(record, url):
+            """Model a concurrent retirement while the renderer is still working."""
+
+            registry.Revoke("first", a)
+            return Stub(record, url)
+
+        with patch.object(documents, "RenderPdf", Withdraw), pytest.raises(ValueError):
+            registry.Download("first")
+
+        assert registry.Verify(a) is None and registry.Verify(b) is not None
 
 
 def test_LocalCommands(tmp_path, monkeypatch, capsys):
@@ -187,7 +277,7 @@ def test_LocalCommands(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(document_demo, "DIRECTORY", tmp_path)
     monkeypatch.setattr(documents, "RenderPdf", Stub)
-    monkeypatch.setattr(sys, "argv", ["document_demo", "issue", "--lang", "ru"])
+    monkeypatch.setattr(sys, "argv", ["document_demo", "issue", "--lang", "ru", "--with-holder"])
     document_demo.Main()
     document_demo.Run("download")
     original = (tmp_path / "sample.pdf").read_bytes()
@@ -198,6 +288,9 @@ def test_LocalCommands(tmp_path, monkeypatch, capsys):
 
     with pytest.raises(ValueError):
         document_demo.Run("download", lang="en")
+
+    with pytest.raises(ValueError):
+        document_demo.Run("download", with_holder=True)
 
     document_demo.Run("replace")
 
@@ -244,7 +337,7 @@ def test_FreshVerifier(lang, other, title):
         0, lambda token: registry.Verify(token), lambda: registry.Download("demo")
     ) as server:
         registry = Samples(db, service, server.origin)
-        token = registry.Issue("demo", decision, requested=True)
+        token = registry.Issue("demo", decision, requested=True, holder="Learner A" if lang == "en" else "Ученик А")
         url = server.origin + "/verify/" + token
         original = registry.Download("demo")
         assert url.encode() in original
@@ -264,6 +357,7 @@ def test_FreshVerifier(lang, other, title):
                 assert page.locator("html").get_attribute("lang") == lang
                 assert page.locator("h2").inner_text() == title
                 assert server.download_path not in page.content() and decision not in page.content()
+                assert "Learner A" not in page.content() and "Ученик А" not in page.content()
                 browser.close()
 
             replacement = registry.Replace("demo", decision, token, requested=True)
