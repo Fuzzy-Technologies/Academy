@@ -4,6 +4,7 @@ import json
 import os
 import re
 from contextlib import closing
+from email.message import Message
 from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from urllib.parse import quote
@@ -47,6 +48,30 @@ class PreviewConnection(HTTPSConnection):
             raise Mismatch("Unexpected preview request")
 
         return {"X-Academy-Preview": self._preview_pass}
+
+
+def CheckCookies(connection: HTTPConnection, headers: Message) -> None:
+    """Permit only the observed gateway cookie on pinned anonymous checks. Never replay it."""
+
+    cookies = headers.get_all("Set-Cookie", [])
+
+    if "Set-Cookie2" in headers:
+        raise Mismatch("Unexpected cookie header")
+
+    if not cookies:
+        return
+
+    if not isinstance(connection, PreviewConnection) or len(cookies) != 1:
+        raise Mismatch("Unexpected cookie header")
+
+    pattern = (
+        r"_yasc=[!#-+\--:<-\[\]-~]{1,2048};[ \t]*(?i:domain)=\.?" + re.escape(connection.host)
+        + r";[ \t]*(?i:path)=/;[ \t]*(?i:expires)=[A-Za-z]{3}, [0-9]{1,2}[ -][A-Za-z]{3}[ -][0-9]{4}"
+        r" [0-9]{2}:[0-9]{2}:[0-9]{2} GMT;[ \t]*(?i:samesite=none);[ \t]*(?i:secure)"
+    )
+
+    if not re.fullmatch(pattern, cookies[0]):
+        raise Mismatch("Unexpected cookie header")
 
 
 def Inventory(dist: Path) -> dict[str, Path]:
@@ -96,6 +121,9 @@ def CheckFile(connection: HTTPConnection, route: str, file: Path, *, private: bo
     connection.request("GET", route, headers=headers)
 
     with connection.getresponse() as reply:
+        if isinstance(connection, PreviewConnection):
+            CheckCookies(connection, reply.headers)
+
         directives = {part.strip().lower() for part in reply.headers.get("Cache-Control", "").split(",")}
 
         if private and "no-store" not in directives:
@@ -135,10 +163,11 @@ def Verify(connection: HTTPConnection, origin: str, dist: Path) -> tuple[int, in
                        headers={**headers, "Origin": origin, "Content-Type": "application/json"})
 
     with connection.getresponse() as reply:
+        CheckCookies(connection, reply.headers)
         data = reply.read(257)
 
         if (reply.status != 200 or reply.headers.get_content_type() != "application/json" or len(data) > 256
-                or reply.getheader("Set-Cookie") is not None or json.loads(data) != {"status": "disabled"}):
+                or json.loads(data) != {"status": "disabled"}):
             raise Mismatch("Checkout disabled state required")
 
     for route, file in sorted(files.items()):

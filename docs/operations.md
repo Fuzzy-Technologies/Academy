@@ -95,6 +95,9 @@ The delivery check requires an approved gateway. It verifies the HTTPS
 origin against an independently pinned gateway hostname before sending
 the temporary preview header. Both values and the pass stay private.
 The check uses the exact server build without a learner session.
+For each pinned HTTPS response it discards a single host-matched, secure
+gateway cookie if present. Any other cookie, including a second header,
+stops the check. No response cookies are sent back to the gateway.
 It checks the status first and stops unless checkout is
 disabled. It compares all public bytes and media types, including the root
 alias, and requires non-cacheable HTTP 403 responses for all restricted
