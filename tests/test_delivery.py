@@ -5,13 +5,24 @@ import socket
 import threading
 import unittest
 from contextlib import closing, contextmanager
+from email.message import Message
 from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from academy.build import DIST
-from academy.delivery import RESTRICTED, CheckFile, Inventory, Mismatch, PreviewConnection, Restricted, Stage, Verify
+from academy.delivery import (
+    RESTRICTED,
+    CheckCookies,
+    CheckFile,
+    Inventory,
+    Mismatch,
+    PreviewConnection,
+    Restricted,
+    Stage,
+    Verify,
+)
 from academy.maintenance import Export, Revoke
 from academy.serve import Create, Handler
 from academy.store import SQLite
@@ -19,6 +30,7 @@ from academy.store import SQLite
 HOST = "demo.apigw.yandexcloud.net"
 ORIGIN = "https://" + HOST
 PASS = hashlib.sha256(b"synthetic preview").hexdigest()
+EDGE = f"_yasc=synthetic; Domain=.{HOST}; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; SameSite=None; Secure"
 
 
 @contextmanager
@@ -140,6 +152,38 @@ class DeliveryTests(unittest.TestCase):
 
             connect.assert_not_called()
 
+    def test_AnonymousCookies(self):
+        """Reject extra state even alongside the expected gateway header."""
+
+        with closing(PreviewConnection(ORIGIN, HOST, PASS)) as connection:
+            CheckCookies(connection, Message())
+
+            for value in (EDGE, EDGE.replace("." + HOST, HOST)):
+                headers = Message()
+                headers["Set-Cookie"] = value
+                CheckCookies(connection, headers)
+
+                with self.assertRaises(Mismatch):
+                    CheckCookies(HTTPConnection("localhost"), headers)
+
+            for values in ([""], ["session=synthetic"], [EDGE, EDGE], [EDGE, "session=synthetic"],
+                           [EDGE + ", session=synthetic"], [EDGE.replace(HOST, "apigw.yandexcloud.net")],
+                           [EDGE.replace("_yasc", "session")], [EDGE.removesuffix("; Secure")],
+                           [EDGE.replace("Path=/", "Path=/api")], [EDGE + "; Path=/"]):
+                headers = Message()
+
+                for value in values:
+                    headers["Set-Cookie"] = value
+
+                with self.assertRaises(Mismatch):
+                    CheckCookies(connection, headers)
+
+            headers = Message()
+            headers["Set-Cookie2"] = EDGE
+
+            with self.assertRaises(Mismatch):
+                CheckCookies(connection, headers)
+
     def test_PinnedPreview(self):
         """Check all headers in memory against a loopback fixture and stop at the first redirect."""
 
@@ -147,6 +191,7 @@ class DeliveryTests(unittest.TestCase):
             server.app.origin = ORIGIN
             server.app.merchant = None
             seen = []
+            extra = set()
             finish = Handler.end_headers
 
             def Connect(connection):
@@ -159,11 +204,22 @@ class DeliveryTests(unittest.TestCase):
 
                 seen.append(handler.headers.get_all("X-Academy-Preview") == [PASS] and
                             handler.headers.get("Host") == HOST and not handler.headers.get("Cookie"))
+                handler.send_header("Set-Cookie", EDGE)
+
+                if handler.path in extra:
+                    handler.send_header("Set-Cookie", "session=synthetic")
+
                 finish(handler)
 
             with patch.object(HTTPSConnection, "connect", Connect), patch.object(Handler, "end_headers", Observe):
                 public, restricted = Stage(ORIGIN, gateway_host=HOST, preview_pass=PASS)
                 self.assertEqual(seen, [True] * (1 + public + restricted))
+                extra.add("/")
+
+                with self.assertRaises(Mismatch):
+                    Stage(ORIGIN, gateway_host=HOST, preview_pass=PASS)
+
+                extra.clear()
                 seen.clear()
 
                 with patch("academy.delivery.Inventory", return_value={"/success": server.files["/"]}):
