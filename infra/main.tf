@@ -30,8 +30,10 @@ variable "origin" {
   type    = string
   default = "https://unconfigured.invalid"
   validation {
-    condition     = can(regex("^https://([a-z0-9-]+[.])+[a-z]+$", var.origin))
-    error_message = "Expected an exact HTTPS test origin without trailing slash."
+    condition = var.origin == "https://unconfigured.invalid" || can(regex(
+      "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]){1,2}apigw[.]yandexcloud[.]net$", var.origin
+    ))
+    error_message = "Expected the exact HTTPS origin of the isolated test gateway."
   }
 }
 
@@ -193,7 +195,7 @@ resource "yandex_function" "api" {
   lifecycle {
     precondition {
       condition = !local.checkout || (
-        can(regex("^https://[a-z0-9-]+([.][a-z0-9-]+)?[.]apigw[.]yandexcloud[.]net$", var.origin)) &&
+        var.origin != "https://unconfigured.invalid" &&
         can(regex("^[a-f0-9]{64}$", var.order_digest)) &&
         can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", var.order_start)) &&
         try(timecmp(var.order_start, timeadd(plantimestamp(), "15m")) <= 0 &&
@@ -254,6 +256,11 @@ locals {
       payload_format_version = "1.0"
     }
   }
+  api_paths = {
+    for path, methods in jsondecode(file("${local.site}/gateway.json")) :
+    path => { for method in methods : method => local.api_operation }
+    if local.mail_enabled || !can(regex("/(mail|verify|unlink)$", path))
+  }
   static_paths = { for name in setunion(fileset("${local.site}/public", "**"), toset([""])) :
     "/${name}" => {
       get = {
@@ -278,15 +285,7 @@ resource "yandex_api_gateway" "test" {
   spec = jsonencode({
     openapi = "3.0.0"
     info    = { title = "Academy test", version = "0.1.0" }
-    paths = merge(local.static_paths, {
-      "/api/{path+}" = {
-        parameters = [{ name = "path", in = "path", required = true, schema = { type = "string" } }]
-        get        = local.api_operation
-        post       = local.api_operation
-      }
-      "/success" = { get = local.api_operation, post = local.api_operation }
-      "/fail"    = { get = local.api_operation, post = local.api_operation }
-    })
+    paths   = merge(local.static_paths, local.api_paths)
   })
   depends_on = [yandex_storage_object.file, yandex_function_iam_binding.invoke]
 }

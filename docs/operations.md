@@ -73,6 +73,34 @@ The GitHub repository hosts the code and CI. It does not host the commercial ser
   keys, progress, order records or application backups there. The Academy build
   and runtime need no credentials for that store.
 
+## Course 0 delivery acceptance
+
+Use the accepted server build as the reference. Keep its public files,
+private materials and server configuration together. The static practice
+export has no access boundary and cannot serve as this reference.
+
+```sh
+python -m academy.build
+python -m academy.package
+python -m unittest discover -s tests -p test_delivery.py -v
+```
+
+These tests use a temporary loopback store. They check every public route
+and the 13 restricted files with checkout disabled. With the local simulator
+they verify denial before and during a purchase, exact delivery to the buyer,
+denial to a fresh client and denial after revocation.
+
+For an already approved isolated test gateway, run
+`python -m academy.delivery` from the exact release checkout with the
+original build and `ACADEMY_TEST_ORIGIN` set privately to its HTTPS origin.
+The command checks the anonymous status first and stops unless checkout is
+disabled. It compares all public bytes and media types, including the root
+alias, and requires non-cacheable HTTP 403 responses for all restricted
+files. It never follows redirects, creates an order or supplies credentials.
+Record only the revision and aggregate result. A local pass cannot establish
+hosted delivery. This check also does not verify bucket permissions, an
+authenticated hosted grant or provider notifications.
+
 ## Validation boundary
 
 Pull requests only validate the configuration with both backends disabled.
@@ -80,6 +108,31 @@ They do not provision resources, read cloud state, upload private artifacts
 or use cloud identities. Keep all live parameters and operator procedures
 outside the repository. Never attach credentials or raw logs to a PR.
 The synthetic demo is independent of every cloud environment.
+
+Run `python -m academy.build` and `python -m academy.package` together before
+validating the stage. Packaging writes `build/gateway.json` next to the function
+archive, outside both content trees. It lists exact HTTP methods and paths.
+Only the synthetic Course 0 has checkout routes. Free courses retain status
+and exam submission. Restricted files use individual GET routes through the
+function. The local simulator stays on loopback. Terraform omits the three
+mail operations when the sender is disabled.
+
+The initial placeholder origin is valid only with checkout disabled. Before
+testing the locked site, set the exact HTTPS origin from the dedicated
+gateway's domain output and independently verify the gateway identity.
+The hostname check alone cannot distinguish another gateway in the same
+region. Stop before enabling a merchant if the approved stage and the
+observed gateway differ. No custom domain, path, port or trailing slash
+is supported. A browser
+return through `/success` or `/fail` redirects to the application. Only a
+verified form POST to `/api/result` confirms the pending order. This endpoint
+does not need a browser session.
+
+Use `python -m pytest -q tests/test_cloud.py` for the offline envelope check.
+It verifies the disabled state, signed notification, order transition and
+restricted read with synthetic records. It cannot verify the deployed gateway,
+identity bindings or merchant delivery. Check each separately before claiming
+an external result. Keep both logging switches disabled during this trial.
 
 Both roots pin the same provider packages for Linux and Windows on x86-64.
 Use `terraform init -backend=false -lockfile=readonly` and `terraform validate`

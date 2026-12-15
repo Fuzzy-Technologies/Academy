@@ -294,6 +294,8 @@ html[lang=en] :is(.info-footer,.storage-strip) > [lang=ru],
 .information p {margin-block:.85rem 1rem}
 .information p a {text-decoration:underline;text-underline-offset:3px}
 .information .btn {margin-top:1.4rem}
+/* Let native fragment navigation handle font reflow without a second scroll adjustment. */
+html[data-document=privacy]:has(#email-consent:target) {overflow-anchor:none}
 .information #email-consent {
   margin-top:2rem;padding:clamp(.9rem,3vw,1.5rem);scroll-margin-top:1rem;
   background:var(--panel);border:1px solid var(--border-soft);border-left:3px solid var(--cyan);border-radius:6px
