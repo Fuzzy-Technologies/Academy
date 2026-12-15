@@ -46,6 +46,9 @@ def SyntheticRelease():
         "source/courses/zero/beacon.json": b"{}",
     }
 
+    for name in ("preview", "traffic", "gateway-binding", "versions"):
+        objects[f"source/infra/{name}.tf"] = b"# synthetic"
+
     for name in scripts:
         objects["source/" + name] = scripts[name]
 

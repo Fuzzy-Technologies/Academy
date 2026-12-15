@@ -1,3 +1,10 @@
+variable "seal_preview" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Keep the approved gateway closed with an expired pass and no checkout bindings."
+}
+
 variable "preview_digest" {
   type        = string
   description = "SHA-256 of a separate random preview pass. Never supply the pass itself."
@@ -30,7 +37,9 @@ resource "yandex_function" "preview" {
   memory            = 128
   concurrency       = 1
   execution_timeout = "3"
-  user_hash         = filesha256("${local.site}/authorizer.zip")
+  user_hash = sha256(jsonencode([
+    filesha256("${local.site}/authorizer.zip"), var.preview_digest, var.preview_start, var.preview_end
+  ]))
   environment = {
     ACADEMY_PREVIEW_DIGEST = var.preview_digest
     ACADEMY_PREVIEW_START  = var.preview_start
@@ -50,10 +59,12 @@ resource "yandex_function" "preview" {
         ]) &&
         timecmp(var.preview_start, var.preview_end) < 0 &&
         timecmp(var.preview_end, timeadd(var.preview_start, "45m")) <= 0 &&
-        timecmp(plantimestamp(), var.preview_end) < 0 &&
+        (var.seal_preview ? (
+          local.bound_gateway && !local.checkout && timecmp(var.preview_end, plantimestamp()) <= 0
+        ) : timecmp(plantimestamp(), var.preview_end) < 0) &&
         timecmp(var.preview_start, timeadd(plantimestamp(), "45m")) <= 0, false
       )
-      error_message = "A current or imminent UTC preview window of at most 45 minutes is required."
+      error_message = "Use a UTC window of at most 45 minutes. Sealing requires a bound gateway, an expired window and disabled checkout."
     }
     postcondition {
       condition     = try(trimspace(self.id) != "", false)

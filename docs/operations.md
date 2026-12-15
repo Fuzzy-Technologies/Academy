@@ -194,6 +194,14 @@ static assets and browser returns. The pass is 32 independent random bytes
 encoded as lowercase hexadecimal. Its SHA-256 digest and UTC start and end
 are the authorizer's only configuration. The end is exclusive and at most
 45 minutes after the start. The gateway omits the decision cache TTL.
+Any order window must fit entirely inside this interval.
+
+For a closed configuration, `seal_preview` requires a bound gateway, an
+expired window and disabled checkout. This permits shutdown after expiry
+without issuing another pass. A sealed configuration may refer to a stopped
+gateway. It is not a spending limit. Confirm the active function versions,
+missing payment bindings and absence of temporary table grants separately.
+The preview API still needs its ordinary database and material permissions.
 The authorizer package contains only the standalone handler. It has no
 application data, execution identity, secret bindings or storage mounts.
 The API discards the preview header before calling application logic.

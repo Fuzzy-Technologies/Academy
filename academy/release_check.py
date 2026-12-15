@@ -221,6 +221,16 @@ def CheckRelease(files: dict[str, bytes]) -> None:
                                              "objects/function.zip", "source/infra/requirements.txt")):
         raise ValueError("Missing recovery inputs")
 
+    for name in ("preview", "traffic", "gateway-binding", "versions"):
+        if not files.get(f"source/infra/{name}.tf"):
+            raise ValueError("Missing pilot infrastructure")
+
+    restricted = {name.split("/")[-1].casefold() for name in files if name.startswith("objects/paid/")}
+
+    for name in files:
+        if name.startswith("objects/public/") and name.split("/")[-1].casefold() in restricted:
+            raise ValueError("Restricted object name in the public build")
+
     CheckPublic(files)
     config = Decode(files["objects/server.json"])
     courses = config.get("courses")

@@ -245,14 +245,20 @@ resource "yandex_function" "api" {
   concurrency        = 1
   execution_timeout  = "15"
   service_account_id = yandex_iam_service_account.app["api"].id
-  user_hash          = filesha256("${local.site}/function.zip")
+  user_hash = sha256(jsonencode([
+    filesha256("${local.site}/function.zip"), var.origin, local.checkout,
+    local.checkout ? [var.secret_id, var.secret_version_id, var.order_start, var.order_digest] : [],
+    local.mail_enabled ? var.recovery_sender : ""
+  ]))
   lifecycle {
     precondition {
       condition = !local.checkout || (
         var.origin != "https://unconfigured.invalid" &&
         can(regex("^[a-f0-9]{64}$", var.order_digest)) &&
         can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", var.order_start)) &&
-        try(timecmp(var.order_start, timeadd(plantimestamp(), "15m")) <= 0 &&
+        try(timecmp(var.preview_start, var.order_start) <= 0 &&
+          timecmp(timeadd(var.order_start, "15m"), var.preview_end) <= 0 &&
+          timecmp(var.order_start, timeadd(plantimestamp(), "15m")) <= 0 &&
         timecmp(plantimestamp(), timeadd(var.order_start, "15m")) < 0, false)
       )
       error_message = "Test checkout requires the isolated gateway, an invitation digest and a current UTC window."

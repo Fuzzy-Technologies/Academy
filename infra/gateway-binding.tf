@@ -27,7 +27,8 @@ data "yandex_api_gateway" "approved" {
     postcondition {
       condition = try(
         self.id == var.stage_gateway_id && self.folder_id == data.yandex_resourcemanager_folder.stage.id &&
-        self.name == "academy-test" && lower(self.status) == "active" &&
+        self.name == "academy-test" &&
+        (lower(self.status) == "active" || (var.seal_preview && lower(self.status) == "stopped")) &&
         "https://${self.domain}" == var.origin, false
       )
       error_message = "The approved active gateway must match the test folder, name, ID and exact HTTPS origin."

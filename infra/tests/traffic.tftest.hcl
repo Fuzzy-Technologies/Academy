@@ -19,9 +19,6 @@ mock_provider "yandex" {
   mock_resource "yandex_function" {
     defaults = { id = "testfunction" }
   }
-  mock_resource "yandex_iam_service_account" {
-    defaults = { id = "testidentity" }
-  }
   mock_resource "yandex_sws_advanced_rate_limiter_profile" {
     defaults = { id = "testlimit" }
   }
@@ -34,6 +31,18 @@ override_resource {
   override_during = plan
   target          = yandex_function.preview
   values          = { id = "gatekeeper" }
+}
+
+override_resource {
+  override_during = plan
+  target          = yandex_iam_service_account.app["api"]
+  values          = { id = "testapi" }
+}
+
+override_resource {
+  override_during = plan
+  target          = yandex_iam_service_account.app["gateway"]
+  values          = { id = "testgatewayidentity" }
 }
 
 variables {
@@ -58,7 +67,7 @@ run "private_preview" {
         preview = {
           type = "apiKey", in = "header", name = "X-Academy-Preview"
           "x-yc-apigateway-authorizer" = {
-            type = "function", function_id = "gatekeeper", service_account_id = "testidentity"
+            type = "function", function_id = "gatekeeper", service_account_id = "testgatewayidentity"
           }
         }
       } &&
@@ -74,7 +83,14 @@ run "private_preview" {
       length(yandex_function.preview.mounts) == 0 && length(yandex_function.preview.secrets) == 0 &&
       one(yandex_function.preview.log_options).disabled && one(yandex_api_gateway.test.log_options).disabled &&
       one(yandex_function.api.log_options).disabled &&
-      yandex_function.preview.user_hash == filesha256("${local.site}/authorizer.zip") &&
+      yandex_function.preview.user_hash == sha256(jsonencode([
+        filesha256("${local.site}/authorizer.zip"), var.preview_digest, var.preview_start, var.preview_end
+      ])) &&
+      yandex_function.api.service_account_id == "testapi" &&
+      one(yandex_function_iam_binding.invoke.members) == "serviceAccount:testgatewayidentity" &&
+      one(yandex_storage_bucket_iam_binding.read["public"].members) == "serviceAccount:testgatewayidentity" &&
+      one(yandex_storage_bucket_iam_binding.read["paid"].members) == "serviceAccount:testapi" &&
+      one(yandex_kms_symmetric_key_iam_binding.decrypt.members) == "serviceAccount:testapi" &&
       keys(yandex_function.preview.environment) == tolist(["ACADEMY_PREVIEW_DIGEST", "ACADEMY_PREVIEW_END", "ACADEMY_PREVIEW_START"]) &&
       yandex_function_iam_binding.preview.function_id == "gatekeeper" &&
       yandex_function_iam_binding.preview.role == "functions.functionInvoker" &&
@@ -186,6 +202,53 @@ run "reject_shared_invitation" {
     preview_digest    = sha256("synthetic")
   }
   expect_failures = [var.preview_digest]
+}
+
+run "sealed_after_expiry" {
+  command = plan
+  variables {
+    seal_preview  = true
+    preview_start = "2000-01-01T00:00:00Z"
+    preview_end   = "2000-01-01T00:45:00Z"
+  }
+  override_data {
+    target = data.yandex_api_gateway.approved
+    values = { id = "testgateway", domain = "fixture.apigw.yandexcloud.net", status = "STOPPED" }
+  }
+  assert {
+    condition = (
+      yandex_function.api.environment["ACADEMY_CHECKOUT"] == "disabled" &&
+      length(yandex_function.api.secrets) == 0 && length(data.yandex_lockbox_secret.test) == 0 &&
+      length(yandex_lockbox_secret_iam_binding.read) == 0 &&
+      !contains(keys(local.api_paths), "/api/result") &&
+      timecmp(yandex_function.preview.environment["ACADEMY_PREVIEW_END"], plantimestamp()) <= 0
+    )
+    error_message = "Closing the preview must not reopen an expired pass or retain payment access."
+  }
+}
+
+run "reject_sealed_live_window" {
+  command = plan
+  variables { seal_preview = true }
+  expect_failures = [yandex_function.preview]
+}
+
+run "reject_sealed_checkout" {
+  command = plan
+  variables {
+    seal_preview      = true
+    secret_version_id = "fixture"
+  }
+  expect_failures = [yandex_function.preview]
+}
+
+run "reject_order_outliving_preview" {
+  command = plan
+  variables {
+    secret_version_id = "fixture"
+    preview_end       = timeadd(timestamp(), "10m")
+  }
+  expect_failures = [yandex_function.api]
 }
 
 run "reject_expired_preview" {
