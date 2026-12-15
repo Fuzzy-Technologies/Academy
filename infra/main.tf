@@ -15,11 +15,20 @@ variable "folder_id" {
     error_message = "Supply the explicit ID of the isolated Academy test folder."
   }
 }
-variable "secret_id" { type = string }
+variable "secret_id" {
+  type     = string
+  default  = ""
+  nullable = false
+}
 variable "secret_version_id" {
   type        = string
   description = "Leave empty to deploy a locked preview without merchant credentials."
   default     = ""
+  nullable    = false
+  validation {
+    condition     = var.secret_version_id == "" || (local.bound_gateway && trimspace(var.secret_id) != "")
+    error_message = "Test checkout requires the existing gateway and the dedicated test secret."
+  }
 }
 variable "order_start" {
   type        = string
@@ -46,6 +55,7 @@ variable "origin" {
   type      = string
   default   = "https://unconfigured.invalid"
   sensitive = true
+  nullable  = false
   validation {
     condition = var.origin == "https://unconfigured.invalid" || can(regex(
       "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]){1,2}apigw[.]yandexcloud[.]net$", var.origin
@@ -91,7 +101,7 @@ resource "yandex_iam_service_account" "app" {
 }
 
 locals {
-  checkout     = var.secret_version_id != ""
+  checkout     = local.bound_gateway && var.secret_version_id != ""
   mail_enabled = local.checkout && var.recovery_sender != ""
   site         = "${path.module}/../build"
   reader       = { public = "gateway", paid = "api" }
@@ -147,7 +157,17 @@ resource "yandex_storage_bucket" "content" {
 }
 
 resource "yandex_storage_object" "file" {
-  for_each     = local.files
+  for_each = local.files
+  lifecycle {
+    precondition {
+      condition = each.value.scope != "public" || (
+        !contains(["preview.js", "server.json", "gateway.json", "function.zip", "authorizer.zip"], lower(basename(each.value.name))) &&
+        !can(regex("(^|/)(practice|api)(/|$)", lower(each.value.name))) &&
+        !contains(local.private_names, lower(basename(each.value.name)))
+      )
+      error_message = "The public build contains a restricted name, reserved directory or static preview artifact."
+    }
+  }
   bucket       = yandex_storage_bucket.content[each.value.scope].bucket
   key          = each.value.name
   source       = "${local.site}/${each.key}"
@@ -198,8 +218,9 @@ resource "yandex_ydb_database_iam_binding" "connect" {
 
 # Metadata only. Never read a payload data source from Terraform.
 data "yandex_lockbox_secret" "test" {
+  count      = local.checkout ? 1 : 0
   secret_id  = var.secret_id
-  depends_on = [data.yandex_resourcemanager_folder.stage]
+  depends_on = [data.yandex_api_gateway.approved]
 }
 
 resource "yandex_lockbox_secret_iam_binding" "read" {
@@ -209,7 +230,7 @@ resource "yandex_lockbox_secret_iam_binding" "read" {
   members   = [local.api]
   lifecycle {
     precondition {
-      condition     = data.yandex_lockbox_secret.test.folder_id == var.folder_id && data.yandex_lockbox_secret.test.name == "academy-robokassa-test"
+      condition     = data.yandex_lockbox_secret.test[0].folder_id == var.folder_id && data.yandex_lockbox_secret.test[0].name == "academy-robokassa-test"
       error_message = "Use only the dedicated Academy test secret from bootstrap."
     }
   }
@@ -318,6 +339,12 @@ resource "yandex_api_gateway" "test" {
   folder_id = data.yandex_resourcemanager_folder.stage.id
   name      = "academy-test"
   lifecycle {
+    postcondition {
+      condition = !local.bound_gateway || (
+        self.id == var.stage_gateway_id && "https://${self.domain}" == var.origin
+      )
+      error_message = "Keep the approved gateway when configuring the stage origin."
+    }
     precondition {
       condition = (
         length(setintersection(keys(local.static_paths), local.checkout_paths)) == 0 &&
@@ -352,6 +379,10 @@ resource "yandex_api_gateway" "test" {
 
 output "test_domain" {
   value     = yandex_api_gateway.test.domain
+  sensitive = true
+}
+output "test_gateway_id" {
+  value     = yandex_api_gateway.test.id
   sensitive = true
 }
 output "api_identity" { value = yandex_iam_service_account.app["api"].id }

@@ -137,7 +137,11 @@ function packages, outside both content trees. It lists exact HTTP methods and p
 Only the synthetic Course 0 has checkout routes. Free courses retain status
 and exam submission. Restricted files use individual GET routes through the
 function. The local simulator stays on loopback. Terraform omits the three
-mail operations when the sender is disabled.
+mail operations when the sender is disabled. The public object check
+rejects reserved API and practice paths, private build metadata, the
+preview script and filenames present anywhere in the paid tree. Keep
+the delivery inventory check as well. A filename check cannot detect
+a renamed copy of a private document.
 
 After backend-free initialization, run `terraform test` in each root.
 The scope suites use a mock provider and plan-only runs with synthetic
@@ -148,12 +152,14 @@ the gateway and both profiles with checkout disabled and enabled. It
 rejects missing profiles, broad source ranges, invalid windows, missing
 preview authorization and a shared digest for preview and checkout.
 
-The initial placeholder origin is valid only with checkout disabled. Before
-testing the locked site, set the exact HTTPS origin from the dedicated
-gateway's domain output and independently verify the gateway identity.
-The hostname check alone cannot distinguish another gateway in the same
-region. Stop before enabling a merchant if the approved stage and the
-observed gateway differ. No custom domain, path, port or trailing slash
+Only initial creation uses the placeholder origin and an empty gateway
+ID. Checkout stays disabled. Neither this step nor a configured preview
+reads merchant secret metadata. A configured origin requires the approved
+`stage_gateway_id` and the exact HTTPS origin derived from `test_domain`.
+The gateway suite checks that the active gateway resolved by name in the
+verified folder matches both the supplied ID and the resource in state.
+The ID must already be known during planning. Stop if a new or replacement
+gateway would be required. No custom domain, path, port or trailing slash
 is supported. During test checkout a browser return through `/success` or
 `/fail` redirects to the application. Only a
 verified form POST to `/api/result` confirms the pending order. This endpoint

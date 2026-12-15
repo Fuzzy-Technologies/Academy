@@ -10,6 +10,12 @@ mock_provider "yandex" {
   mock_data "yandex_lockbox_secret" {
     defaults = { folder_id = "demofolder", name = "academy-robokassa-test" }
   }
+  mock_data "yandex_api_gateway" {
+    defaults = { id = "testgateway", status = "active", domain = "fixture.apigw.yandexcloud.net" }
+  }
+  mock_resource "yandex_api_gateway" {
+    defaults = { id = "testgateway", domain = "fixture.apigw.yandexcloud.net" }
+  }
   mock_resource "yandex_function" {
     defaults = { id = "testfunction" }
   }
@@ -35,6 +41,7 @@ variables {
   folder_id        = "demofolder"
   secret_id        = "fixture"
   stage_ipv4       = "192.0.2.10"
+  stage_gateway_id = "testgateway"
   origin           = "https://fixture.apigw.yandexcloud.net"
   order_digest     = sha256("synthetic")
   order_start      = timestamp()
