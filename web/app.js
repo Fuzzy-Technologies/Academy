@@ -623,6 +623,32 @@ async function exam(s,base,id) {
     }
   };
 }
+// A language or route change during startup must share both reads and their retry budget.
+let catalogLoad;
+function loadCatalog() {
+  async function read(path,retry=true) {
+    let response;
+    try {
+      response = await fetch(path,{cache:'no-store'});
+      if (response.ok) {
+        const items = await response.json();
+        if (!Array.isArray(items)) throw Error('Expected a catalog list');
+        return items;
+      }
+    } catch (error) {
+      // Fetch rejects interrupted reads with TypeError. Malformed JSON is a SyntaxError.
+      if (!retry || !(error instanceof TypeError)) throw error;
+      return read(path,false);
+    }
+    if (retry && response.status===503) return read(path,false);
+    throw Error('Catalog unavailable');
+  }
+  return Promise.all([read('/catalog.json'),read('/upcoming.json')]);
+}
+function loadError(text) {
+  main.innerHTML = notice(text)+simple(t('Reload','Обновить'),'reload');
+  $('#reload').onclick = () => location.reload();
+}
 async function render({languageChange = false} = {}) {
   const id = ++generation;
   if (!languageChange) purchaseView = {};
@@ -650,9 +676,17 @@ async function render({languageChange = false} = {}) {
     };
   }
   if (!courses) {
-    [courses,upcoming] = await Promise.all(['/catalog.json','/upcoming.json'].map(async url=>(await get(url)).json()));
+    catalogLoad ??= loadCatalog();
+    try {
+      const lists = await catalogLoad;
+      if (id !== generation) return;
+      [courses,upcoming] = lists;
+    } catch {
+      if (id === generation) loadError(t('Could not load the catalog. Check your connection and reload.',
+        'Каталог не загрузился. Проверьте соединение и обновите страницу.'));
+      return;
+    }
   }
-  if (id !== generation) return;
   if (['#success','#fail'].includes(location.hash)) {
     const back = academySession.getItem('returnTo') || '#catalog';
     if (location.hash === '#fail') academySession.setItem('failed',back.slice(1).split('/')[0]);
@@ -772,9 +806,7 @@ async function render({languageChange = false} = {}) {
   else await exam(current,base,id);
 }
 addEventListener('unhandledrejection', () => {
-  main.innerHTML = notice(t('Could not load this step. Check your connection and reload.','Шаг не загрузился. Проверьте соединение и обновите страницу.'))+
-    simple(t('Reload','Обновить'),'reload');
-  $('#reload').onclick = () => location.reload();
+  loadError(t('Could not load this step. Check your connection and reload.','Шаг не загрузился. Проверьте соединение и обновите страницу.'));
 });
 addEventListener('hashchange',render);
 render();
