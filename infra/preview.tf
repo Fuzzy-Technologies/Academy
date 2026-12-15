@@ -67,7 +67,7 @@ resource "yandex_function" "preview" {
       error_message = "Use a UTC window of at most 45 minutes. Sealing requires a bound gateway, an expired window and disabled checkout."
     }
     postcondition {
-      condition     = try(trimspace(self.id) != "", false)
+      condition     = try(trimspace(self.id) != "" && !contains(["", "0"], trimspace(self.version)), false)
       error_message = "The gateway requires a private preview authorizer."
     }
   }

@@ -236,6 +236,23 @@ resource "yandex_lockbox_secret_iam_binding" "read" {
   }
 }
 
+locals {
+  # Cloud Functions rejects empty values even if the corresponding feature is disabled.
+  api_environment = merge(
+    {
+      ACADEMY_YDB              = yandex_ydb_database_serverless.rights.ydb_full_endpoint
+      ACADEMY_ORIGIN           = var.origin
+      ACADEMY_CHECKOUT         = local.checkout ? "robokassa-test" : "disabled"
+      YDB_METADATA_CREDENTIALS = "1"
+    },
+    local.checkout ? {
+      ACADEMY_ORDER_START  = var.order_start
+      ACADEMY_ORDER_DIGEST = var.order_digest
+    } : {},
+    local.mail_enabled ? { ACADEMY_SENDER = var.recovery_sender } : {}
+  )
+}
+
 resource "yandex_function" "api" {
   folder_id          = data.yandex_resourcemanager_folder.stage.id
   name               = "academy-test-api"
@@ -246,9 +263,8 @@ resource "yandex_function" "api" {
   execution_timeout  = "15"
   service_account_id = yandex_iam_service_account.app["api"].id
   user_hash = sha256(jsonencode([
-    filesha256("${local.site}/function.zip"), var.origin, local.checkout,
-    local.checkout ? [var.secret_id, var.secret_version_id, var.order_start, var.order_digest] : [],
-    local.mail_enabled ? var.recovery_sender : ""
+    filesha256("${local.site}/function.zip"), local.api_environment,
+    local.checkout ? [var.secret_id, var.secret_version_id] : []
   ]))
   lifecycle {
     precondition {
@@ -263,16 +279,12 @@ resource "yandex_function" "api" {
       )
       error_message = "Test checkout requires the isolated gateway, an invitation digest and a current UTC window."
     }
+    postcondition {
+      condition     = try(!contains(["", "0"], trimspace(self.version)), false)
+      error_message = "The API must have a published function version before it can serve traffic."
+    }
   }
-  environment = {
-    ACADEMY_ORDER_START      = local.checkout ? var.order_start : ""
-    ACADEMY_ORDER_DIGEST     = local.checkout ? var.order_digest : ""
-    ACADEMY_YDB              = yandex_ydb_database_serverless.rights.ydb_full_endpoint
-    ACADEMY_ORIGIN           = var.origin
-    ACADEMY_CHECKOUT         = local.checkout ? "robokassa-test" : "disabled"
-    ACADEMY_SENDER           = local.mail_enabled ? var.recovery_sender : ""
-    YDB_METADATA_CREDENTIALS = "1"
-  }
+  environment = local.api_environment
   content {
     zip_filename = "${local.site}/function.zip"
   }
@@ -297,7 +309,10 @@ resource "yandex_function" "api" {
   log_options {
     disabled = true
   }
-  depends_on = [yandex_lockbox_secret_iam_binding.read, yandex_storage_bucket_iam_binding.read, yandex_ydb_table.records, yandex_kms_symmetric_key_iam_binding.decrypt]
+  depends_on = [
+    yandex_lockbox_secret_iam_binding.read, yandex_storage_bucket_iam_binding.read,
+    yandex_ydb_table.records, yandex_ydb_database_iam_binding.connect, yandex_kms_symmetric_key_iam_binding.decrypt
+  ]
 }
 
 resource "yandex_function_iam_binding" "invoke" {
