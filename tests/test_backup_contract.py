@@ -30,22 +30,21 @@ def Packet():
 
 
 def test_OfflineGateway(tmp_path):
-    """Validate current and legacy releases and compare the real route generator when available."""
+    """Require the route manifest regardless of which files mention its name."""
 
     files = SyntheticRelease()
     files["source/infra/.terraform.lock.hcl"] = b"# synthetic"
     CheckRelease(files)
 
-    if hasattr(package, "StageRoutes"):
-        paid = tmp_path / "paid"
-        (paid / "zero").mkdir(parents=True)
+    paid = tmp_path / "paid"
+    (paid / "zero").mkdir(parents=True)
 
-        for path, content in files.items():
-            if path.startswith("objects/paid/"):
-                (paid / path.removeprefix("objects/paid/")).write_bytes(content)
+    for path, content in files.items():
+        if path.startswith("objects/paid/"):
+            (paid / path.removeprefix("objects/paid/")).write_bytes(content)
 
-        courses = Decode(files["objects/public/catalog.json"])
-        assert package.StageRoutes(courses, paid) == Decode(files["objects/gateway.json"])
+    courses = Decode(files["objects/public/catalog.json"])
+    assert package.StageRoutes(courses, paid) == Decode(files["objects/gateway.json"])
 
     files.pop("objects/gateway.json")
 
@@ -53,8 +52,6 @@ def test_OfflineGateway(tmp_path):
         CheckRelease(files)
 
     files["source/infra/main.tf"] = b"# legacy"
-    CheckRelease(files)
-    files["source/academy/package.py"] = b"# gateway.json"
 
     with pytest.raises(ValueError, match="gateway"):
         CheckRelease(files)
@@ -93,8 +90,7 @@ def test_PilotGatewayShape(tmp_path):
     routes["/api/open/status"] = routes["/api/open/exam"] = ["post"]
     files["objects/gateway.json"] = Encode(routes)
 
-    if hasattr(package, "StageRoutes"):
-        assert package.StageRoutes(config["courses"], paid) == routes
+    assert package.StageRoutes(config["courses"], paid) == routes
 
     with ZipFile(io.BytesIO(files["objects/function.zip"])) as bundle:
         members = {name: bundle.read(name) for name in bundle.namelist()}

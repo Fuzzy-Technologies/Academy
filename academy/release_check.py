@@ -158,10 +158,6 @@ def CheckGateway(files: dict[str, bytes], courses: list[dict], expected: set[str
 
     gateway = files.get("objects/gateway.json")
 
-    if gateway is None and not any(b"gateway.json" in files.get(path, b"")
-                                   for path in ("source/infra/main.tf", "source/academy/package.py")):
-        return
-
     routes = {"/api/result": ["post"], "/success": ["get", "post"], "/fail": ["get", "post"]}
 
     for course in courses:
