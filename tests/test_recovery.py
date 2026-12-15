@@ -67,7 +67,7 @@ def test_KeyOnlyAccess(tmp_path, clock):
     assert second.Send(FILE).status == 200
     assert json.loads(second.Send("load").body) == {"revision": 0}
     replacement = json.loads(second.Send("rotate").body)["key"]
-    assert db.Run(lambda tx: tx.Get("grant:" + invoice)) is None
+    assert db.Run(lambda tx: tx.Get("grant:" + invoice))["count"] == 1
     assert Client(path).Send("recover", key=key).status == 403
 
     clock[0] += TTL - COOLDOWN - 1
@@ -81,6 +81,38 @@ def test_KeyOnlyAccess(tmp_path, clock):
     for value in (original, key, replacement):
         assert value.encode() not in path.read_bytes()
         assert value not in json.dumps(Export(db))
+
+
+def test_RotationPreservesWindow(tmp_path, clock):
+    """Keep the original purchase window across rotation and discard it only at revocation."""
+
+    path = tmp_path / "rotation.db"
+    owner = Client(path)
+    key = owner.Buy()
+    db = owner.api.db
+    invoice = db.Run(lambda tx: tx.Get("r:" + Digest(key)))
+    sessions = [Client(path) for _ in range(KEY_GRANTS)]
+
+    for session in sessions:
+        assert session.Send("recover", key=key).status == 200
+
+    clock[0] += COOLDOWN - 1
+    replacement = json.loads(owner.Send("rotate").body)["key"]
+    fresh = Client(path)
+    assert fresh.Send("recover", key=replacement).status == 403
+    assert fresh.Send(FILE).status == 403
+    assert sessions[0].Send(FILE).status == 200
+    clock[0] += 1
+    assert fresh.Send("recover", key=key).status == 403
+    assert fresh.Send("recover", key=replacement).status == 200
+    assert fresh.Send(FILE).status == 200
+    db.Run(lambda tx: Revoke(tx, invoice))
+    assert db.Run(lambda tx: tx.Get("grant:" + invoice)) is None
+
+    for session in [owner, fresh, *sessions]:
+        assert session.Send(FILE).status == 403
+
+    assert Client(path).Send("recover", key=replacement).status == 403
 
 
 def test_CodeFailuresCommit(tmp_path, clock):

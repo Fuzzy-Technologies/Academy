@@ -42,9 +42,9 @@ def AllowGrant(tx, invoice):
 
 
 def ClearPending(tx, invoice):
-    """Forget temporary codes and limits when the underlying key disappears."""
+    """Invalidate both challenges without resetting the purchase's recovery window."""
 
-    for prefix in ("bind:", "restore:", "grant:"):
+    for prefix in ("bind:", "restore:"):
         tx.Put(prefix + invoice, None)
 
 

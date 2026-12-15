@@ -21,6 +21,7 @@ def Revoke(tx, invoice):
         raise ValueError("A confirmed order is required")
 
     ClearPending(tx, invoice)
+    tx.Put("grant:" + invoice, None)
     order["status"] = "revoked"
     if digest := order.pop("hash", None):
         tx.Put("r:" + digest, None)

@@ -43,7 +43,8 @@ The GitHub repository hosts the code and CI. It does not host the commercial ser
   revocation remove the old key index and pending codes. Unlinking email
   removes the address lookup and outstanding recovery code.
 - A valid recovery key can open five new sessions in a 60-second window.
-  The counter belongs to that purchase. Incorrect keys never consume its
+  The counter stays with the purchase across key rotation. Revocation
+  clears it and invalidates access. Incorrect keys never consume its
   allowance or create records. Existing sessions keep working. No IP
   address or device fingerprint is needed. A mail code expires after ten
   minutes or five incorrect entries. Sending is limited to one code per
