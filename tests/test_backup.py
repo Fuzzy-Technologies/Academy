@@ -119,6 +119,9 @@ def test_ReleaseInventory(pilot, tmp_path):
     for name in ("server.json", "function.zip"):
         shutil.copy(DIST / name, dist / name)
 
+    if (DIST / "gateway.json").is_file():
+        shutil.copy(DIST / "gateway.json", dist / "gateway.json")
+
     inventory = dict(revision=pilot.revision, versions=Versions(Assets(pilot.revision, dist)))
     path = dist / "paid/zero/drift-ru.ipynb"
     path.write_bytes(b"modified")

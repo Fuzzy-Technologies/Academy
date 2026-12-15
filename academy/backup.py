@@ -18,6 +18,7 @@ import pyrage
 
 from .build import DIST, ROOT
 from .cloud import Ydb
+from .release_check import CheckRelease, Decode
 from .store import LocalTx
 
 LIMIT = 64 * 1024 * 1024
@@ -97,51 +98,6 @@ def Assets(revision: str, dist: Path) -> dict[str, bytes]:
     return files
 
 
-def CheckRelease(files: dict[str, bytes]) -> None:
-    """Check the actual server, course objects, deployed modules and recovery resources."""
-
-    if not all(name in files for name in ("source/infra/main.tf", "source/infra/bootstrap/main.tf",
-                                          "source/docs/operations.md", "objects/public/index.html")):
-        raise ValueError("Missing recovery inputs")
-
-    server = files["objects/server.json"]
-    courses = json.loads(server)["courses"]
-
-    if not courses or courses != json.loads(files["objects/public/catalog.json"]):
-        raise ValueError("Mismatched public and private catalogs")
-
-    for course in courses:
-        folder = "public/materials" if course["access"] == "free" else "paid"
-
-        for step in course["steps"]:
-            if step["kind"] == "lesson" and "text" in step:
-
-                continue
-
-            suffixes = [".json"]
-
-            if step.get("has_chart"):
-                suffixes.append(".svg")
-
-            if step["kind"] == "lab":
-                suffixes.extend(f"-{lang}.{kind}" for kind in ("ipynb", "html") for lang in ("en", "ru"))
-
-            base = f"objects/{folder}/{course['id']}/{step['id']}"
-
-            if any(base + suffix not in files for suffix in suffixes):
-                raise ValueError("Missing course object")
-
-    with ZipFile(io.BytesIO(files["objects/function.zip"])) as bundle:
-        if (bundle.read("server.json") != server or bundle.testzip() is not None
-                or bundle.read("requirements.txt") != files["source/infra/requirements.txt"]
-                or not {"academy/api.py", "academy/cloud.py", "index.py"} <= set(bundle.namelist())):
-            raise ValueError("Mismatched function configuration")
-
-        for name in bundle.namelist():
-            if name.startswith("academy/") and bundle.read(name) != files["source/" + name]:
-                raise ValueError("Mismatched function source")
-
-
 class ReadOnly:
     """Read an existing pilot database without initializing a missing table or file."""
 
@@ -159,33 +115,83 @@ class ReadOnly:
             return operation(LocalTx(db))
 
 
+def CheckOrders(orders: list[dict]) -> set[str]:
+    """Keep only well-formed pilot records and return the invoices eligible for progress."""
+
+    fields = {"id", "course", "amount", "mode", "status"}
+    invoices = set()
+    indexes = set()
+    paid = set()
+
+    if not isinstance(orders, list) or len(orders) > 500:
+        raise ValueError("Invalid order inventory")
+
+    for order in orders:
+        if (not isinstance(order, dict) or not fields <= order.keys() <= fields | {"hash", "email_tag", "email_consent"}
+                or not isinstance(order["id"], str) or not re.fullmatch("[0-9]{9}", order["id"])
+                or order["id"] in invoices or order["mode"] not in ("local", "robokassa-test")
+                or order["mode"] == "robokassa-test" and len(orders) != 1
+                or (order["course"], order["amount"]) != ("zero", "10.00")
+                or order["status"] not in ("pending", "paid", "revoked", "failed")):
+            raise ValueError("Invalid pilot order")
+
+        invoices.add(order["id"])
+
+        if order["status"] == "paid":
+            paid.add(order["id"])
+
+        elif set(order) != fields:
+            raise ValueError("Unexpected recovery state")
+
+        if "email_tag" in order or "email_consent" in order:
+            consent = order.get("email_consent")
+
+            if (not {"hash", "email_tag"} <= order.keys() or not isinstance(consent, dict)
+                    or set(consent) != {"version", "confirmed"} or type(consent["confirmed"]) is not int
+                    or consent["confirmed"] <= 0 or not isinstance(consent["version"], str)
+                    or not re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", consent["version"])):
+                raise ValueError("Invalid email consent")
+
+        for field in ("hash", "email_tag"):
+            if field in order:
+                digest = order[field]
+
+                if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+                        or (field, digest) in indexes):
+                    raise ValueError("Invalid recovery index")
+
+                indexes.add((field, digest))
+
+    return paid
+
+
+def CheckPacket(packet: dict, revision: int) -> None:
+    """Require the selected revision and the same opaque envelope shape in both directions."""
+
+    if (type(revision) is not int or revision < 1 or not isinstance(packet, dict)
+            or set(packet) != {"revision", "packet"} or type(packet["revision"]) is not int
+            or packet["revision"] != revision or not isinstance(packet["packet"], str)):
+        raise ValueError("Missing or changed progress")
+
+    data = base64.b64decode(packet["packet"], validate=True)
+
+    if not 46 <= len(data) <= 11500 or data[0] != 1:
+        raise ValueError("Incomplete encrypted progress")
+
+
 def Snapshot(tx, selected: dict[str, int]) -> dict:
     """Read orders and explicitly selected packet revisions in one transaction."""
 
     orders = tx.Orders()
-    paid = {order["id"] for order in orders if order["status"] == "paid"}
+    paid = CheckOrders(orders)
     packets = {}
 
-    if (len(orders) > 500 or len({order["id"] for order in orders}) != len(orders)
-            or any(not re.fullmatch("[0-9]{9}", order["id"]) or order["mode"] not in ("local", "robokassa-test")
-                   or order["status"] not in ("pending", "paid", "revoked", "failed") for order in orders)):
-        raise ValueError("Invalid order inventory")
+    if not isinstance(selected, dict) or not selected.keys() <= paid:
+        raise ValueError("Invalid progress selection")
 
     for invoice, revision in selected.items():
-        if invoice not in paid or type(revision) is not int or revision < 1:
-            raise ValueError("Invalid progress selection")
-
         packet = tx.Get("progress:" + invoice)
-
-        if (not packet or type(packet.get("revision")) is not int or packet["revision"] != revision
-                or set(packet) != {"revision", "packet"}):
-            raise ValueError("Missing or changed progress")
-
-        data = base64.b64decode(packet["packet"], validate=True)
-
-        if not 46 <= len(data) <= 11500 or data[0] != 1:
-            raise ValueError("Incomplete encrypted progress")
-
+        CheckPacket(packet, revision)
         packets[invoice] = packet
 
     return {"schema": 1, "orders": orders, "progress": packets}
@@ -259,8 +265,8 @@ def Publish(target: Path, data: bytes) -> str:
     return digest
 
 
-def Verify(data: bytes, digest: str, revision: str, identity: str) -> dict:
-    """Verify on the recovery host without extracting files or granting access."""
+def OpenVerified(data: bytes, digest: str, revision: str, identity: str) -> tuple[dict, dict[str, bytes]]:
+    """Return only the authenticated in-memory members inspected by the verifier."""
 
     Revision(revision)
 
@@ -282,21 +288,40 @@ def Verify(data: bytes, digest: str, revision: str, identity: str) -> dict:
 
             files[name] = archive.read(item)
 
-    manifest = json.loads(files.pop("manifest.json"))
+    manifest = Decode(files.pop("manifest.json"))
 
-    if (manifest["format"] != 1 or manifest["revision"] != revision or manifest["sha256"] != Versions(files)
+    if (not isinstance(manifest, dict) or set(manifest) != {"format", "revision", "sha256", "selected", "orders"}
+            or type(manifest["format"]) is not int or type(manifest["orders"]) is not int
+            or manifest["format"] != 1 or manifest["revision"] != revision or manifest["sha256"] != Versions(files)
             or files["schema.json"] != Encode(SCHEMA) or files["RECOVERY.md"] != Guide(revision)):
         raise ValueError("Inconsistent backup manifest")
 
     CheckRelease(files)
-    snapshot = json.loads(files["data.json"])
+    snapshot = Decode(files["data.json"])
+
+    if (not isinstance(snapshot, dict) or set(snapshot) != {"schema", "orders", "progress"}
+            or type(snapshot["schema"]) is not int or snapshot["schema"] != 1):
+        raise ValueError("Unexpected backup schema")
+
     packets = snapshot["progress"]
     orders = snapshot["orders"]
+    paid = CheckOrders(orders)
+    selected = manifest["selected"]
 
-    if (snapshot["schema"] != 1 or len(orders) != manifest["orders"]
-            or {k: v["revision"] for k, v in packets.items()} != manifest["selected"]
-            or not packets.keys() <= {order["id"] for order in orders if order["status"] == "paid"}):
+    if (len(orders) != manifest["orders"] or not isinstance(packets, dict) or not isinstance(selected, dict)
+            or not packets.keys() == selected.keys() <= paid):
         raise ValueError("Inconsistent backup records")
+
+    for invoice, revision_number in selected.items():
+        CheckPacket(packets[invoice], revision_number)
+
+    return manifest, files
+
+
+def Verify(data: bytes, digest: str, revision: str, identity: str) -> dict:
+    """Verify on the recovery host without extracting files or granting access."""
+
+    manifest, _ = OpenVerified(data, digest, revision, identity)
 
     return manifest
 
@@ -329,8 +354,8 @@ def Main() -> None:
         print("Release inventory recorded.")
 
     elif args.action == "create":
-        inventory = json.loads(args.inventory.read_bytes())
-        selected = json.loads(args.selection.read_bytes()) if args.selection else {}
+        inventory = Decode(args.inventory.read_bytes())
+        selected = Decode(args.selection.read_bytes()) if args.selection else {}
         store: ReadOnly | Ydb
 
         if args.ydb:

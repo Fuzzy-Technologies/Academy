@@ -25,7 +25,10 @@ Record the inventory at release preparation, before transferring any objects.
 Keep this trusted file with the release record. Never regenerate it to accept
 a failed check. The inventory uses SHA-256 content versions for the tracked
 Git tree, Terraform, function bundle, private configuration, public output,
-optional gateway manifest and all restricted objects. The source checkout
+gateway manifest and all restricted objects. Releases using explicit gateway
+routes require the manifest. The offline check reconstructs the exact routes
+from the expected learner materials, checkout policy and course IDs. Earlier
+releases without the gateway file remain readable. The source checkout
 must contain the pinned commit. Use a protected local materialization of that
 release, including the same function zip. A rebuild may have different bytes.
 
@@ -47,6 +50,10 @@ to its expected positive integer revision. By default none are copied.
 The same transaction reads orders and selected snapshots. Missing or changed
 revisions, unpaid orders in the selection and truncated reads stop the export.
 Sessions, challenges, analytics and plaintext recovery keys are excluded.
+Unexpected order fields, unpaired email consent, duplicate recovery indexes
+and unknown function files stop verification. The checker rejects common
+credential and state paths. Review the pinned source and the release inventory
+separately because filenames alone cannot establish that content is safe.
 
 The operation checks all pinned versions and encrypts an in-memory archive.
 The pilot limit is 500 orders and a 64 MiB archive. Stage only ciphertext,

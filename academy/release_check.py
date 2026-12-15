@@ -1,0 +1,227 @@
+"""Verify the pilot release contract offline without importing any bundled code."""
+
+import io
+import json
+import re
+from zipfile import ZipFile
+
+from .build import COVERS, PART, WEB, CheckId
+
+MODULES = ("__init__", "api", "payments", "cloud", "recovery")
+ENTRY_POINT = b"from academy.cloud import Handler as Handler\n"
+RUNTIME = ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip")
+PRIVATE = re.compile(
+    r"(^|/)(?:\.env|\.git|\.terraform|private|secrets?|credentials?|passwords?|tokens?|id_rsa|id_ed25519)(?:/|\.|$)"
+    r"|\.(?:age|key|pem|pfx|p12|db|sqlite3?|tfstate|tfvars)(?:$|\.)", re.I
+)
+
+
+def UniqueFields(pairs: list[tuple]) -> dict:
+    """Reject duplicate fields, including nested operation names."""
+
+    record = dict(pairs)
+
+    if len(record) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+
+    return record
+
+
+def Decode(data: bytes):
+    """Read one unambiguous JSON value."""
+
+    return json.loads(data, object_pairs_hook=UniqueFields)
+
+
+def CheckPaths(files: dict[str, bytes]) -> None:
+    """Permit only the release roots and portable metadata, excluding local credentials and state."""
+
+    known = {"schema.json", "data.json", "RECOVERY.md", "objects/server.json",
+             "objects/function.zip", "objects/gateway.json"}
+    seen = set()
+
+    for path in files:
+        if (path.casefold() in seen or "\\" in path or ":" in path or {"", ".", ".."}.intersection(path.split("/"))
+                or PRIVATE.search(path) and path not in {"source/infra/.terraform.lock.hcl",
+                                                         "source/infra/bootstrap/.terraform.lock.hcl"}
+                or path not in known and not path.startswith(("source/", "objects/public/", "objects/paid/"))):
+            raise ValueError("Unexpected release member")
+
+        seen.add(path.casefold())
+
+
+def CheckFunction(files: dict[str, bytes]) -> None:
+    """Require the exact deployment bundle and match its payload against the pinned source."""
+
+    expected = {"index.py": ENTRY_POINT, "server.json": files["objects/server.json"],
+                "requirements.txt": files["source/infra/requirements.txt"]}
+
+    for module in MODULES:
+        name = f"academy/{module}.py"
+
+        if "source/" + name not in files:
+            raise ValueError("Missing function source")
+
+        expected[name] = files["source/" + name]
+
+    with ZipFile(io.BytesIO(files["objects/function.zip"])) as bundle:
+        if len(bundle.infolist()) != len(expected) or set(bundle.namelist()) != expected.keys():
+            raise ValueError("Unexpected function members")
+
+        for item in bundle.infolist():
+            content = expected[item.filename]
+
+            if item.file_size != len(content) or bundle.read(item) != content:
+                raise ValueError("Mismatched function source")
+
+
+def CheckPublic(files: dict[str, bytes]) -> None:
+    """Check core learner assets and every referenced browser runtime part."""
+
+    required = set(WEB) | {f"{cover}.svg" for cover in COVERS} | {"catalog.json", "shop.json", "runtime.json"}
+
+    if any(not files.get("objects/public/" + name) for name in required):
+        raise ValueError("Missing public assets")
+
+    runtime = Decode(files["objects/public/runtime.json"])
+
+    if not isinstance(runtime, dict) or set(runtime) != set(RUNTIME):
+        raise ValueError("Invalid browser runtime")
+
+    for component, parts in runtime.items():
+        if not isinstance(parts, list) or not parts:
+            raise ValueError("Incomplete browser runtime")
+
+        for index, name in enumerate(parts):
+            if name != f"py-{component}-{index * PART}.bin" or not files.get("objects/public/" + name):
+                raise ValueError("Missing browser runtime part")
+
+    for path in files:
+        if path.startswith("objects/public/") and not path.startswith("objects/public/materials/"):
+            name = path.removeprefix("objects/public/")
+
+            if (not re.fullmatch(r"[\w.-]+\.(?:bin|css|html|ico|js|json|png|svg|txt|webp|woff2)", name)
+                    or name.endswith((".json", ".js")) and name not in required | {
+                        "upcoming.json", "katex.min.js", "markdown-it.min.js"
+                    }):
+                raise ValueError("Unexpected public object")
+
+
+def CourseFiles(files: dict[str, bytes], course: dict) -> set[str]:
+    """Derive only the expected student files and check their author inputs."""
+
+    slug = CheckId(course["id"])
+    folder = "public/materials" if course["access"] == "free" else "paid"
+    source = f"source/courses/{slug}/"
+    expected: set[str] = set()
+    seen = set()
+
+    if not files.get(source + "course.json") or not course["steps"]:
+        raise ValueError("Missing course source")
+
+    for step in course["steps"]:
+        key = CheckId(step["id"])
+        kind = step["kind"]
+
+        if key in seen or kind not in ("lesson", "lab", "exam"):
+            raise ValueError("Unexpected course step")
+
+        seen.add(key)
+
+        if kind == "lesson" and "text" in step:
+            if step.get("samples") is not None and not files.get(f"objects/public/pulse-{slug}-{key}.svg"):
+                raise ValueError("Missing course object")
+
+            continue
+
+        if kind != "lesson" and not files.get(source + key + ".json"):
+            raise ValueError("Missing step source")
+
+        suffixes = [".json"]
+
+        if step.get("has_chart"):
+            suffixes.append(".svg")
+
+        if kind == "lab":
+            if not files.get(source + key + ".ipynb"):
+                raise ValueError("Missing author notebook")
+
+            suffixes.extend(f"-{lang}.{kind}" for kind in ("ipynb", "html") for lang in ("en", "ru"))
+
+        expected.update(f"objects/{folder}/{slug}/{key}{suffix}" for suffix in suffixes)
+
+    return expected
+
+
+def CheckGateway(files: dict[str, bytes], courses: list[dict], expected: set[str]) -> None:
+    """Reconstruct the isolated gateway from allowed operations and verified learner files."""
+
+    gateway = files.get("objects/gateway.json")
+
+    if gateway is None and not any(b"gateway.json" in files.get(path, b"")
+                                   for path in ("source/infra/main.tf", "source/academy/package.py")):
+        return
+
+    routes = {"/api/result": ["post"], "/success": ["get", "post"], "/fail": ["get", "post"]}
+
+    for course in courses:
+        slug = course["id"]
+        actions = ["status", "exam"]
+
+        if course["access"] != "free":
+            if (slug, course["access"], course["price"]) != ("zero", "demo", "10.00"):
+                raise ValueError("Unexpected checkout")
+
+            actions.extend(["order", "recover", "rotate", "load", "save", "mail", "verify", "unlink"])
+
+            for path in expected:
+                if path.startswith(f"objects/paid/{slug}/"):
+                    routes[f"/api/{slug}/files/{path.split('/')[-1]}"] = ["get"]
+
+        for action in actions:
+            routes[f"/api/{slug}/{action}"] = ["post"]
+
+    if not gateway or Decode(gateway) != routes:
+        raise ValueError("Missing or unexpected gateway routes")
+
+
+def CheckRelease(files: dict[str, bytes]) -> None:
+    """Check the actual server, course objects, deployed modules and recovery resources."""
+
+    CheckPaths(files)
+
+    if not all(files.get(name) for name in ("source/infra/main.tf", "source/infra/bootstrap/main.tf",
+                                             "source/docs/operations.md", "objects/server.json",
+                                             "objects/function.zip", "source/infra/requirements.txt")):
+        raise ValueError("Missing recovery inputs")
+
+    CheckPublic(files)
+    config = Decode(files["objects/server.json"])
+    courses = config.get("courses")
+
+    if (set(config) != {"courses", "exams", "open_exams"} or not isinstance(courses, list) or not courses
+            or not isinstance(config["exams"], dict) or not isinstance(config["open_exams"], dict)
+            or courses != Decode(files["objects/public/catalog.json"])
+            or len(courses) != len({course["id"] for course in courses})
+            or set(config["exams"]) != {course["id"] for course in courses}
+            or set(config["open_exams"]) != {course["id"] for course in courses if course["access"] == "free"}):
+        raise ValueError("Mismatched public and private catalogs")
+
+    expected: set[str] = set()
+
+    for course in courses:
+        exams = {step["id"] for step in course["steps"] if step["kind"] == "exam"}
+        keys = config["exams"][course["id"]]
+
+        if not isinstance(keys, dict) or set(keys) != exams:
+            raise ValueError("Missing or unexpected exam keys")
+
+        expected.update(CourseFiles(files, course))
+
+    actual = {name for name in files if name.startswith(("objects/paid/", "objects/public/materials/"))}
+
+    if actual != expected or any(not files[name] for name in expected):
+        raise ValueError("Missing course object or unexpected learner material")
+
+    CheckGateway(files, courses, expected)
+    CheckFunction(files)
