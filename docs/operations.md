@@ -91,6 +91,31 @@ or use cloud identities. Keep all live parameters and operator procedures
 outside the repository. Never attach credentials or raw logs to a PR.
 The synthetic demo is independent of every cloud environment.
 
+Run `python -m academy.build` and `python -m academy.package` together before
+validating the stage. Packaging writes `build/gateway.json` next to the function
+archive, outside both content trees. It lists exact HTTP methods and paths.
+Only the synthetic Course 0 has checkout routes. Free courses retain status
+and exam submission. Restricted files use individual GET routes through the
+function. The local simulator stays on loopback. Terraform omits the three
+mail operations when the sender is disabled.
+
+The initial placeholder origin is valid only with checkout disabled. Before
+testing the locked site, set the exact HTTPS origin from the dedicated
+gateway's domain output and independently verify the gateway identity.
+The hostname check alone cannot distinguish another gateway in the same
+region. Stop before enabling a merchant if the approved stage and the
+observed gateway differ. No custom domain, path, port or trailing slash
+is supported. A browser
+return through `/success` or `/fail` redirects to the application. Only a
+verified form POST to `/api/result` confirms the pending order. This endpoint
+does not need a browser session.
+
+Use `python -m pytest -q tests/test_cloud.py` for the offline envelope check.
+It verifies the disabled state, signed notification, order transition and
+restricted read with synthetic records. It cannot verify the deployed gateway,
+identity bindings or merchant delivery. Check each separately before claiming
+an external result. Keep both logging switches disabled during this trial.
+
 Both roots pin the same provider packages for Linux and Windows on x86-64.
 Use `terraform init -backend=false -lockfile=readonly` and `terraform validate`
 in each root for configuration checks without accessing cloud state. When changing the provider, regenerate
