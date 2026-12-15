@@ -50,10 +50,14 @@ python -m academy.serve
 На чистой копии проекта выполните команды по очереди.
 
 ```powershell
-py -3.13 -m academy.document_demo issue
+py -3.13 -m academy.document_demo issue --lang ru
 py -3.13 -m academy.document_demo download
 py -3.13 -m academy.document_demo serve
 ```
+
+Язык курса сохраняется при завершении. Для английского курса вместо
+`--lang ru` укажите `--lang en` при первом запуске демонстрации. Смена языка
+браузера и повторное скачивание не меняют язык документа.
 
 Откройте `.local/completion-demo/sample.pdf` и перейдите по ссылке внутри.
 Проверка доступна только на этом компьютере, пока работает локальный сервер.

@@ -24,7 +24,7 @@ def Complete(service: Completion, subject: str, lang: str = "en") -> Decision:
         task = service.Start(subject, item.target, lang)
         service.Submit(subject, task["attempt_id"], Responses(task))
 
-    return service.Decide(subject, LIGHTHOUSE.revision)
+    return service.Decide(subject, LIGHTHOUSE.revision, course_lang=lang)
 
 
 def Main() -> None:
@@ -35,7 +35,7 @@ def Main() -> None:
     args = parser.parse_args()
     service = Pilot()
     subject = "synthetic"
-    before = service.Decide(subject, LIGHTHOUSE.revision)
+    before = service.Decide(subject, LIGHTHOUSE.revision, course_lang=args.lang)
     after = Complete(service, subject, args.lang)
     reports = [service.Describe(subject, item.decision_id, args.lang) for item in (before, after)]
     print(json.dumps(reports, ensure_ascii=False, indent=2))

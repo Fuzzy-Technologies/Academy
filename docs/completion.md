@@ -39,8 +39,11 @@ or penalty and does not count towards graded attempts.
   the subject from trusted session context. Never let a submission choose
   the subject, course, grade, grant or grading engine. The offline `Pilot()`
   fixture grants synthetic access to everyone for demonstration only.
-- Use `Decide(subject, 1)` and `Describe(subject, decision_id, lang)` before
-  starting work or after each submission. The report lists each minimum,
+- Call `Decide(subject, 1, course_lang=lang)` before starting work or after
+  each submission. Pass the current course language from the trusted course
+  context. The decision retains it for document issuance. Choosing another
+  language for `Describe(subject, decision_id, lang)` changes only the
+  report. The report lists each minimum,
   weight, remaining submissions, best percentage, missing work, the overall
   threshold and feedback in English or Russian.
 - `Practice` and `Feedback` use a separate set of ungraded attempts.

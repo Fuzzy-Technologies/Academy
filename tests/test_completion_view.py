@@ -1,4 +1,4 @@
-"""Verify the synthetic completion document and its script-free bilingual status page."""
+"""Verify the synthetic completion document and its localized status page."""
 
 import re
 from hashlib import sha256
@@ -9,26 +9,45 @@ from playwright.sync_api import sync_playwright
 from academy.completion_view import Paper, RenderPdf, RenderStatus
 
 RECORD = {
-    "title_en": "The lighthouse signal", "title_ru": "Сигнал маяка", "issued": "2026-12-15",
+    "title": "The lighthouse signal", "course_lang": "en", "issued": "2026-12-15",
     "content_version": 1, "assessment_version": 2, "revision": 3,
 }
 URL = "http://127.0.0.1:8765/verify/" + "x" * 43
 
 
-def test_DocumentFields():
-    """Keep immutable bilingual facts, escape markup and omit all fields outside the public projection."""
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_DocumentFields(lang):
+    """Check all captions and disclaimers without relying on the browser locale."""
 
-    record = dict(RECORD, title_en="Tide & <wave>", name="synthetic-private", sha256="d" * 64)
+    en = ("SAMPLE", "Issue date", "Content version", "Assessment version", "Policy version", "no qualification")
+    ru = ("ОБРАЗЕЦ", "Дата выдачи", "Версия курса", "Версия заданий", "Версия правил", "не подтверждает квалификацию")
+    present, absent = (en, ru) if lang == "en" else (ru, en)
+    record = dict(RECORD, course_lang=lang, title="A & <B>", name="synthetic-private", sha256="d" * 64)
+    paper = Paper(record, URL)
+    status = RenderStatus(record)
 
-    for markup in (Paper(record, URL), RenderStatus(record)):
-        assert "SAMPLE / ОБРАЗЕЦ" in markup and "no qualification" in markup
-        assert "Tide &amp; &lt;wave&gt;" in markup and RECORD["title_ru"] in markup
+    for markup in (paper, status):
+        assert f'<html lang="{lang}">' in markup
+        assert all(text in markup for text in present)
+        assert all(text not in markup for text in absent)
+        assert "A &amp; &lt;B&gt;" in markup
         assert "synthetic-private" not in markup and "<script" not in markup
         assert RECORD["issued"] in markup
         assert all(f"<dd>{value}</dd>" in markup for value in (1, 2, 3))
 
-    assert "d" * 64 not in Paper(record, URL)
-    assert "d" * 64 in RenderStatus(record)
+    assert ("COURSE COMPLETION" in paper) == ("Verify this sample" in paper) == (lang == "en")
+    assert ("ПРОХОЖДЕНИЕ КУРСА" in paper) == ("Проверить образец" in paper) == (lang == "ru")
+    assert ("Запись действительна" in status) == (lang == "ru")
+    assert "d" * 64 not in paper and "d" * 64 in status
+
+
+def test_MissingLanguage():
+    """Never guess the language for a new file, even for an original bilingual record."""
+
+    for invalid in ("", "fr", None):
+        with pytest.raises(ValueError):
+            Paper(dict(RECORD, course_lang=invalid), URL)
+
     refused = RenderStatus(None)
     assert "Record unavailable" in refused and "Запись недоступна" in refused
     assert "<code>" not in refused and RECORD["issued"] not in refused
@@ -44,10 +63,12 @@ def test_UnexpectedVerificationLink():
 
 
 @pytest.mark.windows_acceptance
-def test_CompletionPrintAndViewport():
+@pytest.mark.parametrize("lang,title", [("ru", "Сигнал маяка"), ("en", "The lighthouse signal")])
+def test_CompletionPrintAndViewport(lang, title):
     """Print one A4 landscape page and verify the checksum fits both themes without a network."""
 
-    pdf = RenderPdf(RECORD, URL)
+    record = dict(RECORD, course_lang=lang, title=title)
+    pdf = RenderPdf(record, URL)
     assert pdf.startswith(b"%PDF-") and b"/URI" in pdf and URL.encode() in pdf
     assert len(re.findall(rb"/Type\s*/Page\b", pdf)) == 1
     box = re.search(rb"/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]", pdf)
@@ -67,7 +88,8 @@ def test_CompletionPrintAndViewport():
 
                 for theme in ("light", "dark"):
                     page.emulate_media(color_scheme=theme)
-                    page.set_content(RenderStatus(dict(RECORD, sha256=digest)))
+                    page.set_content(RenderStatus(dict(record, sha256=digest)))
+                    assert page.locator("h2").inner_text() == title
                     assert page.locator("code").inner_text() == digest
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert page.locator("a,script,form,iframe").count() == 0

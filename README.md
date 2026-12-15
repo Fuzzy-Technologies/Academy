@@ -128,7 +128,8 @@ and [Russian quick start](docs/ru.md). No student or payment data is needed in C
 ## Synthetic completion demo
 
 Follow the [local PDF walkthrough](docs/completion-document.md) to issue,
-download, verify, replace and revoke a bilingual Course 0 sample. The demo
+download, verify, replace and revoke a Course 0 sample in the language of
+the completed course. The demo
 uses [reproducible assessments](docs/assessment.md) and [submitted work](docs/completion.md).
 [Mastery profiles](docs/mastery.md) have no effect on eligibility.
 The [document comparison](docs/completion-options.md) explains the limits
