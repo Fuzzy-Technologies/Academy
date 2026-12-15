@@ -12,6 +12,7 @@ variables {
   academy_cloud_id = "democloud"
   folder_id        = "demofolder"
   secret_id        = "fixture"
+  stage_ipv4       = "192.0.2.10"
 }
 
 run "isolated_stage" {

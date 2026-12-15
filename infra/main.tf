@@ -220,6 +220,7 @@ resource "yandex_function" "api" {
   runtime            = "python314"
   entrypoint         = "index.Handler"
   memory             = 256
+  concurrency        = 1
   execution_timeout  = "15"
   service_account_id = yandex_iam_service_account.app["api"].id
   user_hash          = filesha256("${local.site}/function.zip")
@@ -287,10 +288,12 @@ locals {
       payload_format_version = "1.0"
     }
   }
+  checkout_paths = ["/api/result", "/success", "/fail", "/api/zero/order"]
   api_paths = {
     for path, methods in jsondecode(file("${local.site}/gateway.json")) :
     path => { for method in methods : method => local.api_operation }
-    if local.mail_enabled || !can(regex("/(mail|verify|unlink)$", path))
+    if(local.mail_enabled || !can(regex("/(mail|verify|unlink)$", path))) &&
+    (local.checkout || !contains(local.checkout_paths, path))
   }
   static_paths = { for name in setunion(fileset("${local.site}/public", "**"), toset([""])) :
     "/${name}" => {
@@ -310,15 +313,32 @@ locals {
 resource "yandex_api_gateway" "test" {
   folder_id = data.yandex_resourcemanager_folder.stage.id
   name      = "academy-test"
+  lifecycle {
+    precondition {
+      condition = (
+        length(setintersection(keys(local.static_paths), local.checkout_paths)) == 0 &&
+        (local.checkout ? try(
+          one(keys(local.api_paths["/api/result"])) == "post" &&
+          one(keys(local.api_paths["/api/zero/order"])) == "post", false
+        ) : length(setintersection(keys(local.api_paths), local.checkout_paths)) == 0)
+      )
+      error_message = "Preview excludes checkout routes. Test orders and notifications require exact POST operations."
+    }
+  }
   log_options {
     disabled = true
   }
   spec = jsonencode({
     openapi = "3.0.0"
-    info    = { title = "Academy test", version = "0.1.0" }
-    paths   = merge(local.static_paths, local.api_paths)
+    "x-yc-apigateway" = {
+      smartWebSecurity = {
+        securityProfileId = yandex_sws_security_profile.stage.id
+      }
+    }
+    info  = { title = "Academy test", version = "0.1.0" }
+    paths = merge(local.static_paths, local.api_paths)
   })
-  depends_on = [yandex_storage_object.file, yandex_function_iam_binding.invoke]
+  depends_on = [yandex_storage_object.file, yandex_function_iam_binding.invoke, yandex_function_scaling_policy.stage]
 }
 
 output "test_domain" { value = yandex_api_gateway.test.domain }

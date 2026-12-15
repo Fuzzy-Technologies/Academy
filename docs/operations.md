@@ -140,7 +140,9 @@ After backend-free initialization, run `terraform test` in each root.
 The scope suites use a mock provider and plan-only runs with synthetic
 metadata. They cover incorrect names, missing IDs, a folder in another
 cloud, an inactive folder and an invalid state bucket. No test creates
-a real folder or exercises its post-creation read.
+a real folder or exercises its post-creation read. The traffic suite checks
+the gateway and both profiles with checkout disabled and enabled. It
+rejects missing profiles, broad source ranges and invalid order windows.
 
 The initial placeholder origin is valid only with checkout disabled. Before
 testing the locked site, set the exact HTTPS origin from the dedicated
@@ -148,8 +150,8 @@ gateway's domain output and independently verify the gateway identity.
 The hostname check alone cannot distinguish another gateway in the same
 region. Stop before enabling a merchant if the approved stage and the
 observed gateway differ. No custom domain, path, port or trailing slash
-is supported. A browser
-return through `/success` or `/fail` redirects to the application. Only a
+is supported. During test checkout a browser return through `/success` or
+`/fail` redirects to the application. Only a
 verified form POST to `/api/result` confirms the pending order. This endpoint
 does not need a browser session.
 
@@ -164,6 +166,37 @@ Use `terraform init -backend=false -lockfile=readonly` and `terraform validate`
 in each root for configuration checks without accessing cloud state. When changing the provider, regenerate
 both locks with `terraform providers lock -platform=linux_amd64 -platform=windows_amd64`
 and compare the version, signing key and archive hashes before committing.
+
+## Restricted gateway
+
+The [gateway-wide security profile](https://yandex.cloud/en/docs/api-gateway/concepts/extensions/sws)
+denies requests by default. It allows one source IPv4 address supplied
+privately as `stage_ipv4`. Terraform treats this input as sensitive. State
+and saved plans still contain the value. Treat them as private. A network
+address can be shared and does not authenticate a user or grant access to
+course material.
+
+Preview omits order creation, browser returns and the notification route.
+Test checkout adds one exception to the network restriction, the exact
+`POST /api/result` operation. The function verifies the notification
+signature and order before granting access. All other paths, including
+browser returns, stay restricted to the designated source.
+
+[Advanced Rate Limiter](https://yandex.cloud/en/docs/smartwebsecurity/concepts/arl)
+evaluates allowed traffic after the security rules. A single unconditional
+quota covers static assets, API calls and notifications together. The
+configured threshold is 300 requests per 3,600 seconds. Exceeding it can
+also delay a legitimate notification. Reconcile the same order if that
+happens. The quota cannot guarantee a spending ceiling or an exact count
+over an arbitrary rolling hour. Stop if the active profiles or their
+enforcement cannot be verified. No dedicated proxy or WAF is provisioned.
+
+[Function scaling](https://yandex.cloud/en/docs/functions/operations/function/scaling-settings-add)
+limits the invoked version to one instance and two calls in progress per
+availability zone, including queued calls. Each instance processes one
+call at a time with a 15-second execution timeout. Check these settings
+independently of the gateway. Offline tests cannot establish the effective
+limits or the network isolation of a hosted stage.
 
 ## Short test window
 
