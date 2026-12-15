@@ -50,10 +50,21 @@ A first build without a baseline can validate only the supplied manifests.
 
 Existing local marks, drafts, orders and v1 encrypted progress files work
 without conversion. The optional `first_completion` field records the first
-completed edition locally and follows voluntary encrypted transfers. A full
-set of legacy marks is treated as edition 1. Restarting clears the local
-record. Progress and edition metadata never establish paid access or serve as
-a verified certificate.
+completed edition locally and follows voluntary encrypted transfers.
+The builder derives `legacy_required` from the original 1/1 completion rule
+(all step IDs or the exam ID) and carries those IDs through subsequent
+builds. This field is generated and must stay out of author manifests.
+A clean build of a later edition without an original baseline leaves the
+requirements unknown.
+
+Local marks and old snapshots without `first_completion` are checked
+separately against the original requirements before adding new marks or
+merging devices. Without evidence of completion the field stays `null`.
+An explicit `null` prevents later imports from inferring history from mixed
+marks. The current progress display always follows the current policy.
+Later completions cannot replace an earlier record. Restarting clears the
+local record. Progress and edition metadata never establish paid access or
+serve as a verified certificate.
 
 ## Choose the delivery policy
 

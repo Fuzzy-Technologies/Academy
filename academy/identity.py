@@ -76,8 +76,29 @@ def CheckRoutes(catalog: list[dict]) -> set[str]:
     return routes
 
 
+def LegacyRequirements(course: dict) -> list[str]:
+    """Reduce edition 1/1's policy to public step IDs, or return no evidence."""
+
+    if course.get("content_version", 1) == course.get("assessment_version", 1) == 1:
+        if course.get("completion") == "all":
+            return sorted(step["id"] for step in course["steps"])
+
+        exams = [step["id"] for step in course["steps"] if step["kind"] == "exam"]
+
+        return exams if course.get("completion") == "exam" and len(exams) == 1 else []
+
+    required = course.get("legacy_required", [])
+    ids = {step["id"] for step in course["steps"]}
+
+    if (not isinstance(required, list) or not all(isinstance(key, str) and key in ids for key in required)
+            or len(required) != len(set(required))):
+        raise ValueError("Invalid original completion requirements")
+
+    return sorted(required)
+
+
 def CheckUpgrade(previous: dict, candidate: dict) -> None:
-    """Require previously delivered courses, steps and deep links to keep their identity."""
+    """Check published identities and preserve original completion rules across upgrades."""
 
     courses = {course["id"]: course for course in candidate["courses"]}
 
@@ -111,3 +132,11 @@ def CheckUpgrade(previous: dict, candidate: dict) -> None:
                     or old["completion"] != current["completion"]
                     or previous["exams"][slug] != candidate["exams"][slug]):
                 raise ValueError("Changed grading requires a new assessment_version")
+
+        original = LegacyRequirements(old)
+
+        if original:
+            if current["legacy_required"] and current["legacy_required"] != original:
+                raise ValueError("Conflicting original completion requirements")
+
+            current["legacy_required"] = original

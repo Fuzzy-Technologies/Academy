@@ -14,7 +14,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from .identity import CheckId, CheckRoutes, CheckUpgrade, Normalize
+from .identity import CheckId, CheckRoutes, CheckUpgrade, LegacyRequirements, Normalize
 from .information import Information
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -475,6 +475,7 @@ def BuildCourse(folder, target, quarto):
 
         Write(dest / f"{key}.json", spec)
 
+    course["legacy_required"] = LegacyRequirements(course)
     digest = hashlib.sha256(json.dumps(rules, sort_keys=True).encode()).hexdigest()
 
     return course, keys, digest
@@ -518,7 +519,6 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
             raise ValueError("Missing course")
 
         Write(public / "upcoming.json", Upcoming(Read(ROOT / "web/upcoming.json"), CheckRoutes(catalog)))
-        Write(public / "catalog.json", catalog)
         open_exams = {
             c["id"]: {key: Read(public / "materials" / c["id"] / f"{key}.json") for key in exams[c["id"]]}
             for c in catalog if c["access"] == "free"
@@ -531,6 +531,7 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
         if previous is not None:
             CheckUpgrade(Read(previous), config)
 
+        Write(public / "catalog.json", catalog)
         Write(target / "server.json", config)
 
         if runtime:

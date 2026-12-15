@@ -124,13 +124,19 @@ jobs:
         with:
           terraform_version: 1.12.2
           terraform_wrapper: false
+      - name: Build the pilot and run Windows acceptance checks in Chromium
+        shell: bash
+        run: |
+          set -eu
+          python -m pip install -r requirements-dev.txt
+          python -m playwright install chromium --only-shell
+          python -m academy.build
+          python -m academy.package
+          python -m pytest -q -m windows_acceptance --tb=short --no-showlocals
       - name: Check both Windows provider locks without cloud credentials or state
         shell: bash
         run: |
           set -eu
-          python -m pip install -r requirements-build.txt
-          python -m academy.build
-          python -m academy.package
           for directory in infra/bootstrap infra; do
             terraform -chdir="$directory" init -backend=false -lockfile=readonly -input=false
             terraform -chdir="$directory" validate

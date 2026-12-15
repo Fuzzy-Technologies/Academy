@@ -13,6 +13,10 @@ from academy.build import DIST, ROOT, Build, Read, Write
 from academy.identity import CheckRoutes, Normalize
 from academy.maintenance import Export
 
+pytestmark = pytest.mark.windows_acceptance
+ORIGINAL = dict(content_version=1, assessment_version=1)
+SECOND = dict(content_version=2, assessment_version=2)
+
 
 def Source(tmp_path):
     """Use only the existing synthetic course with a temporary author folder."""
@@ -78,7 +82,7 @@ def test_IdentityUpgrade(tmp_path):
     legacy.pop("assessment_digests")
     course, = legacy["courses"]
 
-    for field in ("content_version", "assessment_version", "aliases", "modules"):
+    for field in ("content_version", "assessment_version", "aliases", "modules", "legacy_required"):
         course.pop(field)
 
     for step in course["steps"]:
@@ -121,6 +125,7 @@ def test_IdentityUpgrade(tmp_path):
     current = next(c for c in published if c["id"] == "zero")
     assert current["steps"][-1]["pass_mark"]["required"] == 3
     assert (current["content_version"], current["assessment_version"]) == (2, 2)
+    assert current["legacy_required"] == sorted(step["id"] for step in course["steps"])
 
     for updates in (dict(aliases=[]), dict(content_version=1), dict(steps=changed["steps"][:-1]),
                     dict(id="replacement"), dict(access="paid"), dict(assessment_version=1)):
@@ -141,10 +146,31 @@ def test_IdentityUpgrade(tmp_path):
     assert Read(dist / "public/catalog.json") == published
 
 
+def test_OriginalRequirements(tmp_path):
+    """Reject invalid or conflicting history before replacing the current catalog."""
+
+    source, path, dist = Source(tmp_path)
+    Build(source, dist, runtime=False)
+    Write(path, dict(Read(path), **SECOND))
+    Build(source, dist, runtime=False)
+    published = Read(dist / "public/catalog.json")
+    previous = Read(dist / "server.json")
+
+    for required in (["unknown"], ["watch", "watch"], ["watch"]):
+        previous["courses"][0]["legacy_required"] = required
+        Write(tmp_path / "previous.json", previous)
+
+        with pytest.raises(ValueError, match="original completion requirements"):
+            Build(source, dist, runtime=False, previous=tmp_path / "previous.json")
+
+        assert Read(dist / "public/catalog.json") == published
+
+
 def test_EditionBookmarks(tmp_path):
     """Round-trip old marks and edits on renamed pages, independent of entitlements."""
 
     source, path, dist = Source(tmp_path)
+    Build(source, dist, runtime=False)
     course = dict(Read(path), content_version=2, aliases=["beacons"], title={"ru": "Маяк", "en": "Beacon"})
     course["steps"][0]["aliases"] = ["start"]
     Write(path, course)
@@ -187,3 +213,94 @@ def test_EditionBookmarks(tmp_path):
             page.click("#check")
             assert page.evaluate("snapshot(course).first_completion") == dict(content_version=2, assessment_version=1)
             page.close()
+
+
+@pytest.mark.parametrize("transfer", [False, True], ids=["local", "snapshot"])
+@pytest.mark.parametrize("change", ["same", "extra", "exam", "unknown", "third", "original-exam"])
+def test_LegacyCompletion(tmp_path, change, transfer):
+    """Keep the original requirements separate from eligibility in a later edition."""
+
+    source, path, dist = Source(tmp_path)
+    initial = Read(path)
+
+    if change == "original-exam":
+        initial["completion"] = "exam"
+        Write(path, initial)
+
+    if change != "unknown":
+        Build(source, dist, runtime=False)
+
+    marks = ["watch"] if change in ("exam", "original-exam") else [s["id"] for s in initial["steps"]]
+    legacy = dict(version=1, course="zero", done=marks, drafts=[])
+    updated = dict(initial, **SECOND, completion="exam" if change == "exam" else "all")
+
+    if change in ("extra", "third"):
+        lesson = deepcopy(initial["steps"][0])
+        lesson["id"] = "extra"
+        lesson["quiz"]["id"] = "extra-quiz"
+        updated["steps"].append(lesson)
+
+    Write(path, updated)
+    Build(source, dist, runtime=False)
+
+    if change == "third":
+        Write(path, dict(updated, content_version=3, assessment_version=3))
+        Build(source, tmp_path / "clean", runtime=False, previous=dist / "server.json")
+        dist = tmp_path / "clean"
+
+    with Running(tmp_path, dist) as (server, browser):
+        page = browser.new_page()
+        step = "extra" if change in ("extra", "third") else "flash"
+        page.goto(server.origin + "/#zero/" + step)
+        expect(page.locator("#check")).to_be_visible()
+
+        if transfer:
+            assert page.evaluate("data => restoreSnapshot(course, data)", legacy)
+
+        else:
+            page.evaluate("ids => ids.forEach(id => localStorage.setItem('done-zero-'+id, '1'))", marks)
+
+        page.reload()
+        expect(page.locator("#check")).to_be_visible()
+        assert page.evaluate("complete(course)") == (change in ("same", "exam", "unknown"))
+        expected = None if change in ("exam", "unknown") else ORIGINAL
+        assert page.evaluate("snapshot(course).first_completion") == expected
+
+        if step == "extra":
+            page.check('[value="5"]')
+            page.click("#check")
+            expect(page.locator("#progress")).to_contain_text("7/7")
+            assert page.evaluate("snapshot(course).first_completion") == ORIGINAL
+
+        if expected:
+            later = dict(legacy, first_completion=SECOND)
+            assert page.evaluate("data => restoreSnapshot(course, data)", later)
+            assert page.evaluate("snapshot(course).first_completion") == ORIGINAL
+
+
+def test_SeparateHistories(tmp_path):
+    """Do not infer a past completion from combined marks or an explicit unknown edition."""
+
+    source, path, dist = Source(tmp_path)
+    Build(source, dist, runtime=False)
+    course = dict(Read(path), **SECOND)
+    Write(path, course)
+    Build(source, dist, runtime=False)
+    legacy = dict(version=1, course="zero", done=[s["id"] for s in course["steps"]], drafts=[])
+
+    with Running(tmp_path, dist) as (server, browser):
+        page = browser.new_page()
+        page.goto(server.origin + "/#zero/flash")
+        expect(page.locator("#check")).to_be_visible()
+        page.evaluate("localStorage.setItem('done-zero-flash', '1')")
+        restore = "data => restoreSnapshot(course, data)"
+        assert page.evaluate(restore, dict(legacy, done=legacy["done"][1:]))
+        assert page.evaluate("complete(course)")
+        assert page.evaluate("snapshot(course).first_completion") is None
+        page.evaluate("localStorage.clear()")
+        assert page.evaluate(restore, dict(legacy, first_completion=None))
+        assert page.evaluate("snapshot(course).first_completion") is None
+        assert page.evaluate(restore, dict(legacy, first_completion=SECOND))
+        assert page.evaluate("snapshot(course).first_completion") == SECOND
+        assert page.evaluate(restore, legacy)
+        assert page.evaluate("snapshot(course).first_completion") == ORIGINAL

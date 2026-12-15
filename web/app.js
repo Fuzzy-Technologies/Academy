@@ -11,10 +11,15 @@ const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
 const tr = obj => escapeText(obj[lang]);
 const done = (c, s) => academyStorage.getItem(`done-${c.id}-${s.id}`) === '1';
 function mark(s) {
+  const key = 'first-completion-'+course.id;
+  if (academyStorage.getItem(key) === null) {
+    // Freeze the old evidence before adding a mark from this edition.
+    academyStorage.setItem(key,JSON.stringify(firstCompletion(course)));
+  }
   const prior = complete(course);
   academyStorage.setItem(`done-${course.id}-${s.id}`, '1');
-  if (!prior && complete(course) && !academyStorage.getItem('first-completion-'+course.id)) {
-    academyStorage.setItem('first-completion-'+course.id,JSON.stringify({
+  if (!prior && complete(course) && !firstCompletion(course)) {
+    academyStorage.setItem(key,JSON.stringify({
       content_version:course.content_version ?? 1,assessment_version:course.assessment_version ?? 1
     }));
   }

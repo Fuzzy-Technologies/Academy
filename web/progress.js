@@ -2,11 +2,15 @@
 
 // Snapshot only course-local marks and Python edits. Never copy a checkout,
 // a recovery token, an email address, an exam form or general browser storage.
+function legacyCompletion(c,marked) {
+  return c.legacy_required?.length && c.legacy_required.every(marked) ?
+    {content_version:1,assessment_version:1} : null;
+}
 function firstCompletion(c) {
   const record = academyStorage.getItem('first-completion-'+c.id);
-  if (record) return JSON.parse(record);
-  // A complete set of pre-versioning marks belongs to the original edition.
-  return complete(c) ? {content_version:1,assessment_version:1} : null;
+  // An explicit null means these marks have already been migrated.
+  if (record !== null) return JSON.parse(record);
+  return legacyCompletion(c,id=>done(c,{id}));
 }
 function snapshot(c) {
   const drafts = [];
@@ -23,16 +27,19 @@ function restoreSnapshot(c,data) {
       || !data.done.every(id=>c.steps.some(s=>s.id===id))
       || !data.drafts.every(pair=>Array.isArray(pair) && pair.length===2 && typeof pair[1]==='string'
         && c.steps.some(s=>s.id===pair[0] && s.kind==='lab'))) throw Error('Invalid snapshot');
-  const first = data.first_completion;
+  // Evaluate each history separately. The union of two partial attempts is not evidence of an earlier pass.
+  const first = Object.hasOwn(data,'first_completion') ? data.first_completion :
+    legacyCompletion(c,id=>data.done.includes(id));
   if (first != null && (!Number.isSafeInteger(first.content_version) || first.content_version < 1 ||
       !Number.isSafeInteger(first.assessment_version) || first.assessment_version < 1)) throw Error('Invalid edition');
   const changes = new Map(data.done.map(id=>[`done-${c.id}-${id}`,'1']));
   for (const [id,code] of data.drafts) changes.set(`draft-${c.id}-${id}`,code);
-  if (first && !firstCompletion(c)) {
-    changes.set('first-completion-'+c.id,JSON.stringify({
-      content_version:first.content_version,assessment_version:first.assessment_version
-    }));
-  }
+  const local = firstCompletion(c);
+  const earlier = first && (!local || (first.content_version<=local.content_version &&
+    first.assessment_version<=local.assessment_version));
+  changes.set('first-completion-'+c.id,JSON.stringify(earlier ? {
+    content_version:first.content_version,assessment_version:first.assessment_version
+  } : local));
   const old = Array.from(changes.keys(),key=>[key,academyStorage.getItem(key)]);
   if (old.some(([key,val])=>key.startsWith('draft-') && val!==null && val!==changes.get(key))
       && !confirm(t('Replace the conflicting drafts on this device?','Заменить отличающиеся черновики на этом устройстве?'))) return false;
