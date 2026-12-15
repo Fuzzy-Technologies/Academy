@@ -68,9 +68,11 @@ def test_LabCheckStates(tmp_path):
         expect(page.locator("#progress")).to_contain_text("0/6")
         assert len(held) == 1
         held[0].continue_()
-        page.unroute("**/runtime.json")
+        # Keep interception enabled until Chromium finishes the burst of chunk requests.
         expect(status).to_have_attribute("data-state", "failed", timeout=30000)
         expect(status).to_contain_text("len(values)")
+        assert len(held) == 1
+        page.unroute("**/runtime.json")
         assert page.evaluate("states") == [
             [state, False, "Completed · 0/6"] for state in ("starting", "running", "failed")
         ]
