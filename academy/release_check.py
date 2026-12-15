@@ -7,7 +7,7 @@ import re
 from zipfile import ZipFile
 
 from .build import COVERS, PART, WEB
-from .identity import CheckId, CheckManifest, UniqueFields
+from .identity import CheckId, CheckManifest, IsOpen, UniqueFields
 from .information import PAGES
 
 MODULES = ("__init__", "api", "payments", "cloud", "recovery")
@@ -131,7 +131,6 @@ def CourseFiles(files: dict[str, bytes], course: dict) -> set[str]:
     """Derive only the expected student files and check their author inputs."""
 
     slug = CheckId(course["id"])
-    folder = "public/materials" if course["access"] == "free" else "paid"
     source = f"source/courses/{slug}/"
     expected: set[str] = set()
     seen = set()
@@ -168,6 +167,7 @@ def CourseFiles(files: dict[str, bytes], course: dict) -> set[str]:
 
             suffixes.extend(f"-{lang}.{kind}" for kind in ("ipynb", "html") for lang in ("en", "ru"))
 
+        folder = "public/materials" if IsOpen(course, step) else "paid"
         expected.update(f"objects/{folder}/{slug}/{key}{suffix}" for suffix in suffixes)
 
     return expected

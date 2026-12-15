@@ -861,9 +861,10 @@ async function render({languageChange = false} = {}) {
       render();
     }
   };
-  const base = standalone && !free ? '/practice/' : free ? `/materials/${course.id}/` : `/api/${course.id}/files/`;
+  const opened = free || course.open_modules?.includes(current.module);
+  const base = standalone && !opened ? '/practice/' : opened ? `/materials/${course.id}/` : `/api/${course.id}/files/`;
   if (current.kind === 'lesson' && current.text) lesson(current,current,`/pulse-${course.id}-${current.id}.svg`);
-  else if (!free && status.status !== 'paid') locked(status,id);
+  else if (!opened && status.status !== 'paid') locked(status,id);
   else if (current.kind === 'lesson') {
     const data = await (await get(base+current.id+'.json')).json();
     if (id === generation) lesson(current,data,base+current.id+'.svg');
