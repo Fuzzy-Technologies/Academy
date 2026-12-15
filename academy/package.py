@@ -1,4 +1,4 @@
-"""Package the private function and enumerate the test gateway's API operations."""
+"""Package the separate private functions and enumerate the test gateway's API operations."""
 
 import re
 from pathlib import Path
@@ -39,6 +39,9 @@ def Package():
 
     routes = StageRoutes(Read(DIST / "server.json")["courses"], DIST / "paid")
     Write(DIST / "gateway.json", routes)
+
+    with ZipFile(DIST / "authorizer.zip", "w", compression=ZIP_DEFLATED) as bundle:
+        bundle.write(ROOT / "academy" / "authorizer.py", "index.py")
 
     with ZipFile(DIST / "function.zip", "w", compression=ZIP_DEFLATED) as bundle:
         for module in ("__init__", "api", "payments", "cloud", "recovery"):

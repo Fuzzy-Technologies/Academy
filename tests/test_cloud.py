@@ -10,7 +10,7 @@ import pytest
 
 from academy import cloud
 from academy.api import Json, Session
-from academy.build import DIST, Read
+from academy.build import DIST, ROOT, Read
 from academy.package import Package, StageRoutes
 from academy.store import SQLite
 
@@ -34,7 +34,8 @@ def test_EnvelopeAndFailures(monkeypatch):
             return reply
 
     monkeypatch.setattr(cloud, "Service", Recorder)
-    event = {"httpMethod": "POST", "headers": {"X-Probe": "request"}, "path": "/api/result",
+    event = {"httpMethod": "POST", "headers": {"X-Probe": "request", "X-Academy-Preview": "synthetic"},
+             "path": "/api/result",
              "isBase64Encoded": True, "body": base64.b64encode(b"InvId=5").decode()}
     result = cloud.Handler(event, None)
     assert result["statusCode"] == 200 and result["headers"]["Set-Cookie"].endswith("Secure")
@@ -48,6 +49,10 @@ def test_FunctionAllowlist():
     """Neither learner nor author files belong in the private function archive."""
 
     Package()
+
+    with ZipFile(DIST / "authorizer.zip") as bundle:
+        assert bundle.namelist() == ["index.py"]
+        assert bundle.read("index.py") == (ROOT / "academy" / "authorizer.py").read_bytes()
 
     with ZipFile(DIST / "function.zip") as bundle:
         assert set(bundle.namelist()) == {

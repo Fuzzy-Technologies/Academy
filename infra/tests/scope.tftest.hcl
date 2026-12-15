@@ -13,6 +13,9 @@ variables {
   folder_id        = "demofolder"
   secret_id        = "fixture"
   stage_ipv4       = "192.0.2.10"
+  preview_digest   = sha256("synthetic preview")
+  preview_start    = timestamp()
+  preview_end      = timeadd(timestamp(), "40m")
 }
 
 run "isolated_stage" {

@@ -188,6 +188,7 @@ def Handler(event, context):
     try:
         path = event["path"]
         headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+        headers.pop("x-academy-preview", None)
         body = event.get("body") or ""
         raw = base64.b64decode(body, validate=True) if event.get("isBase64Encoded") else body.encode()
 

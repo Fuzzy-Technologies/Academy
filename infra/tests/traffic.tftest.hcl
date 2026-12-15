@@ -24,6 +24,12 @@ mock_provider "yandex" {
   }
 }
 
+override_resource {
+  override_during = plan
+  target          = yandex_function.preview
+  values          = { id = "gatekeeper" }
+}
+
 variables {
   academy_cloud_id = "democloud"
   folder_id        = "demofolder"
@@ -32,10 +38,46 @@ variables {
   origin           = "https://fixture.apigw.yandexcloud.net"
   order_digest     = sha256("synthetic")
   order_start      = timestamp()
+  preview_digest   = sha256("synthetic preview")
+  preview_start    = timestamp()
+  preview_end      = timeadd(timestamp(), "40m")
 }
 
 run "private_preview" {
   command = plan
+  assert {
+    condition = (
+      jsondecode(yandex_api_gateway.test.spec).components.securitySchemes == {
+        preview = {
+          type = "apiKey", in = "header", name = "X-Academy-Preview"
+          "x-yc-apigateway-authorizer" = {
+            type = "function", function_id = "gatekeeper", service_account_id = "testidentity"
+          }
+        }
+      } &&
+      alltrue(flatten([for operations in values(jsondecode(yandex_api_gateway.test.spec).paths) : [
+        for operation in values(operations) : operation.security == [{ preview = [] }]
+      ]]))
+    )
+    error_message = "Every preview operation requires exactly one uncached header authorizer."
+  }
+  assert {
+    condition = (
+      yandex_function.preview.service_account_id == null &&
+      length(yandex_function.preview.mounts) == 0 && length(yandex_function.preview.secrets) == 0 &&
+      one(yandex_function.preview.log_options).disabled && one(yandex_api_gateway.test.log_options).disabled &&
+      one(yandex_function.api.log_options).disabled &&
+      yandex_function.preview.user_hash == filesha256("${local.site}/authorizer.zip") &&
+      keys(yandex_function.preview.environment) == tolist(["ACADEMY_PREVIEW_DIGEST", "ACADEMY_PREVIEW_END", "ACADEMY_PREVIEW_START"]) &&
+      yandex_function_iam_binding.preview.function_id == "gatekeeper" &&
+      yandex_function_iam_binding.preview.role == "functions.functionInvoker" &&
+      one(yandex_function_iam_binding.preview.members) == local.gateway &&
+      yandex_function_scaling_policy.preview.function_id == "gatekeeper" &&
+      one(yandex_function_scaling_policy.preview.policy).zone_instances_limit == 1 &&
+      one(yandex_function_scaling_policy.preview.policy).zone_requests_limit == 2
+    )
+    error_message = "Only the gateway invokes a bounded authorizer without any runtime permissions or application data."
+  }
   assert {
     condition = (
       jsondecode(yandex_api_gateway.test.spec)["x-yc-apigateway"].smartWebSecurity.securityProfileId == "testsecurity" &&
@@ -77,6 +119,13 @@ run "limited_checkout" {
     secret_version_id = "fixture"
   }
   assert {
+    condition = alltrue(flatten([for path, operations in jsondecode(yandex_api_gateway.test.spec).paths : [
+      for method, operation in operations :
+      path == "/api/result" && method == "post" ? operation.security == [] : operation.security == [{ preview = [] }]
+    ]]))
+    error_message = "Only the signed POST callback can bypass preview authorization during test checkout."
+  }
+  assert {
     condition = (
       jsondecode(yandex_api_gateway.test.spec)["x-yc-apigateway"].smartWebSecurity.securityProfileId == "testsecurity" &&
       yandex_sws_security_profile.stage.advanced_rate_limiter_profile_id == "testlimit" &&
@@ -113,6 +162,71 @@ run "reject_missing_host" {
     stage_ipv4 = ""
   }
   expect_failures = [var.stage_ipv4]
+}
+
+run "reject_missing_preview_digest" {
+  command = plan
+  variables {
+    preview_digest = ""
+  }
+  expect_failures = [var.preview_digest]
+}
+
+run "reject_shared_invitation" {
+  command = plan
+  variables {
+    secret_version_id = "fixture"
+    preview_digest    = sha256("synthetic")
+  }
+  expect_failures = [var.preview_digest]
+}
+
+run "reject_expired_preview" {
+  command = plan
+  variables {
+    preview_start = "2000-01-01T00:00:00Z"
+    preview_end   = "2000-01-01T00:45:00Z"
+  }
+  expect_failures = [yandex_function.preview]
+}
+
+run "reject_overlong_preview" {
+  command = plan
+  variables {
+    preview_end = timeadd(timestamp(), "46m")
+  }
+  expect_failures = [yandex_function.preview]
+}
+
+run "reject_non_utc_preview" {
+  command = plan
+  variables {
+    preview_start = "2000-01-01T00:00:00+03:00"
+  }
+  expect_failures = [yandex_function.preview]
+}
+
+run "reject_missing_authorizer" {
+  command = plan
+  override_resource {
+    override_during = plan
+    target          = yandex_function.preview
+    values          = { id = "" }
+  }
+  expect_failures = [yandex_function.preview]
+}
+
+run "reject_checkout_without_authorizer" {
+  command = plan
+  variables {
+    secret_version_id = "fixture"
+  }
+  override_resource {
+    override_during = plan
+    target          = yandex_function.preview
+    values          = { id = "" }
+  }
+  expect_failures = [yandex_function.preview]
 }
 
 run "reject_network_during_checkout" {

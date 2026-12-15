@@ -43,8 +43,9 @@ variable "recovery_sender" {
   }
 }
 variable "origin" {
-  type    = string
-  default = "https://unconfigured.invalid"
+  type      = string
+  default   = "https://unconfigured.invalid"
+  sensitive = true
   validation {
     condition = var.origin == "https://unconfigured.invalid" || can(regex(
       "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]){1,2}apigw[.]yandexcloud[.]net$", var.origin
@@ -291,13 +292,16 @@ locals {
   checkout_paths = ["/api/result", "/success", "/fail", "/api/zero/order"]
   api_paths = {
     for path, methods in jsondecode(file("${local.site}/gateway.json")) :
-    path => { for method in methods : method => local.api_operation }
+    path => { for method in methods : method => merge(local.api_operation, {
+      security = local.checkout && path == "/api/result" && method == "post" ? [] : local.preview_security
+    }) }
     if(local.mail_enabled || !can(regex("/(mail|verify|unlink)$", path))) &&
     (local.checkout || !contains(local.checkout_paths, path))
   }
   static_paths = { for name in setunion(fileset("${local.site}/public", "**"), toset([""])) :
     "/${name}" => {
       get = {
+        security  = local.preview_security
         responses = { "200" = { description = "Public asset" } }
         "x-yc-apigateway-integration" = {
           type               = "object_storage"
@@ -335,11 +339,19 @@ resource "yandex_api_gateway" "test" {
         securityProfileId = yandex_sws_security_profile.stage.id
       }
     }
-    info  = { title = "Academy test", version = "0.1.0" }
-    paths = merge(local.static_paths, local.api_paths)
+    components = { securitySchemes = { preview = local.preview_scheme } }
+    info       = { title = "Academy test", version = "0.1.0" }
+    paths      = merge(local.static_paths, local.api_paths)
   })
-  depends_on = [yandex_storage_object.file, yandex_function_iam_binding.invoke, yandex_function_scaling_policy.stage]
+  depends_on = [
+    yandex_storage_object.file,
+    yandex_function_iam_binding.invoke, yandex_function_scaling_policy.stage,
+    yandex_function_iam_binding.preview, yandex_function_scaling_policy.preview
+  ]
 }
 
-output "test_domain" { value = yandex_api_gateway.test.domain }
+output "test_domain" {
+  value     = yandex_api_gateway.test.domain
+  sensitive = true
+}
 output "api_identity" { value = yandex_iam_service_account.app["api"].id }
