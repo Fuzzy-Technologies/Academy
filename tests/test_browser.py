@@ -1099,14 +1099,39 @@ def CheckConsentHeading(page, origin, locale):
     )
 
 
+def test_WarmConsentFragment(tmp_path):
+    """Reuse the unmodified browser cache across language changes without page scripts."""
+
+    with Running(tmp_path) as (server, browser):
+        for width, height in ((1280, 720), (375, 812)):
+            for first, second in (("en", "ru"), ("ru", "en")):
+                page = browser.new_page(viewport=dict(width=width, height=height),
+                                        java_script_enabled=False, is_mobile=width < 700)
+                page.goto(server.origin + "/offer-ru.html")
+                page.click('.language-switch a[lang="en"]')
+
+                for locale in (first, second):
+                    for path in (f"/consent-{locale}.html", f"/privacy-{locale}.html#email-consent"):
+                        page.goto(server.origin + path)
+                        CheckConsentHeading(page, server.origin, locale)
+                        displays = page.evaluate("""() => {
+                            const family = getComputedStyle(document.body).fontFamily.split(',')[0];
+                            return [...document.fonts].filter(font => font.family === family.replace(/["']/g, ''))
+                                .map(font => font.display);
+                        }""")
+                        assert displays == ["optional", "optional"]
+
+                page.close()
+
+
 def test_ConsentFragment(tmp_path):
     """Keep the entire heading visible on first navigation through either public URL without JS."""
 
     def NarrowFallback(route):
         """Model a narrower system monospace on Linux without downloading another font."""
 
-        css = (DIST / "public/brand.css").read_text(encoding="utf-8")
-        css = css.replace("'Fira Code', ui-monospace", "'Fira Code', TestMono, ui-monospace")
+        css = (DIST / "public" / route.request.url.rsplit("/", 1)[-1]).read_text(encoding="utf-8")
+        css = css.replace("'Privacy Fira', ui-monospace", "'Privacy Fira', TestMono, ui-monospace")
         css += """\n@font-face {font-family:TestMono;size-adjust:91%;
                   src:local("DejaVu Sans Mono"),local("Liberation Mono"),local("Courier New")}"""
         route.fulfill(content_type="text/css", body=css)
@@ -1131,7 +1156,7 @@ def test_ConsentFragment(tmp_path):
             route.continue_()
 
         if narrow:
-            page.route("**/brand.css", NarrowFallback)
+            page.route("**/style-*.css", NarrowFallback)
 
         page.route("**/*.woff2", Stagger)
         page.goto(origin + path)
