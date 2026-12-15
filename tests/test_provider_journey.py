@@ -46,7 +46,39 @@ def TestStage(tmp_path, monkeypatch):
             thread.join()
 
 
-def DeliverAfterNavigation(page, origin, destination):
+def ReleasePurchase(page, selector, replies, destination=None):
+    """Try repeated clicks and both language controls before releasing a single POST reply."""
+
+    locale = page.locator("html").get_attribute("lang")
+    page.click(selector)
+    expect(page.locator("body")).to_have_attribute("data-purchase-held", selector)
+    (route, response), = replies
+    assert response.status == 200 and route.request.method == "POST"
+
+    for control in ("#en", "#ru", selector):
+        expect(page.locator(control)).to_be_disabled()
+        page.locator(control).evaluate("button => button.click()")
+
+    expect(page.locator("html")).to_have_attribute("lang", locale)
+    expect(page.locator("#key")).to_have_count(0)
+
+    if destination == "other-order":
+        page.evaluate("location.hash = '#other/beacon'")
+        expect(page.locator('.current[href="#other/beacon"]')).to_be_visible()
+        expect(page.locator("#body #buy")).to_be_disabled()
+        page.locator("#buy").evaluate("button => button.click()")
+
+    elif destination == "lesson-order":
+        page.evaluate("location.hash = '#zero/flash'")
+        expect(page.locator("#quiz")).to_be_visible()
+
+    with page.expect_request_finished(lambda request: request == route.request):
+        route.fulfill(response=response)
+
+    assert len(replies) == 1
+
+
+def DeliverAfterNavigation(page, origin, destination, replacements):
     """Release the first paid response only after a newer view has finished rendering."""
 
     held = []
@@ -77,8 +109,10 @@ def DeliverAfterNavigation(page, origin, destination):
 
     if destination == "rotate":
         page.click("#access-tools summary")
-        page.click("#rotate")
+        ReleasePurchase(page, "#rotate", replacements)
         expect(page.locator("#key")).to_be_visible()
+        expect(page.locator("#en")).to_be_enabled()
+        expect(page.locator("#ru")).to_be_enabled()
 
     with page.expect_request_finished(lambda request: request == route.request):
         route.fulfill(response=response)
@@ -90,6 +124,7 @@ def DeliverAfterNavigation(page, origin, destination):
     ("en", "success", None), ("ru", "fail", None),
     ("en", "success", "ru"), ("ru", "fail", "en"), ("en", "success", "rotate"),
     ("en", "success", "other"), ("en", "success", "other-render"),
+    ("ru", "success", "other-order"), ("ru", "success", "lesson-order"),
 ])
 def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
     """Only a signed server notification unlocks the original order, even after an uncertain return."""
@@ -99,6 +134,8 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
         course = origin + f"/?lang={locale}#zero/beacon"
         notebook = origin + f"/api/zero/files/beacon-{locale}.ipynb"
         forms, orders, unexpected, faults = [], [], [], []
+        checkouts, replacements = [], []
+        delay_order = destination in ("rotate", "other-order", "lesson-order")
 
         def Offline(route):
             """Intercept the real browser form in memory and allow only this loopback origin on the wire."""
@@ -109,14 +146,33 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
                 forms.append(request.post_data_json)
                 route.fulfill(content_type="text/html", body=f'<a href="{origin}/{landing}">Return</a>')
 
-            elif request.url == origin + "/catalog.json" and destination in ("other", "other-render"):
+            elif request.url == origin + "/catalog.json" and destination in ("other", "other-render", "other-order"):
                 catalog = route.fetch().json()
-                other = dict(catalog[0], id="other", access="free", listed=False)
+                other = dict(catalog[0], id="other", access="demo" if destination == "other-order" else "free",
+                             listed=False)
                 route.fulfill(json=[*catalog, other])
+
+            elif request.url == origin + "/api/other/status":
+                route.fulfill(json={"status": "locked"})
+
+            elif request.url == origin + "/api/other/order":
+                unexpected.append("second order")
+                route.abort()
 
             elif request.url == origin + "/api/zero/order":
                 orders.append(request.method)
-                route.continue_(headers={**request.headers, "x-academy-test": invitation})
+                headers = {**request.headers, "x-academy-test": invitation}
+
+                if delay_order:
+                    checkouts.append((route, route.fetch(headers=headers)))
+                    first.evaluate("document.body.dataset.purchaseHeld = '#buy'")
+
+                else:
+                    route.continue_(headers=headers)
+
+            elif request.url == origin + "/api/zero/rotate":
+                replacements.append((route, route.fetch()))
+                first.evaluate("document.body.dataset.purchaseHeld = '#rotate'")
 
             elif request.url == origin + "/api/zero/status" and faults:
                 route.fulfill(status=faults.pop(), json={})
@@ -136,7 +192,25 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
         first.goto(course)
         assert first.request.get(notebook).status == 403
         first.clock.pause_at(datetime.now(UTC) + timedelta(minutes=1))
-        first.click("#buy")
+
+        if delay_order:
+            ReleasePurchase(first, "#buy", checkouts, destination)
+
+            if destination in ("other-order", "lesson-order"):
+                expect(first.locator("#en")).to_be_enabled()
+                expect(first.locator("#ru")).to_be_enabled()
+                active = first.locator("#buy" if destination == "other-order" else "#quiz")
+                expect(active).to_be_enabled()
+                first.click("#en")
+                expect(first.locator("html")).to_have_attribute("lang", "en")
+                expect(active).to_be_visible()
+                assert orders == ["POST"] and not forms and not unexpected
+
+                return
+
+        else:
+            first.click("#buy")
+
         first.click("a:text-is('Return')")
         expect(first).to_have_url(origin + "/#zero/beacon")
         expect(first.locator("#have")).to_be_visible()
@@ -185,7 +259,7 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
         Notify()
 
         if destination:
-            DeliverAfterNavigation(first, origin, destination)
+            DeliverAfterNavigation(first, origin, destination, replacements)
 
             if destination.startswith("other"):
                 expect(first.locator("#modal[open],#key,#edit")).to_have_count(0)
@@ -207,6 +281,12 @@ def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
         assert first.evaluate("""() => !JSON.stringify([localStorage, sessionStorage])
             .includes(document.querySelector('#key').textContent)""")
         first.click("#saved")
+
+        if destination == "rotate":
+            first.click("#en")
+            expect(first.locator("html")).to_have_attribute("lang", "en")
+            assert len(replacements) == 1
+
         expect(first.locator("#download")).to_be_visible()
         assert first.request.get(notebook).status == 200
         Notify()
