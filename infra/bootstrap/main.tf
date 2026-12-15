@@ -44,13 +44,13 @@ data "yandex_resourcemanager_cloud" "stage" {
 
 resource "yandex_resourcemanager_folder" "test" {
   cloud_id = data.yandex_resourcemanager_cloud.stage.id
-  name     = "academy-test"
+  name     = "academy"
   lifecycle {
     prevent_destroy = true
     # Reject an existing folder outside the approved scope instead of renaming or moving it.
     ignore_changes = [name, cloud_id]
     postcondition {
-      condition     = self.cloud_id == var.academy_cloud_id && self.name == "academy-test" && lower(self.status) == "active"
+      condition     = self.cloud_id == var.academy_cloud_id && self.name == "academy" && lower(self.status) == "active"
       error_message = "Bootstrap refuses to repurpose a folder outside the approved scope."
     }
   }
@@ -63,9 +63,9 @@ data "yandex_resourcemanager_folder" "stage" {
     postcondition {
       condition = (
         self.id == yandex_resourcemanager_folder.test.id && self.cloud_id == data.yandex_resourcemanager_cloud.stage.id &&
-        self.name == "academy-test" && lower(self.status) == "active"
+        self.name == "academy" && lower(self.status) == "active"
       )
-      error_message = "Use the active academy-test folder in the approved Academy test cloud."
+      error_message = "Use the active academy folder in the approved academy-test cloud."
     }
   }
 }

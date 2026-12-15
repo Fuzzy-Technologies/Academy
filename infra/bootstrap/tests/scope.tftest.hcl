@@ -8,7 +8,7 @@ mock_provider "yandex" {
     defaults        = { id = "demofolder", status = "active" }
   }
   mock_data "yandex_resourcemanager_folder" {
-    defaults = { id = "demofolder", cloud_id = "democloud", name = "academy-test", status = "active" }
+    defaults = { id = "demofolder", cloud_id = "democloud", name = "academy", status = "active" }
   }
 }
 
@@ -20,7 +20,7 @@ variables {
 run "isolated_bootstrap" {
   command = plan
   assert {
-    condition     = yandex_resourcemanager_folder.test.cloud_id == "democloud"
+    condition     = yandex_resourcemanager_folder.test.cloud_id == "democloud" && yandex_resourcemanager_folder.test.name == "academy"
     error_message = "The demo folder must use the verified cloud."
   }
 }

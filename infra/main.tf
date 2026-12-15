@@ -87,9 +87,9 @@ data "yandex_resourcemanager_folder" "stage" {
     postcondition {
       condition = (
         self.id == var.folder_id && self.cloud_id == data.yandex_resourcemanager_cloud.stage.id &&
-        self.name == "academy-test" && lower(self.status) == "active"
+        self.name == "academy" && lower(self.status) == "active"
       )
-      error_message = "Use the active academy-test folder in the approved Academy test cloud."
+      error_message = "Use the active academy folder in the approved academy-test cloud."
     }
   }
 }
