@@ -137,14 +137,14 @@ jobs:
           done
           python -m unittest discover -s tests -p test_delivery.py -v
           git diff --exit-code -- infra
-      - name: Check native consent navigation and first visits in Windows Chromium
+      - name: Check consent, first visits, catalog startup and static transfer in Windows Chromium
         shell: bash
         run: |
           set -eu
           python -m pip install -r requirements-dev.txt
           python -m playwright install chromium --only-shell
           python -m pytest -q tests/test_browser.py \
-            -k 'ConsentFragment or InformationPages or MobileStorageNotice' --tb=short --no-showlocals
+            -k 'ConsentFragment or InformationPages or MobileStorageNotice or StaticCatalogStartup or StaticShopAndTransfer' --tb=short --no-showlocals
 
   verify:
     needs: [policy, application, windows]
