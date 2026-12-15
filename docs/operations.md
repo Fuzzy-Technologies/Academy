@@ -55,6 +55,34 @@ The GitHub repository hosts the code and CI. It does not host the commercial ser
   keys, progress, order records or application backups there. The Academy build
   and runtime need no credentials for that store.
 
+## Course 0 delivery acceptance
+
+Use the accepted server build as the reference. Keep its public files,
+private materials and server configuration together. The static practice
+export has no access boundary and cannot serve as this reference.
+
+```sh
+python -m academy.build
+python -m academy.package
+python -m unittest discover -s tests -p test_delivery.py -v
+```
+
+These tests use a temporary loopback store. They check every public route
+and the 13 restricted files with checkout disabled. With the local simulator
+they verify denial before and during a purchase, exact delivery to the buyer,
+denial to a fresh client and denial after revocation.
+
+For an already approved isolated test gateway, run
+`python -m academy.delivery` from the exact release checkout with the
+original build and `ACADEMY_TEST_ORIGIN` set privately to its HTTPS origin.
+The command checks the anonymous status first and stops unless checkout is
+disabled. It compares all public bytes and media types, including the root
+alias, and requires non-cacheable HTTP 403 responses for all restricted
+files. It never follows redirects, creates an order or supplies credentials.
+Record only the revision and aggregate result. A local pass cannot establish
+hosted delivery. This check also does not verify bucket permissions, an
+authenticated hosted grant or provider notifications.
+
 ## Validation boundary
 
 Pull requests only validate the configuration with both backends disabled.

@@ -135,6 +135,7 @@ jobs:
             terraform -chdir="$directory" init -backend=false -lockfile=readonly -input=false
             terraform -chdir="$directory" validate
           done
+          python -m unittest discover -s tests -p test_delivery.py -v
           git diff --exit-code -- infra
 
   verify:
