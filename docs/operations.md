@@ -117,9 +117,11 @@ ID and require the exact name `academy-test`. Bootstrap checks the cloud
 before requesting a folder. A newly created folder can only be verified
 after it receives an ID. Bootstrap reads it back before the state bucket
 or secret container can be created. It rejects a renamed or moved folder.
-The stage root checks the supplied folder ID, exact name `academy-test`,
+The stage root checks the supplied folder ID, exact name `academy`,
 active status and actual parent cloud before provisioning the workload.
 A matching folder name in a different cloud fails the check.
+Existing installations must retain the folder ID during the rename.
+Bootstrap refuses to rename or move an existing folder automatically.
 
 The [backend example](../infra/backend.hcl.example) enables
 [S3 lock files](https://developer.hashicorp.com/terraform/language/backend/s3#state-locking).

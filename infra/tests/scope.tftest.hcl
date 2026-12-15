@@ -4,7 +4,7 @@ mock_provider "yandex" {
     defaults = { id = "democloud", name = "academy-test" }
   }
   mock_data "yandex_resourcemanager_folder" {
-    defaults = { id = "demofolder", cloud_id = "democloud", name = "academy-test", status = "active" }
+    defaults = { id = "demofolder", cloud_id = "democloud", name = "academy", status = "active" }
   }
 }
 
@@ -64,7 +64,7 @@ run "reject_same_folder_name_in_another_cloud" {
   command = plan
   override_data {
     target = data.yandex_resourcemanager_folder.stage
-    values = { id = "demofolder", cloud_id = "other", name = "academy-test", status = "active" }
+    values = { id = "demofolder", cloud_id = "other", name = "academy", status = "active" }
   }
   expect_failures = [data.yandex_resourcemanager_folder.stage]
 }
@@ -73,7 +73,7 @@ run "reject_other_folder_id" {
   command = plan
   override_data {
     target = data.yandex_resourcemanager_folder.stage
-    values = { id = "other", cloud_id = "democloud", name = "academy-test", status = "active" }
+    values = { id = "other", cloud_id = "democloud", name = "academy", status = "active" }
   }
   expect_failures = [data.yandex_resourcemanager_folder.stage]
 }
@@ -82,7 +82,16 @@ run "reject_similar_folder_name" {
   command = plan
   override_data {
     target = data.yandex_resourcemanager_folder.stage
-    values = { id = "demofolder", cloud_id = "democloud", name = "academy-test-copy", status = "active" }
+    values = { id = "demofolder", cloud_id = "democloud", name = "academy-copy", status = "active" }
+  }
+  expect_failures = [data.yandex_resourcemanager_folder.stage]
+}
+
+run "reject_legacy_folder_name" {
+  command = plan
+  override_data {
+    target = data.yandex_resourcemanager_folder.stage
+    values = { id = "demofolder", cloud_id = "democloud", name = "academy-test", status = "active" }
   }
   expect_failures = [data.yandex_resourcemanager_folder.stage]
 }
@@ -91,7 +100,7 @@ run "reject_inactive_folder" {
   command = plan
   override_data {
     target = data.yandex_resourcemanager_folder.stage
-    values = { id = "demofolder", cloud_id = "democloud", name = "academy-test", status = "pending_deletion" }
+    values = { id = "demofolder", cloud_id = "democloud", name = "academy", status = "pending_deletion" }
   }
   expect_failures = [data.yandex_resourcemanager_folder.stage]
 }

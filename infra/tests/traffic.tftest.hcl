@@ -5,7 +5,7 @@ mock_provider "yandex" {
     defaults = { id = "democloud", name = "academy-test" }
   }
   mock_data "yandex_resourcemanager_folder" {
-    defaults = { id = "demofolder", cloud_id = "democloud", name = "academy-test", status = "active" }
+    defaults = { id = "demofolder", cloud_id = "democloud", name = "academy", status = "active" }
   }
   mock_data "yandex_lockbox_secret" {
     defaults = { folder_id = "demofolder", name = "academy-robokassa-test" }
