@@ -6,7 +6,8 @@ import json
 import re
 from zipfile import ZipFile
 
-from .build import COVERS, PART, WEB, CheckId
+from .build import COVERS, PART, WEB
+from .identity import CheckId, CheckManifest, UniqueFields
 from .information import PAGES
 
 MODULES = ("__init__", "api", "payments", "cloud", "recovery")
@@ -16,17 +17,6 @@ PRIVATE = re.compile(
     r"(^|/)(?:\.env|\.git|\.terraform|private|secrets?|credentials?|passwords?|tokens?|id_rsa|id_ed25519)(?:/|\.|$)"
     r"|\.(?:age|key|pem|pfx|p12|db|sqlite3?|tfstate|tfvars)(?:$|\.)", re.I
 )
-
-
-def UniqueFields(pairs: list[tuple]) -> dict:
-    """Reject duplicate fields, including nested operation names."""
-
-    record = dict(pairs)
-
-    if len(record) != len(pairs):
-        raise ValueError("Duplicate JSON field")
-
-    return record
 
 
 def Decode(data: bytes):
@@ -211,6 +201,15 @@ def CheckGateway(files: dict[str, bytes], courses: list[dict], expected: set[str
         raise ValueError("Missing or unexpected gateway routes")
 
 
+def CheckCatalog(config: dict, catalog: list[dict]) -> None:
+    """Keep legacy catalogs readable and require private digests for every versioned course."""
+
+    CheckManifest(config, baseline=False)
+
+    if config["courses"] != catalog:
+        raise ValueError("Mismatched public and private catalogs")
+
+
 def CheckRelease(files: dict[str, bytes]) -> None:
     """Check the actual server, course objects, deployed modules and recovery resources."""
 
@@ -233,15 +232,8 @@ def CheckRelease(files: dict[str, bytes]) -> None:
 
     CheckPublic(files)
     config = Decode(files["objects/server.json"])
-    courses = config.get("courses")
-
-    if (set(config) != {"courses", "exams", "open_exams"} or not isinstance(courses, list) or not courses
-            or not isinstance(config["exams"], dict) or not isinstance(config["open_exams"], dict)
-            or courses != Decode(files["objects/public/catalog.json"])
-            or len(courses) != len({course["id"] for course in courses})
-            or set(config["exams"]) != {course["id"] for course in courses}
-            or set(config["open_exams"]) != {course["id"] for course in courses if course["access"] == "free"}):
-        raise ValueError("Mismatched public and private catalogs")
+    CheckCatalog(config, Decode(files["objects/public/catalog.json"]))
+    courses = config["courses"]
 
     expected: set[str] = set()
 

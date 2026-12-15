@@ -6,6 +6,71 @@ US English in the same commit. Keep engineering documentation in English.
 Use a stable ID that starts with a lowercase ASCII letter and contains only
 lowercase letters, digits and hyphens. Never recycle an ID for a different product.
 
+## IDs and editions
+
+Keep course IDs immutable across languages and title changes. A different
+product such as an advanced course gets a fresh ID. Keep the original course
+and its promised steps available under their existing IDs. To stop listing
+it, use `listed: false`. Never redirect an entitlement to a replacement.
+
+- The optional `modules` array lists unique module IDs. Each step's `module`
+  names one of them. All modules must be used. An older manifest defaults to
+  `["main"]` and every unassigned step belongs to `main`. Grouping alone does
+  not change delivery or unlock an item.
+- Step IDs are unique per course. Practice quiz and exam question IDs share
+  a second course-wide namespace. Keep the identity of each question when
+  adapting wording. Reuse an ID in another course only for a separate record.
+- Optional `aliases` arrays on the course and on individual steps accept
+  additional bookmark names using the same ID syntax. For example, adding
+  `"aliases": ["beacons"]` to Course 0 and `"aliases": ["start"]` to the
+  first lesson resolves `#beacons/start` to `#zero/flash`. These names have
+  no effect on API routes, orders, recovery, storage keys or progress imports.
+  Keep them unique within their route namespace. Shell routes, ambiguous
+  legacy storage keys and collisions with announcements fail validation.
+- Set `content_version` and `assessment_version` independently to positive
+  integers. Both default to 1. Increment the first for editorial releases,
+  including renamed titles. Increment the second when changing grading or
+  completion requirements. The builder checks grading against the last
+  versioned build and keeps the checksums in the private configuration.
+  An older build lacks those checksums. Review its original grading rules
+  manually on the first migration.
+
+When replacing an existing build, the builder checks the previous
+`build/server.json` before publishing. On a clean runner, provide the last
+accepted private configuration explicitly. Do not copy it into Git or the
+public site.
+
+```sh
+python -m academy.build --previous "$PREVIOUS_SERVER_JSON"
+```
+
+A missing product, changed access tier, missing alias, incompatible step or
+decreasing version blocks the upgrade and leaves the previous build in place.
+For paid courses keep the original public lesson first. Moving a private
+lesson into that slot fails even if both version numbers increase.
+When both the installed build and an explicit baseline exist, both must
+pass validation. A complete pre-versioning manifest is supported. Never
+strip checksums or identity fields to make a damaged manifest look older.
+A first build without a baseline can validate only the supplied manifests.
+
+Existing local marks, drafts, orders and v1 encrypted progress files work
+without conversion. The optional `first_completion` field records the first
+completed edition locally and follows voluntary encrypted transfers.
+The builder derives `legacy_required` from the original 1/1 completion rule
+(all step IDs or the exam ID) and carries those IDs through subsequent
+builds. This field is generated and must stay out of author manifests.
+A clean build of a later edition without an original baseline leaves the
+requirements unknown.
+
+Local marks and old snapshots without `first_completion` are checked
+separately against the original requirements before adding new marks or
+merging devices. Without evidence of completion the field stays `null`.
+An explicit `null` prevents later imports from inferring history from mixed
+marks. The current progress display always follows the current policy.
+Later completions cannot replace an earlier record. Restarting clears the
+local record. Progress and edition metadata never establish paid access or
+serve as a verified certificate.
+
 ## Choose the delivery policy
 
 Commit only materials intended for public download. Course 0 is a synthetic

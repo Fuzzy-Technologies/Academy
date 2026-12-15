@@ -14,6 +14,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+from .identity import CheckId, CheckManifest, CheckRoutes, CheckUpgrade, LegacyRequirements, Normalize, UniqueFields
 from .information import Information
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,15 +139,6 @@ def Select(record, names):
         raise ValueError("Both translations must be plain strings")
 
     return record
-
-
-def CheckId(value):
-    """Validate path components before using them in output names."""
-
-    if not re.fullmatch("[a-z][a-z0-9-]{0,39}", value):
-        raise ValueError("Invalid ID")
-
-    return value
 
 
 def Student(notebook, lang):
@@ -294,7 +286,10 @@ def BuildCourse(folder, target, quarto):
     course.setdefault("listed", True)
     course.setdefault("topic", {"en": "Practice", "ru": "Практика"})
     course.setdefault("cover", "coast")
-    fields = "id access price label title intro steps completion listed topic cover"
+    Normalize(course)
+    fields = "id access price label title intro steps completion listed topic cover modules aliases"
+    fields += " content_version assessment_version"
+
     if "overview" in course:
         Select(course["overview"], "en ru")
         fields += " overview"
@@ -312,17 +307,18 @@ def BuildCourse(folder, target, quarto):
         raise ValueError("Exam completion requires exactly one exam")
 
     slug = course["id"]
-
-    if slug == "preview":
-        raise ValueError("Reserved catalog route")
-
     access = course["access"]
     free = access == "free"
     dest = target / ("public/materials" if free else "paid") / slug
+
+    if dest.exists():
+        raise ValueError("Duplicate product ID")
+
     dest.mkdir(parents=True)
+    rules: dict[str, tuple] = {}
     keys: dict[str, dict] = {}
     seen = set()
-    quizzes = set()
+    questions = set()
 
     if access not in ("free", "demo", "paid") or not re.fullmatch(
             r"0\.00" if free else r"[1-9][0-9]{0,5}\.[0-9]{2}", course["price"]):
@@ -346,7 +342,7 @@ def BuildCourse(folder, target, quarto):
             raise ValueError("Duplicate ID or unknown step")
 
         seen.add(key)
-        base = "id kind title minutes"
+        base = "id kind title minutes module aliases"
 
         if "summary" in step:
             Select(step["summary"], "en ru")
@@ -359,10 +355,11 @@ def BuildCourse(folder, target, quarto):
             Select(step["quiz"], "id options correct question hint why")
             quiz_id = CheckId(step["quiz"]["id"])
 
-            if quiz_id in quizzes:
+            if quiz_id in questions:
                 raise ValueError("Duplicate quiz ID")
 
-            quizzes.add(quiz_id)
+            questions.add(quiz_id)
+            rules[key] = (quiz_id, step["quiz"]["correct"], step["quiz"]["options"])
 
             samples = step["samples"]
 
@@ -406,12 +403,16 @@ def BuildCourse(folder, target, quarto):
         if kind == "exam":
             Select(spec, "threshold questions")
             keys[key] = {}
+            grading: dict[str, tuple] = {}
+            rules[key] = (spec["threshold"], grading)
 
             for question in spec["questions"]:
                 qid = CheckId(question["id"])
 
-                if qid in keys[key] or question["review"] not in seen - {key}:
+                if qid in questions or question["review"] not in seen - {key}:
                     raise ValueError("Invalid question")
+
+                questions.add(qid)
 
                 if question["kind"] not in ("choice", "number"):
                     raise ValueError("Unsupported question")
@@ -429,6 +430,7 @@ def BuildCourse(folder, target, quarto):
                 elif not re.fullmatch(r"-?[0-9]{1,12}([.][0-9]{1,8})?", question["answer"]):
                     raise ValueError("Unreachable numeric answer")
 
+                grading[qid] = (question["kind"], sorted(question.get("options", {})))
                 keys[key][qid] = [question.pop("answer"), question.pop("review")]
                 Select(question, "id kind text options" if question["kind"] == "choice" else "id kind text")
 
@@ -444,6 +446,7 @@ def BuildCourse(folder, target, quarto):
             Select(spec["hint"], "en ru")
             notebook = Read(folder / f"{key}.ipynb")
             entry = spec["function"]
+            rules[key] = (entry, spec["examples"])
 
             if (not re.fullmatch(r"[a-zA-Z][a-zA-Z_0-9]{0,63}", entry) or keyword.iskeyword(entry)
                     or not 1 <= len(spec["examples"]) <= 32):
@@ -472,20 +475,35 @@ def BuildCourse(folder, target, quarto):
 
         Write(dest / f"{key}.json", spec)
 
-    return course, keys
+    course["legacy_required"] = LegacyRequirements(course)
+    digest = hashlib.sha256(json.dumps(rules, sort_keys=True).encode()).hexdigest()
+
+    return course, keys, digest
 
 
-def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provider_path=None):
+def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provider_path=None, previous=None):
     """Stage outputs before replacing the previous known artifact set."""
 
     from .shop import Load
+
+    baselines = []
+    current = dist / "server.json"
+
+    if not current.exists() and (dist / "public/catalog.json").exists():
+        raise ValueError("Missing current server manifest")
+
+    for path in (current if current.exists() else None, previous):
+        if path is not None:
+            baseline = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=UniqueFields)
+            CheckManifest(baseline, baseline=True)
+            baselines.append(baseline)
 
     with tempfile.TemporaryDirectory(dir=dist.parent) as temp:
         target = Path(temp)
         public = target / "public"
         public.mkdir()
         (target / "paid").mkdir()
-        catalog, exams = [], {}
+        catalog, exams, digests = [], {}, {}
 
         Typesetting(public)
 
@@ -500,23 +518,30 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
             shutil.copyfile(ROOT / "web" / f"{cover}.svg", public / f"{cover}.svg")
 
         for file in sorted(source.glob("*/course.json")):
-            course, keys = BuildCourse(file.parent, target, quarto)
+            course, keys, digest = BuildCourse(file.parent, target, quarto)
+
             if course["id"] in exams:
                 raise ValueError("Duplicate product across access tiers")
 
             catalog.append(course)
             exams[course["id"]] = keys
+            digests[course["id"]] = digest
 
         if not catalog:
             raise ValueError("Missing course")
 
-        Write(public / "upcoming.json", Upcoming(Read(ROOT / "web/upcoming.json"), exams))
-        Write(public / "catalog.json", catalog)
+        Write(public / "upcoming.json", Upcoming(Read(ROOT / "web/upcoming.json"), CheckRoutes(catalog)))
         open_exams = {
             c["id"]: {key: Read(public / "materials" / c["id"] / f"{key}.json") for key in exams[c["id"]]}
             for c in catalog if c["access"] == "free"
         }
-        Write(target / "server.json", {"courses": catalog, "exams": exams, "open_exams": open_exams})
+        config = {"courses": catalog, "exams": exams, "open_exams": open_exams, "assessment_digests": digests}
+
+        for baseline in baselines:
+            CheckUpgrade(baseline, config)
+
+        Write(public / "catalog.json", catalog)
+        Write(target / "server.json", config)
 
         if runtime:
             Runtime(public)
@@ -544,5 +569,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--quarto", action="store_true")
     parser.add_argument("--provider", type=Path)
+    parser.add_argument("--previous", type=Path, help="Trusted previous private server.json for clean builds")
     args = parser.parse_args()
-    Build(quarto=args.quarto, provider_path=args.provider)
+    Build(quarto=args.quarto, provider_path=args.provider, previous=args.previous)

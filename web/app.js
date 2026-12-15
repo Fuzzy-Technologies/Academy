@@ -13,7 +13,21 @@ const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
 })[x]);
 const tr = obj => escapeText(obj[lang]);
 const done = (c, s) => academyStorage.getItem(`done-${c.id}-${s.id}`) === '1';
-const mark = s => { academyStorage.setItem(`done-${course.id}-${s.id}`, '1'); updateProgress(); };
+function mark(s) {
+  const key = 'first-completion-'+course.id;
+  if (academyStorage.getItem(key) === null) {
+    // Freeze the old evidence before adding a mark from this edition.
+    academyStorage.setItem(key,JSON.stringify(firstCompletion(course)));
+  }
+  const prior = complete(course);
+  academyStorage.setItem(`done-${course.id}-${s.id}`, '1');
+  if (!prior && complete(course) && !firstCompletion(course)) {
+    academyStorage.setItem(key,JSON.stringify({
+      content_version:course.content_version ?? 1,assessment_version:course.assessment_version ?? 1
+    }));
+  }
+  updateProgress();
+}
 const route = (c, s) => `#${c.id}/${s.id}`;
 const kind = step => ({
   lesson:t('Lesson','Урок'), lab:t('Python lab','Практикум Python'), exam:t('Final exam','Экзамен')
@@ -742,10 +756,14 @@ async function render({languageChange = false} = {}) {
   }
   const [slug,key] = location.hash.slice(1).split('/');
   const preview = slug === 'preview' ? upcoming.find(c=>c.id === key) : null;
-  const selected = courses.find(c=>c.id === slug);
+  // Aliases resolve only browser bookmarks. All state, API calls and subsequent links use canonical IDs.
+  const selected = courses.find(c=>c.id === slug || c.aliases?.includes(slug));
   const overview = selected?.overview && !key && slug!=='catalog' ? selected : null;
   course = selected || courses[0];
-  current = selected?.steps.find(s=>s.id === key);
+  current = selected?.steps.find(s=>s.id === key || s.aliases?.includes(key));
+  if ((overview || current) && (selected.id !== slug || current?.id !== key)) {
+    history.replaceState(null,'',current ? route(selected,current) : '#'+selected.id);
+  }
   const recoveryCourse = current ? course : courses.find(c => c.listed && c.access !== 'free');
   $('#recover').hidden = standalone || !current || !recoveryCourse || recoveryCourse.access === 'free';
   $('#recover').onclick = () => recover(recoveryCourse);
