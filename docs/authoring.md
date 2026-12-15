@@ -46,6 +46,11 @@ python -m academy.build --previous "$PREVIOUS_SERVER_JSON"
 
 A missing product, changed access tier, missing alias, incompatible step or
 decreasing version blocks the upgrade and leaves the previous build in place.
+For paid courses keep the original public lesson first. Moving a private
+lesson into that slot fails even if both version numbers increase.
+When both the installed build and an explicit baseline exist, both must
+pass validation. A complete pre-versioning manifest is supported. Never
+strip checksums or identity fields to make a damaged manifest look older.
 A first build without a baseline can validate only the supplied manifests.
 
 Existing local marks, drafts, orders and v1 encrypted progress files work

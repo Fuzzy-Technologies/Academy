@@ -7,7 +7,7 @@ import re
 from zipfile import ZipFile
 
 from .build import COVERS, PART, WEB
-from .identity import CheckId
+from .identity import CheckId, CheckManifest, UniqueFields
 from .information import PAGES
 
 MODULES = ("__init__", "api", "payments", "cloud", "recovery")
@@ -17,17 +17,6 @@ PRIVATE = re.compile(
     r"(^|/)(?:\.env|\.git|\.terraform|private|secrets?|credentials?|passwords?|tokens?|id_rsa|id_ed25519)(?:/|\.|$)"
     r"|\.(?:age|key|pem|pfx|p12|db|sqlite3?|tfstate|tfvars)(?:$|\.)", re.I
 )
-
-
-def UniqueFields(pairs: list[tuple]) -> dict:
-    """Reject duplicate fields, including nested operation names."""
-
-    record = dict(pairs)
-
-    if len(record) != len(pairs):
-        raise ValueError("Duplicate JSON field")
-
-    return record
 
 
 def Decode(data: bytes):
@@ -215,30 +204,9 @@ def CheckGateway(files: dict[str, bytes], courses: list[dict], expected: set[str
 def CheckCatalog(config: dict, catalog: list[dict]) -> None:
     """Keep legacy catalogs readable and require private digests for every versioned course."""
 
-    courses = config.get("courses")
-    fields = {"courses", "exams", "open_exams"}
+    CheckManifest(config, baseline=False)
 
-    if (not isinstance(courses, list) or not courses or courses != catalog
-            or not isinstance(config.get("exams"), dict) or not isinstance(config.get("open_exams"), dict)
-            or len(courses) != len({course["id"] for course in courses})
-            or set(config["exams"]) != {course["id"] for course in courses}
-            or set(config["open_exams"]) != {course["id"] for course in courses if course["access"] == "free"}
-            or any("assessment_digests" in course for course in courses)):
-        raise ValueError("Mismatched public and private catalogs")
-
-    versions = {"content_version", "assessment_version"}
-
-    if any(versions.intersection(course) for course in courses):
-        fields.add("assessment_digests")
-        digests = config.get("assessment_digests")
-
-        if (not all(versions.issubset(course) for course in courses)
-                or not isinstance(digests, dict) or set(digests) != set(config["exams"])
-                or any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
-                       for value in digests.values())):
-            raise ValueError("Invalid course assessment digests")
-
-    if set(config) != fields:
+    if config["courses"] != catalog:
         raise ValueError("Mismatched public and private catalogs")
 
 

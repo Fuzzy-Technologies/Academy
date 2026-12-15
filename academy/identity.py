@@ -1,11 +1,25 @@
 """Stable public course identifiers, route namespaces and compatibility with earlier builds."""
 
 import re
+from copy import deepcopy
 
 RESERVED = {"catalog", "preview", "shop", "success", "fail"}
+COURSE_IDENTITY = {"content_version", "assessment_version", "aliases", "modules", "legacy_required"}
+STEP_IDENTITY = {"module", "aliases"}
 
 
-def CheckId(value: str) -> str:
+def UniqueFields(pairs: list[tuple]) -> dict:
+    """Reject duplicate fields, including nested operation names."""
+
+    record = dict(pairs)
+
+    if len(record) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+
+    return record
+
+
+def CheckId(value: object) -> str:
     """Validate path components before using them in output names."""
 
     if not isinstance(value, str) or not re.fullmatch("[a-z][a-z0-9-]{0,39}", value):
@@ -97,6 +111,106 @@ def LegacyRequirements(course: dict) -> list[str]:
     return sorted(required)
 
 
+def CheckPublishedCourse(course: dict, versioned: bool) -> None:
+    """Require the complete published shape before applying any legacy defaults."""
+
+    fields = {"id", "access", "price", "label", "title", "intro", "steps", "completion", "listed", "topic", "cover"}
+
+    if versioned:
+        fields.update(COURSE_IDENTITY)
+
+    if (set(course) - {"overview"} != fields or course["access"] not in ("free", "demo", "paid")
+            or course["completion"] not in ("all", "exam") or type(course["listed"]) is not bool
+            or course["steps"][0].get("kind") != "lesson"):
+        raise ValueError("Incomplete or inconsistent published course")
+
+    for index, step in enumerate(course["steps"]):
+        fields = {"id", "kind", "title", "minutes"}
+
+        if versioned:
+            fields.update(STEP_IDENTITY)
+
+        kind = step.get("kind")
+
+        if kind == "lesson" and (course["access"] != "paid" or not index):
+            fields.update(("text", "quiz", "formula", "samples"))
+
+        elif kind in ("lesson", "lab"):
+            fields.add("has_chart")
+
+        elif kind == "exam":
+            if "overview" in course:
+                fields.add("pass_mark")
+
+        else:
+            raise ValueError("Unknown published step")
+
+        if set(step) - {"summary"} != fields:
+            raise ValueError("Incomplete or inconsistent published step")
+
+    Normalize(course)
+
+    if (course["completion"] == "exam" and sum(step["kind"] == "exam" for step in course["steps"]) != 1
+            or versioned and course["legacy_required"] != LegacyRequirements(course)):
+        raise ValueError("Invalid original completion requirements")
+
+
+def CheckManifest(config: dict, *, baseline: bool) -> None:
+    """Validate identities and grading evidence before comparing or restoring a publication."""
+
+    fields = {"courses", "exams", "open_exams"}
+
+    if not isinstance(config, dict) or set(config) - {"assessment_digests"} != fields:
+        raise ValueError("Unexpected server manifest fields")
+
+    courses = config["courses"]
+    versioned = "assessment_digests" in config
+
+    if (not isinstance(courses, list) or not courses or not isinstance(config["exams"], dict)
+            or not isinstance(config["open_exams"], dict)):
+        raise ValueError("Invalid server manifest")
+
+    # Normalize only a private copy. Adding defaults to an old publication must not change its catalog.
+    courses = deepcopy(courses)
+
+    for course in courses:
+        if (not isinstance(course, dict) or "assessment_digests" in course
+                or not isinstance(course.get("steps"), list) or not course["steps"]
+                or not all(isinstance(step, dict) for step in course["steps"])):
+            raise ValueError("Invalid published course")
+
+        slug = CheckId(course.get("id"))
+
+        if not versioned and (COURSE_IDENTITY.intersection(course)
+                              or any(STEP_IDENTITY.intersection(step) for step in course["steps"])):
+            raise ValueError("Missing course assessment digests")
+
+        if baseline or versioned:
+            CheckPublishedCourse(course, versioned)
+            exams = {step["id"] for step in course["steps"] if step["kind"] == "exam"}
+            keys = config["exams"].get(slug)
+            prompts = config["open_exams"].get(slug) if course["access"] == "free" else {}
+
+            if (not isinstance(keys, dict) or set(keys) != exams or not isinstance(prompts, dict)
+                    or course["access"] == "free" and set(prompts) != exams):
+                raise ValueError("Missing or unexpected exam keys")
+
+    CheckRoutes(courses)
+    products = {course["id"] for course in courses}
+
+    if (set(config["exams"]) != products
+            or set(config["open_exams"]) != {course["id"] for course in courses if course.get("access") == "free"}):
+        raise ValueError("Mismatched public and private catalogs")
+
+    if versioned:
+        digests = config["assessment_digests"]
+
+        if (not isinstance(digests, dict) or set(digests) != products
+                or any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+                       for value in digests.values())):
+            raise ValueError("Invalid course assessment digests")
+
+
 def CheckUpgrade(previous: dict, candidate: dict) -> None:
     """Check published identities and preserve original completion rules across upgrades."""
 
@@ -125,10 +239,13 @@ def CheckUpgrade(previous: dict, candidate: dict) -> None:
                     or not set(prior.get("aliases", [])) <= set(step["aliases"])):
                 raise ValueError("Missing or incompatible published step")
 
-        if current["assessment_version"] == old.get("assessment_version", 1):
-            rules = previous.get("assessment_digests", {}).get(slug)
+            if prior["kind"] == "lesson" and ("text" in step) != ("text" in prior):
+                raise ValueError("Cannot change published lesson visibility")
 
-            if ((rules and rules != candidate["assessment_digests"][slug])
+        if current["assessment_version"] == old.get("assessment_version", 1):
+            rules = previous["assessment_digests"][slug] if "assessment_digests" in previous else None
+
+            if ((rules is not None and rules != candidate["assessment_digests"][slug])
                     or old["completion"] != current["completion"]
                     or previous["exams"][slug] != candidate["exams"][slug]):
                 raise ValueError("Changed grading requires a new assessment_version")

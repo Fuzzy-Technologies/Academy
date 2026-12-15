@@ -14,7 +14,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from .identity import CheckId, CheckRoutes, CheckUpgrade, LegacyRequirements, Normalize
+from .identity import CheckId, CheckManifest, CheckRoutes, CheckUpgrade, LegacyRequirements, Normalize, UniqueFields
 from .information import Information
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -486,6 +486,18 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
 
     from .shop import Load
 
+    baselines = []
+    current = dist / "server.json"
+
+    if not current.exists() and (dist / "public/catalog.json").exists():
+        raise ValueError("Missing current server manifest")
+
+    for path in (current if current.exists() else None, previous):
+        if path is not None:
+            baseline = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=UniqueFields)
+            CheckManifest(baseline, baseline=True)
+            baselines.append(baseline)
+
     with tempfile.TemporaryDirectory(dir=dist.parent) as temp:
         target = Path(temp)
         public = target / "public"
@@ -525,11 +537,8 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
         }
         config = {"courses": catalog, "exams": exams, "open_exams": open_exams, "assessment_digests": digests}
 
-        if (dist / "server.json").exists():
-            CheckUpgrade(Read(dist / "server.json"), config)
-
-        if previous is not None:
-            CheckUpgrade(Read(previous), config)
+        for baseline in baselines:
+            CheckUpgrade(baseline, config)
 
         Write(public / "catalog.json", catalog)
         Write(target / "server.json", config)

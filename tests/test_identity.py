@@ -28,6 +28,23 @@ def Source(tmp_path):
     return source, source / "zero/course.json", tmp_path / "site"
 
 
+def Unversioned(config):
+    """Recreate the last complete pre-edition manifest without mixing its two formats."""
+
+    legacy = deepcopy(config)
+    legacy.pop("assessment_digests")
+
+    for course in legacy["courses"]:
+        for field in ("content_version", "assessment_version", "aliases", "modules", "legacy_required"):
+            course.pop(field)
+
+        for step in course["steps"]:
+            step.pop("module")
+            step.pop("aliases")
+
+    return legacy
+
+
 def test_StableCatalog():
     """Keep the original pilot contract visible in clean builds and isolate valid module IDs."""
 
@@ -54,7 +71,7 @@ def test_ReleaseCatalog():
     config = Read(DIST / "server.json")
     catalog = Read(DIST / "public/catalog.json")
     CheckCatalog(config, catalog)
-    legacy = dict(courses=[dict(id="zero", access="demo")], exams={"zero": {}}, open_exams={})
+    legacy = Unversioned(config)
     CheckCatalog(legacy, legacy["courses"])
     digests = config.pop("assessment_digests")
 
@@ -104,16 +121,8 @@ def test_IdentityUpgrade(tmp_path):
 
     source, path, dist = Source(tmp_path)
     Build(source, dist, runtime=False)
-    legacy = Read(dist / "server.json")
-    legacy.pop("assessment_digests")
+    legacy = Unversioned(Read(dist / "server.json"))
     course, = legacy["courses"]
-
-    for field in ("content_version", "assessment_version", "aliases", "modules", "legacy_required"):
-        course.pop(field)
-
-    for step in course["steps"]:
-        step.pop("module")
-        step.pop("aliases")
 
     Write(dist / "server.json", legacy)
     db = tmp_path / "orders.db"
@@ -170,6 +179,117 @@ def test_IdentityUpgrade(tmp_path):
         Build(source, dist, runtime=False)
 
     assert Read(dist / "public/catalog.json") == published
+
+
+@pytest.mark.parametrize("edition", [ORIGINAL, SECOND], ids=["same", "raised"])
+def test_PaidPreviewIdentity(tmp_path, edition):
+    """A reorder must never publish an existing private lesson, even after an edition bump."""
+
+    source, path, dist = Source(tmp_path)
+    course = dict(Read(path), access="paid")
+    Write(path, course)
+    Build(source, dist, runtime=False)
+    baseline = dist / "server.json"
+    original = {file.relative_to(dist): file.read_bytes() for file in dist.rglob("*") if file.is_file()}
+    assert (dist / "paid/zero/silence.json").is_file()
+    assert not (dist / "public/pulse-zero-silence.svg").exists()
+    steps = course["steps"]
+    steps[0], steps[1] = steps[1], steps[0]
+    Write(path, dict(course, **edition))
+
+    with pytest.raises(ValueError, match="lesson visibility"):
+        Build(source, dist, runtime=False)
+
+    with pytest.raises(ValueError, match="lesson visibility"):
+        Build(source, tmp_path / "clean", runtime=False, previous=baseline)
+
+    assert not (tmp_path / "clean").exists()
+    assert {file.relative_to(dist): file.read_bytes() for file in dist.rglob("*") if file.is_file()} == original
+    steps[0], steps[1] = steps[1], steps[0]
+    steps[1], steps[2] = steps[2], steps[1]
+    Write(path, dict(course, **edition))
+    Build(source, dist, runtime=False)
+    assert [s["id"] for s in Read(dist / "public/catalog.json")[0]["steps"] if "text" in s] == ["flash"]
+
+
+def test_RejectDamagedBaselines(tmp_path):
+    """Both history sources must be valid before comparison, even if a second copy is intact."""
+
+    source, path, dist = Source(tmp_path)
+    Build(source, dist, runtime=False)
+    current = dist / "server.json"
+    previous = tmp_path / "previous.json"
+    catalog = (dist / "public/catalog.json").read_bytes()
+    config = Read(current)
+    Write(path, dict(Read(path), **SECOND))
+
+    def Reject(bad):
+        """Check automatic, explicit and combined baseline paths without replacing the site."""
+
+        for invalid, valid in ((previous, current), (current, previous)):
+            Write(valid, config)
+            invalid.write_text(bad, encoding="utf-8")
+
+            with pytest.raises(ValueError):
+                Build(source, dist, runtime=False, previous=previous)
+
+            assert (dist / "public/catalog.json").read_bytes() == catalog
+            assert invalid.read_text(encoding="utf-8") == bad and Read(valid) == config
+
+    without = deepcopy(config)
+    without.pop("assessment_digests")
+    Reject(json.dumps(without))
+    Reject('{"courses": [], ' + json.dumps(config)[1:])
+    Reject(json.dumps(dict(config, courses=[])))
+    Reject(json.dumps(dict(config, exams={})))
+    Reject(json.dumps(dict(config, assessment_digests={"zero": ""})))
+    Reject(json.dumps(dict(config, assessment_digests={"other": "a" * 64})))
+    Reject(json.dumps(dict(config, unexpected=True)))
+
+    for changes in (dict(content_version=True), dict(assessment_version=1.5), dict(content_version=0),
+                    dict(assessment_version=2**53), dict(aliases=["shop"]), dict(aliases=["zero"]),
+                    dict(modules=["main", "main"]), dict(modules=["missing"]), dict(legacy_required=[]),
+                    dict(legacy_required=["watch", "watch"]), dict(legacy_required=["unknown"])):
+        bad = deepcopy(config)
+        bad["courses"][0].update(changes)
+        Reject(json.dumps(bad))
+
+    for changes in (dict(aliases=["watch"]), dict(module="unknown")):
+        bad = deepcopy(config)
+        bad["courses"][0]["steps"][0].update(changes)
+        Reject(json.dumps(bad))
+
+    for legacy in (False, True):
+        for field in (("id", "completion") if legacy else ("assessment_version", "modules", "legacy_required")):
+            bad = Unversioned(config) if legacy else deepcopy(config)
+            bad["courses"][0].pop(field)
+            Reject(json.dumps(bad))
+
+    mixed = Unversioned(config)
+    mixed["courses"][0]["steps"][0]["aliases"] = []
+    Reject(json.dumps(mixed))
+
+    Write(previous, without)
+
+    with pytest.raises(ValueError, match="assessment digests"):
+        Build(source, tmp_path / "clean", runtime=False, previous=previous)
+
+    assert not (tmp_path / "clean").exists()
+    Write(current, without)
+
+    with pytest.raises(ValueError, match="assessment digests"):
+        Build(source, dist, runtime=False)
+
+    current.unlink()
+
+    with pytest.raises(ValueError, match="Missing current server manifest"):
+        Build(source, dist, runtime=False)
+
+    assert (dist / "public/catalog.json").read_bytes() == catalog
+    Write(current, config)
+    Write(previous, Unversioned(config))
+    Build(source, dist, runtime=False, previous=previous)
+    assert Read(current)["courses"][0]["content_version"] == 2
 
 
 def test_OriginalRequirements(tmp_path):
