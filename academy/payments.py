@@ -8,6 +8,8 @@ import secrets
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+ORDER_STATES = ("pending", "paid", "failed", "revoked")
+
 
 def Digest(value):
     """Use a one-way digest of a high-entropy token or merchant string."""
@@ -70,11 +72,14 @@ class Merchant:
         """Verify raw signed fields before comparing amounts or granting rights."""
 
         amount, invoice, signature = (form.get(k, "") for k in ("OutSum", "InvId", "SignatureValue"))
+        names = {key.lower() for key in form}
 
         if (not re.fullmatch(r"[1-9][0-9]{0,8}", invoice)
                 or not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?", amount)
                 or not re.fullmatch(r"[0-9a-fA-F]{64}", signature)
-                or any(k.lower().startswith("shp_") for k in form)):
+                or len(names) != len(form) or ("istest" in names and form.get("IsTest") != "1")
+                or names.intersection({"status", "paymentstatus", "state", "paymentstate"})
+                or any(name.startswith("shp_") for name in names)):
             raise Refused
 
         if not hmac.compare_digest(Digest(f"{amount}:{invoice}:{self.second}"), signature.lower()):
@@ -86,10 +91,15 @@ class Merchant:
                 or order["id"] != invoice or order["mode"] != self.Mode()):
             raise Refused
 
-        if order["status"] in ("pending", "failed"):
+        # A browser failure redirect leaves a real order pending. A ledger failure is final.
+        if order.get("status") == "pending":
             order["status"] = "paid"
             tx.Put("o:" + invoice, order)
 
+        elif order.get("status") not in ("paid", "revoked"):
+            raise Refused
+
+        # Acknowledge verified duplicates without changing a key or reversing a revocation.
         return "OK" + invoice
 
     def Mode(self):

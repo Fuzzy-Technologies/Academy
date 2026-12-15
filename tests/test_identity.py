@@ -12,6 +12,7 @@ from test_contract import FILE, Client
 from academy.build import DIST, ROOT, Build, Read, Write
 from academy.identity import CheckRoutes, Normalize
 from academy.maintenance import Export
+from academy.release_check import CheckCatalog
 
 pytestmark = pytest.mark.windows_acceptance
 ORIGINAL = dict(content_version=1, assessment_version=1)
@@ -45,6 +46,31 @@ def test_StableCatalog():
 
     Normalize(sample)
     assert sample["steps"][1]["module"] == "labs"
+
+
+def test_ReleaseCatalog():
+    """Accept the actual build and the former schema without allowing a partial upgrade."""
+
+    config = Read(DIST / "server.json")
+    catalog = Read(DIST / "public/catalog.json")
+    CheckCatalog(config, catalog)
+    legacy = dict(courses=[dict(id="zero", access="demo")], exams={"zero": {}}, open_exams={})
+    CheckCatalog(legacy, legacy["courses"])
+    digests = config.pop("assessment_digests")
+
+    for fields in ({}, dict(assessment_digests=None), dict(assessment_digests={}),
+                   dict(assessment_digests=dict(digests, extra="a" * 64)),
+                   dict(assessment_digests=dict(digests, zero="x" * 64)),
+                   dict(assessment_digests=dict(digests, zero=0)),
+                   dict(assessment_digests=digests, unexpected=True)):
+        with pytest.raises(ValueError):
+            CheckCatalog(dict(config, **fields), catalog)
+
+    config["assessment_digests"] = digests
+    config["courses"][0]["assessment_digests"] = digests
+
+    with pytest.raises(ValueError):
+        CheckCatalog(config, config["courses"])
 
 
 def test_AmbiguousNames():

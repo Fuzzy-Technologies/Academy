@@ -6,6 +6,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import expect, sync_playwright
 
 from academy.build import DIST, Read
@@ -708,8 +709,8 @@ def test_MathOnlyCourse(tmp_path):
         expect(page.locator("#edit")).to_have_count(0)
 
 
-def test_StaticShopAndTransfer(tmp_path):
-    """Use only the isolated static artifact across independent browser profiles."""
+def StaticRoot(tmp_path):
+    """Serve the isolated demo as a loopback site without live checkout routes."""
 
     import shutil
 
@@ -720,6 +721,148 @@ def test_StaticShopAndTransfer(tmp_path):
     root.mkdir()
     shutil.copyfile(DIST / "server.json", root / "server.json")
     site.rename(root / "public")
+
+    return root
+
+
+def CheckStaticCatalog(page, origin, locale="ru", failure=False):
+    """Report only fixed startup resource names, status codes and bounded error categories."""
+
+    names = ("shell.js", "effects.js", "markdown-it.min.js", "katex.min.js", "lessons.js", "shop.js",
+             "progress.js", "preview.js", "app.js", "catalog.json", "upcoming.json")
+    resources = {origin + "/" + name: name for name in names}
+    events = {name: [] for name in names}
+    errors = []
+
+    def Response(reply):
+        """Record status codes only for the allowlisted static assets."""
+
+        if reply.url in resources:
+            events[resources[reply.url]].append(reply.status)
+
+    def Failed(request):
+        """Keep Chromium network failure categories without request details."""
+
+        if request.url in resources:
+            reason = request.failure or ""
+            events[resources[request.url]].append(reason if re.fullmatch("net::ERR_[A-Z_]+", reason) else "failed")
+
+    def Error(error):
+        """Discard the page exception message and stack."""
+
+        errors.append(error.name if error.name in ("Error", "TypeError", "ReferenceError", "SyntaxError") else "other")
+
+    page.on("response", Response)
+    page.on("requestfailed", Failed)
+    page.on("pageerror", Error)
+    phase = "navigation"
+
+    try:
+        page.goto(origin + f"/?lang={locale}")
+        phase = "first render"
+
+        if failure:
+            expect(page.locator("#view .notice")).to_contain_text(
+                "Каталог не загрузился" if locale == "ru" else "Could not load the catalog"
+            )
+            expect(page.locator("#reload")).to_be_visible()
+            expect(page.locator(".shop-link")).to_have_count(0)
+
+        else:
+            expect(page.locator(".shop-link")).to_have_text("Магазин" if locale == "ru" else "Shop")
+
+        assert not errors
+
+    except (AssertionError, BrowserError):
+        raise AssertionError(f"Static catalog {phase} failed. Resources {events}, page errors {errors}") from None
+
+    finally:
+        page.remove_listener("response", Response)
+        page.remove_listener("requestfailed", Failed)
+        page.remove_listener("pageerror", Error)
+
+    return events
+
+
+def test_StaticCatalogStartup(tmp_path):
+    """Only the failed public list may retry once. Invalid JSON and 404 are terminal."""
+
+    with Running(tmp_path, StaticRoot(tmp_path)) as (server, browser):
+        for resource, locale in (("catalog.json", "ru"), ("upcoming.json", "en")):
+            for fault, attempts, failure in (("reset", 2, False), (503, 2, False), ("offline", 2, True),
+                                             (503, 2, True), (404, 1, True), ("malformed", 1, True)):
+                page = browser.new_page(viewport={"width": 1280, "height": 900}, locale="ru-RU", reduced_motion="reduce")
+                calls = []
+
+                def Interrupt(route):
+                    """Inject only the selected failure into this public GET."""
+
+                    calls.append(route.request.method)
+
+                    if len(calls) > 1 and not failure:
+                        route.continue_()
+
+                    elif fault in ("reset", "offline"):
+                        route.abort("connectionreset")
+
+                    elif fault == "malformed":
+                        route.fulfill(content_type="application/json", body="[")
+
+                    else:
+                        route.fulfill(status=fault, body="")
+
+                page.route(server.origin + "/" + resource, Interrupt)
+                events = CheckStaticCatalog(page, server.origin, locale, failure)
+                assert calls == ["GET"] * attempts, (resource, fault, events)
+
+                if not failure:
+                    assert all(outcomes == [200] for name, outcomes in events.items() if name != resource), events
+
+                page.close()
+
+
+def test_StaticCatalogStartupNavigation(tmp_path):
+    """Share in-flight reads across language changes and never replay a status POST."""
+
+    with Running(tmp_path) as (server, browser):
+        page = browser.new_page(reduced_motion="reduce")
+        requests = []
+
+        def ChangeLanguage(route):
+            """Switch locale before the first catalog response arrives."""
+
+            requests.append(route.request.method)
+
+            if len(requests) == 1:
+                page.evaluate("document.getElementById('en').click()")
+                route.abort("connectionreset")
+
+            else:
+                route.continue_()
+
+        page.route(server.origin + "/catalog.json", ChangeLanguage)
+        page.goto(server.origin + "/?lang=ru")
+        expect(page.locator(".shop-link")).to_have_text("Shop")
+        assert requests == ["GET", "GET"]
+        statuses = []
+
+        def RejectStatus(route):
+            """Count every attempt to obtain the synthetic learner status."""
+
+            statuses.append(route.request.method)
+            route.fulfill(status=503, body="")
+
+        page.route(server.origin + "/api/zero/status", RejectStatus)
+        page.click(".demo-link")
+        page.click("#begin")
+        expect(page.locator("#reload")).to_be_visible()
+        assert statuses == ["POST"]
+
+
+def test_StaticShopAndTransfer(tmp_path):
+    """Use only the isolated static artifact across independent browser profiles."""
+
+    root = StaticRoot(tmp_path)
     password = "test example only"
     draft = "print('private draft')"
 
@@ -727,8 +870,7 @@ def test_StaticShopAndTransfer(tmp_path):
         first = browser.new_page(viewport={"width": 1280, "height": 900}, locale="ru-RU", reduced_motion="reduce")
         requests = []
         first.on("request", lambda request: requests.append(request.url))
-        first.goto(server.origin + "/?lang=ru")
-        expect(first.locator(".shop-link")).to_have_text("Магазин")
+        CheckStaticCatalog(first, server.origin)
         expect(first.locator("#restart, #privacy")).to_have_count(0)
         expect(first.locator("#recover")).to_be_hidden()
         first.click(".shop-link")
@@ -1085,8 +1227,93 @@ def test_InformationPages(tmp_path):
 
         for locale in ("en", "ru"):
             plain.goto(server.origin + f"/consent-{locale}.html")
-            expect(plain).to_have_url(server.origin + f"/privacy-{locale}.html#email-consent")
-            expect(plain.locator("#email-consent h2")).to_be_in_viewport()
+            CheckConsentHeading(plain, server.origin, locale)
+
+
+def CheckConsentHeading(page, origin, locale):
+    """Measure native fragment landing after font settlement without moving the viewport."""
+
+    page.wait_for_url(f"{origin}/privacy-{locale}.html#email-consent", wait_until="load", timeout=5000)
+    page.evaluate("document.fonts.ready")
+    bounds = page.locator("#email-consent h2").bounding_box()
+    assert bounds and 0 <= bounds["y"] < bounds["y"] + bounds["height"] <= page.viewport_size["height"], (
+        page.url, page.viewport_size, bounds
+    )
+
+
+def test_WarmConsentFragment(tmp_path):
+    """Reuse the unmodified browser cache across language changes without page scripts."""
+
+    with Running(tmp_path) as (server, browser):
+        for width, height in ((1280, 720), (375, 812)):
+            for first, second in (("en", "ru"), ("ru", "en")):
+                page = browser.new_page(viewport=dict(width=width, height=height),
+                                        java_script_enabled=False, is_mobile=width < 700)
+                page.goto(server.origin + "/offer-ru.html")
+                page.click('.language-switch a[lang="en"]')
+
+                for locale in (first, second):
+                    for path in (f"/consent-{locale}.html", f"/privacy-{locale}.html#email-consent"):
+                        page.goto(server.origin + path)
+                        CheckConsentHeading(page, server.origin, locale)
+                        displays = page.evaluate("""() => {
+                            const family = getComputedStyle(document.body).fontFamily.split(',')[0];
+                            return [...document.fonts].filter(font => font.family === family.replace(/["']/g, ''))
+                                .map(font => font.display);
+                        }""")
+                        assert displays == ["optional", "optional"]
+
+                page.close()
+
+
+def test_ConsentFragment(tmp_path):
+    """Keep the entire heading visible on first navigation through either public URL without JS."""
+
+    def NarrowFallback(route):
+        """Model a narrower system monospace on Linux without downloading another font."""
+
+        css = (DIST / "public" / route.request.url.rsplit("/", 1)[-1]).read_text(encoding="utf-8")
+        css = css.replace("'Privacy Fira', ui-monospace", "'Privacy Fira', TestMono, ui-monospace")
+        css += """\n@font-face {font-family:TestMono;size-adjust:91%;
+                  src:local("DejaVu Sans Mono"),local("Liberation Mono"),local("Courier New")}"""
+        route.fulfill(content_type="text/css", body=css)
+
+    def Visit(browser, origin, locale, path, width, height, narrow=False):
+        """Delay the script-specific subset while leaving the other responses untouched."""
+
+        page = browser.new_page(viewport=dict(width=width, height=height), java_script_enabled=False,
+                                is_mobile=width < 700)
+        delayed = "cyrillic.woff2" if locale == "ru" else "latin.woff2"
+        fonts = []
+
+        def Stagger(route):
+            """Model network timing only. Never delay the geometry assertion."""
+
+            font = route.request.url.rsplit("/", 1)[-1]
+            fonts.append(font)
+
+            if font == delayed:
+                page.wait_for_timeout(180)
+
+            route.continue_()
+
+        if narrow:
+            page.route("**/style-*.css", NarrowFallback)
+
+        page.route("**/*.woff2", Stagger)
+        page.goto(origin + path)
+        CheckConsentHeading(page, origin, locale)
+        assert delayed in fonts and "latin.woff2" in fonts
+        page.close()
+
+    with Running(tmp_path) as (server, browser):
+        for locale in ("ru", "en"):
+            for path in (f"/consent-{locale}.html", f"/privacy-{locale}.html#email-consent"):
+                Visit(browser, server.origin, locale, path, 1280, 720)
+                Visit(browser, server.origin, locale, path, 375, 812)
+
+                if locale == "ru":
+                    Visit(browser, server.origin, locale, path, 1280, 720, narrow=True)
 
 
 def test_CourseOverview(tmp_path):
