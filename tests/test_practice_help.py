@@ -87,3 +87,52 @@ def test_ReportLimits():
 
     with pytest.raises(ValueError):
         PracticeReports({"zero": dict(course, access="paid")})
+
+
+def test_CategoryWindow():
+    """Expose one category per accepted combination without IDs, timestamps or stale counts."""
+
+    now = [0]
+    course, = Read(DIST / "public/catalog.json")
+    reports = PracticeReports({"zero": course}, clock=lambda: now[0])
+
+    def Report(step, category):
+        """Send a known combination through the normal validator."""
+
+        body = dict(course="zero", revision=course["content_version"], step=step, category=category)
+        assert reports.Accept(json.dumps(body).encode()).status == 202
+
+    Report("flash", "lesson")
+    Report("silence", "lesson")
+    Report("flash", "lesson")
+    Report("watch", "access")
+    stream = reports.Categories()
+    assert next(stream) == "access"
+    assert not reports.lock.locked()
+    Report("watch", "exam")
+    assert list(stream) == ["lesson", "lesson"]
+    assert list(reports.Categories()) == ["access", "exam", "lesson", "lesson"]
+    deferred = reports.Categories()
+    now[0] = WINDOW
+    assert list(deferred) == []
+    assert not reports.seen
+    Report("watch", "exam")
+    assert list(reports.Categories()) == ["exam"]
+
+
+def test_DisabledHelp(tmp_path):
+    """Direct preview readers to open material without offering recovery or reporting."""
+
+    with Running(tmp_path) as (server, browser):
+        server.app.merchant = None
+        page = browser.new_page(viewport={"width": 320, "height": 800}, reduced_motion="reduce")
+        page.goto(server.origin + "/?lang=ru#zero/beacon")
+        help_panel = page.locator("#practice-help")
+        help_panel.locator("summary").press("Enter")
+        expect(help_panel).to_contain_text("Выберите открытый урок")
+        expect(page.locator("#help-key, #report-step, #buy, #recover:visible")).to_have_count(0)
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.click("#en")
+        help_panel.locator("summary").press("Enter")
+        expect(help_panel).to_contain_text("Choose a free lesson")
+        assert not Export(server.app.db)["orders"]

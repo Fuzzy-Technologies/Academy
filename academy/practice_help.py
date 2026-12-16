@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+from collections.abc import Iterator
 
 from .api import Reply
 from .identity import UniqueFields
@@ -30,6 +31,17 @@ class PracticeReports:
         self.lock = threading.Lock()
         self.start = clock()
         self.seen: set[tuple] = set()
+
+    def Categories(self) -> Iterator[str]:
+        """Yield only the current categories after the local report reader requests data."""
+
+        with self.lock:
+            if self.clock() - self.start >= WINDOW:
+                self.seen.clear()
+
+            categories = sorted(category for _, _, _, category in self.seen)
+
+        yield from categories
 
     def Accept(self, body: bytes) -> Reply:
         """Reject extra fields and suppress repeats before consuming the shared quota."""
