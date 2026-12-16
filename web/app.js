@@ -346,6 +346,17 @@ function figure(url, text) {
   return `<figure><button class="article-lightbox-trigger" type="button" aria-label="${t('Enlarge','Увеличить')}">
     <img src="${url}" alt="${escapeText(text)}"></button><figcaption>${escapeText(text)}</figcaption></figure>`;
 }
+function pulseTable(samples) {
+  const rows = samples.map((value,i) =>
+    `<tr><th scope="row">${i+1}</th><td>${escapeText(value)}</td></tr>`).join('');
+  return `<details class="pulse-table">
+    <summary>${t('Read the chart as a table','Посмотреть данные в таблице')}</summary>
+    <table><caption>${t('Lighthouse observation log','Журнал наблюдений за маяком')}</caption>
+      <thead><tr><th scope="col">${t('Interval','Интервал')}</th>
+        <th scope="col">${t('Flashes','Вспышки')}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></details>`;
+}
 function formula(step) {
   const expression = step.formula.replace(/(\d+)\/([1-9]\d*)/g,'\\frac{$1}{$2}');
   return typeset(lang==='ru' ? expression.replace(/(\d)\.(?=\d)/g,'$1{,}') : expression,true);
@@ -357,7 +368,7 @@ function nextStep(s) {
 function lesson(s,data,image) {
   const q = data.quiz;
   $('#body').innerHTML = `${markdown(data.text[lang])}
-    ${data.samples ? figure(image,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+data.samples.join(', ')) : ''}
+    ${data.samples ? figure(image,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+data.samples.join(', '))+pulseTable(data.samples) : ''}
     ${data.formula ? `<div class="formula">${formula(data)}</div>` : ''}
     <h2>${t('Quick check','Проверьте себя')}</h2><p>${tr(q.question)}</p>
     <form id="quiz"><div class="row">${q.options.map(value =>

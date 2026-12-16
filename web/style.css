@@ -56,6 +56,13 @@ footer {border-top:1px solid var(--border-soft);margin-top:2.6rem;padding-top:1.
 .article-content .row,#restore > button {margin-top:var(--action-gap)}
 .article-content .eyebrow a {color:var(--pink)}
 .article-content figure {margin:1.3rem 0}
+.pulse-table {margin:1rem auto;max-width:34rem}
+.pulse-table summary {cursor:pointer;overflow-wrap:anywhere}
+.pulse-table table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.pulse-table caption {padding:1rem 0 .5rem;text-align:left}
+.pulse-table th,.pulse-table td {padding:.45rem .25rem;border-bottom:1px solid var(--border-soft);text-align:left}
+.pulse-table tr > :last-child {text-align:right}
+.pulse-table tbody th {font-weight:400}
 .article-lightbox-trigger {display:block;width:100%;margin:auto;border:0;border-radius:12px;background:none;padding:0}
 .article-content img {width:100%;border:1px solid var(--border);box-shadow:0 0 12px #00eaff35}
 figcaption {text-align:center;font-style:italic;margin-top:.7rem}
