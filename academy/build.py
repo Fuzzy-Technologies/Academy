@@ -14,7 +14,17 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from .identity import CheckId, CheckManifest, CheckRoutes, CheckUpgrade, LegacyRequirements, Normalize, UniqueFields
+from .identity import (
+    CheckId,
+    CheckManifest,
+    CheckRoutes,
+    CheckUpgrade,
+    IsOpen,
+    LegacyRequirements,
+    Normalize,
+    OpenExams,
+    UniqueFields,
+)
 from .information import Information
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -290,6 +300,9 @@ def BuildCourse(folder, target, quarto):
     fields = "id access price label title intro steps completion listed topic cover modules aliases"
     fields += " content_version assessment_version"
 
+    if "open_modules" in course:
+        fields += " open_modules"
+
     if "overview" in course:
         Select(course["overview"], "en ru")
         fields += " overview"
@@ -309,12 +322,13 @@ def BuildCourse(folder, target, quarto):
     slug = course["id"]
     access = course["access"]
     free = access == "free"
-    dest = target / ("public/materials" if free else "paid") / slug
+    private = target / "paid" / slug
+    public = target / "public/materials" / slug
 
-    if dest.exists():
+    if private.exists() or public.exists():
         raise ValueError("Duplicate product ID")
 
-    dest.mkdir(parents=True)
+    (public if free else private).mkdir(parents=True)
     rules: dict[str, tuple] = {}
     keys: dict[str, dict] = {}
     seen = set()
@@ -329,7 +343,7 @@ def BuildCourse(folder, target, quarto):
 
     Select(course["label"], "en ru")
 
-    for index, step in enumerate(course["steps"]):
+    for step in course["steps"]:
         Select(step["title"], "en ru")
 
         if type(step["minutes"]) is not int or step["minutes"] < 1:
@@ -343,6 +357,8 @@ def BuildCourse(folder, target, quarto):
 
         seen.add(key)
         base = "id kind title minutes module aliases"
+        opened = IsOpen(course, step)
+        dest = public if opened else private
 
         if "summary" in step:
             Select(step["summary"], "en ru")
@@ -384,7 +400,7 @@ def BuildCourse(folder, target, quarto):
 
             Select(step["text"], "en ru")
 
-            if access == "paid" and index:
+            if not opened:
                 Write(dest / f"{key}.json", {k: step.pop(k) for k in ("text", "samples", "formula", "quiz")})
                 step["has_chart"] = samples is not None
                 chart = dest / f"{key}.svg"
@@ -398,6 +414,7 @@ def BuildCourse(folder, target, quarto):
             continue
 
         Select(step, base)
+        dest.mkdir(parents=True, exist_ok=True)
         spec = Read(folder / f"{key}.json")
 
         if kind == "exam":
@@ -532,8 +549,8 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
 
         Write(public / "upcoming.json", Upcoming(Read(ROOT / "web/upcoming.json"), CheckRoutes(catalog)))
         open_exams = {
-            c["id"]: {key: Read(public / "materials" / c["id"] / f"{key}.json") for key in exams[c["id"]]}
-            for c in catalog if c["access"] == "free"
+            slug: {key: Read(public / "materials" / slug / f"{key}.json") for key in sorted(keys)}
+            for slug, keys in OpenExams(catalog).items()
         }
         config = {"courses": catalog, "exams": exams, "open_exams": open_exams, "assessment_digests": digests}
 

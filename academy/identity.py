@@ -69,6 +69,43 @@ def Normalize(course: dict) -> None:
     if assigned != set(modules):
         raise ValueError("Unknown or empty module")
 
+    if "open_modules" in course:
+        opened = course["open_modules"]
+
+        if (not isinstance(opened, list) or not opened
+                or len({CheckId(key) for key in opened}) != len(opened)
+                or not set(opened) <= assigned or course["steps"][0]["module"] not in opened
+                or (course["access"] == "free") != (set(opened) == assigned)):
+            raise ValueError("Invalid open module policy")
+
+
+def IsOpen(course: dict, step: dict) -> bool:
+    """Keep legacy samples stable and use module membership for explicit policies."""
+
+    if course["access"] == "free":
+        return True
+
+    if "open_modules" in course:
+        return step["module"] in course["open_modules"]
+
+    return step["kind"] == "lesson" and (
+        course["access"] == "demo" or step["id"] == course["steps"][0]["id"]
+    )
+
+
+def OpenExams(courses: list[dict]) -> dict[str, set[str]]:
+    """List public exam prompts, retaining empty entries for legacy free courses."""
+
+    result = {}
+
+    for course in courses:
+        exams = {s["id"] for s in course["steps"] if s["kind"] == "exam" and IsOpen(course, s)}
+
+        if exams or course["access"] == "free":
+            result[course["id"]] = exams
+
+    return result
+
 
 def CheckRoutes(catalog: list[dict]) -> set[str]:
     """Protect shell routes and the original hyphen-separated draft and progress keys."""
@@ -119,12 +156,21 @@ def CheckPublishedCourse(course: dict, versioned: bool) -> None:
     if versioned:
         fields.update(COURSE_IDENTITY)
 
+        if "open_modules" in course:
+            fields.add("open_modules")
+
     if (set(course) - {"overview"} != fields or course["access"] not in ("free", "demo", "paid")
             or course["completion"] not in ("all", "exam") or type(course["listed"]) is not bool
             or course["steps"][0].get("kind") != "lesson"):
         raise ValueError("Incomplete or inconsistent published course")
 
-    for index, step in enumerate(course["steps"]):
+    if any("id" not in step or (versioned and not STEP_IDENTITY <= step.keys()) for step in course["steps"]):
+        raise ValueError("Incomplete published step identity")
+
+    if "open_modules" in course and not isinstance(course["open_modules"], list):
+        raise ValueError("Invalid open module policy")
+
+    for step in course["steps"]:
         fields = {"id", "kind", "title", "minutes"}
 
         if versioned:
@@ -132,7 +178,7 @@ def CheckPublishedCourse(course: dict, versioned: bool) -> None:
 
         kind = step.get("kind")
 
-        if kind == "lesson" and (course["access"] != "paid" or not index):
+        if kind == "lesson" and IsOpen(course, step):
             fields.update(("text", "quiz", "formula", "samples"))
 
         elif kind in ("lesson", "lab"):
@@ -189,17 +235,17 @@ def CheckManifest(config: dict, *, baseline: bool) -> None:
             CheckPublishedCourse(course, versioned)
             exams = {step["id"] for step in course["steps"] if step["kind"] == "exam"}
             keys = config["exams"].get(slug)
-            prompts = config["open_exams"].get(slug) if course["access"] == "free" else {}
+            prompts = config["open_exams"].get(slug, {})
 
             if (not isinstance(keys, dict) or set(keys) != exams or not isinstance(prompts, dict)
-                    or course["access"] == "free" and set(prompts) != exams):
+                    or set(prompts) != OpenExams([course]).get(slug, set())):
                 raise ValueError("Missing or unexpected exam keys")
 
     CheckRoutes(courses)
     products = {course["id"] for course in courses}
 
     if (set(config["exams"]) != products
-            or set(config["open_exams"]) != {course["id"] for course in courses if course.get("access") == "free"}):
+            or set(config["open_exams"]) != set(OpenExams(courses))):
         raise ValueError("Mismatched public and private catalogs")
 
     if versioned:
@@ -241,6 +287,9 @@ def CheckUpgrade(previous: dict, candidate: dict) -> None:
 
             if prior["kind"] == "lesson" and ("text" in step) != ("text" in prior):
                 raise ValueError("Cannot change published lesson visibility")
+
+            if IsOpen(old, prior) != IsOpen(current, step):
+                raise ValueError("Cannot change published step visibility")
 
         if current["assessment_version"] == old.get("assessment_version", 1):
             rules = previous["assessment_digests"][slug] if "assessment_digests" in previous else None

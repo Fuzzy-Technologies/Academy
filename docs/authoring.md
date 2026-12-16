@@ -46,12 +46,28 @@ python -m academy.build --previous "$PREVIOUS_SERVER_JSON"
 
 A missing product, changed access tier, missing alias, incompatible step or
 decreasing version blocks the upgrade and leaves the previous build in place.
-For paid courses keep the original public lesson first. Moving a private
+For legacy paid courses keep the original public lesson first. Moving a private
 lesson into that slot fails even if both version numbers increase.
 When both the installed build and an explicit baseline exist, both must
 pass validation. A complete pre-versioning manifest is supported. Never
 strip checksums or identity fields to make a damaged manifest look older.
 A first build without a baseline can validate only the supplied manifests.
+
+### Open modules
+
+For a new modular course, declare `"modules": ["start", "practice"]` and
+`"open_modules": ["start"]` and set `module` on each step. The first lesson
+must belong to an open module. Membership controls the lesson and its chart,
+the learner notebook and its rendered pages, and the exam prompts. Place the
+module test in the same module. Grading still requires the Academy service.
+Exam keys stay private. A paid course or a demo must retain a restricted
+module. A free course opens every module and never needs an order.
+
+Reordering steps cannot change the published visibility of an existing
+step. Without `open_modules`, the original Course 0 lessons remain open
+and its labs and final exam retain the simulated checkout. The standalone
+demo exporter accepts only that legacy policy. Use the local service for
+modular demos.
 
 Existing local marks, drafts, orders and v1 encrypted progress files work
 without conversion. The optional `first_completion` field records the first

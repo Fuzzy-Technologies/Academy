@@ -193,16 +193,17 @@ class Academy:
             elif method != "GET" or action != "files" or not file:
                 raise Refused
 
+            step = payload.get("step")
+            prompts = self.open_exams.get(slug, {})
+
+            if action == "exam" and isinstance(step, str) and step in prompts:
+                return self.Assess(slug, step, prompts[step], payload.get("answers"))
+
             if self.courses[slug]["access"] == "free":
                 if action == "status":
                     return Json(status="free")
 
-                step = payload.get("step")
-
-                if action != "exam" or not isinstance(step, str) or step not in self.open_exams[slug]:
-                    raise Refused
-
-                return self.Assess(slug, step, self.open_exams[slug][step], payload.get("answers"))
+                raise Refused
 
             if self.merchant is None:
                 if action == "status":
@@ -253,6 +254,10 @@ class Academy:
         """Allow only exact published lesson artifacts of the entitled course."""
 
         for step in self.courses[slug]["steps"]:
+            if step.get("module") in self.courses[slug].get("open_modules", []):
+
+                continue
+
             lesson_files = (".json", ".svg") if step.get("has_chart", True) else (".json",)
             suffixes = {"lab": lesson_files + ("-en.html", "-ru.html", "-en.ipynb", "-ru.ipynb"),
                         "exam": (".json",), "lesson": () if "text" in step else lesson_files}.get(step["kind"], ())

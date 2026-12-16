@@ -24,6 +24,9 @@ def Static(demo=False, dist=DIST, source=ROOT / "courses", provider_path=None):
         if any(c["access"] == "paid" for c in items):
             raise ValueError("Paid input in static build")
 
+        if any(c["access"] == "demo" and "open_modules" in c for c in items):
+            raise ValueError("Modular demos require the grading service")
+
         if any(c["access"] == "free" and any(s["kind"] == "exam" for s in c["steps"]) for c in items):
             raise ValueError("Free exams require the grading service")
 
