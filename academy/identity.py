@@ -159,7 +159,7 @@ def CheckPublishedCourse(course: dict, versioned: bool) -> None:
         if "open_modules" in course:
             fields.add("open_modules")
 
-    if (set(course) - {"overview"} != fields or course["access"] not in ("free", "demo", "paid")
+    if (set(course) - {"overview", "conditions"} != fields or course["access"] not in ("free", "demo", "paid")
             or course["completion"] not in ("all", "exam") or type(course["listed"]) is not bool
             or course["steps"][0].get("kind") != "lesson"):
         raise ValueError("Incomplete or inconsistent published course")

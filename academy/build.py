@@ -298,7 +298,7 @@ def BuildCourse(folder, target, quarto):
     course.setdefault("cover", "coast")
     Normalize(course)
     fields = "id access price label title intro steps completion listed topic cover modules aliases"
-    fields += " content_version assessment_version"
+    fields += " content_version assessment_version conditions"
 
     if "open_modules" in course:
         fields += " open_modules"
@@ -309,6 +309,21 @@ def BuildCourse(folder, target, quarto):
 
     Select(course, fields)
     CheckCard(course)
+    conditions = course["conditions"]
+
+    if not isinstance(conditions, dict):
+        raise ValueError("Missing course conditions")
+
+    Select(conditions, "goal audience prerequisites document")
+
+    for field in ("goal", "audience", "prerequisites"):
+        if not isinstance(conditions[field], dict):
+            raise ValueError("Expected bilingual course conditions")
+
+        Select(conditions[field], "en ru")
+
+    if conditions["document"] != "none":
+        raise ValueError("Document issuance is unavailable for published courses")
 
     if type(course["listed"]) is not bool:
         raise ValueError("Expected a catalog visibility flag")

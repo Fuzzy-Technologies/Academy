@@ -110,6 +110,18 @@ earlier downloads. Use a new product ID for a different product.
 
 ## Catalog and announcements
 
+Every new source manifest requires `conditions`. Provide nonempty Russian
+and US English text for `goal`, `audience` and `prerequisites`. Set
+`document` to `"none"`. The local completion sample does not authorize
+issuing a document to a learner. Other document policies fail the build.
+Use the reviewed example in `courses/zero/course.json`. Earlier published
+baselines without these fields still work for upgrade checks.
+
+The outline derives the duration, activities, pass mark and access per step
+from the actual course. Keep additional promises out of free text. Use
+`/?lang=ru#zero/flash` and `/?lang=en#zero/flash` for direct links. Language
+switching keeps the step and updates the address and alternate links.
+
 The catalog lists announcements in the order of `web/upcoming.json`, then
 available courses. Use a unique ID, a local SVG name from `COVERS`, bilingual
 title, topic, introduction, description and outline. The `free` flag describes

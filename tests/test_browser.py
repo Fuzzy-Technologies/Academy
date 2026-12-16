@@ -683,8 +683,10 @@ def test_MathOnlyCourse(tmp_path):
                 options=["2/6", "3/4"], correct="3/4", hint=text, why=text)
     step = dict(id="add", kind="lesson", title=title, minutes=2, text=text, quiz=quiz, formula="1/2 + 1/4 = 3/4")
     (source / "numbers").mkdir()
+    conditions = dict(goal=text, document="none", audience=dict(en="Beginners", ru="Начинающие"),
+                      prerequisites=dict(en="Addition", ru="Сложение"))
     Write(source / "numbers/course.json", dict(id="numbers", price="0.00", access="free", title=title, label=title,
-          intro=text, steps=[step], topic={"en": "Math", "ru": "Математика"}, cover="algebra"))
+          intro=text, steps=[step], topic={"en": "Math", "ru": "Математика"}, cover="algebra", conditions=conditions))
     Build(source, dist, runtime=False)
 
     with Running(tmp_path, dist) as (server, browser):
