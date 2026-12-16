@@ -296,6 +296,17 @@ Duplicate confirmations leave granted and revoked orders unchanged.
 Failed ledger entries never become paid via notifications. The local
 simulator can start a fresh exercise after a simulated failure.
 
+For the isolated one-order test, `python -m academy.maintenance --db PATH check-test-order PHASE`
+checks the reservation, exact demo order and recovery index in a single
+read-only transaction. Use `empty` before the exercise. After an order, expect
+`pending`, `confirmed` (paid, key not yet issued), `recoverable` (paid, current
+key indexed), `failed` or `revoked`. Add `--match-invoice` to compare with
+one independently obtained invoice on standard input. The output contains
+only the matching phase and whether an invoice was compared. The check
+returns a nonzero exit status on disagreement. Investigate that same order.
+An empty result never authorizes a new attempt. Database evidence alone
+cannot establish provider acknowledgment or successful access from a browser.
+
 ## Restore drill
 
 Managed YDB Serverless has [automatic backups](https://yandex.cloud/en/docs/ydb/pricing/serverless).
