@@ -1,7 +1,7 @@
 # Synthetic reporting views
 
 The offline rehearsal uses separate inputs and outputs for each view.
-Run `python -m pytest -q tests/test_reporting.py`. No endpoint, credentials,
+Run `python -m pytest -q tests/test_reporting.py tests/test_report_demo.py`. No endpoint, credentials,
 tracking or learner history is added. The existing offline pilot dashboard
 still reports attempts only. It cannot infer individual learners.
 
@@ -21,3 +21,12 @@ ordinal from a browser as authentication. No raw identifiers are returned.
 Before operational use, agree on retention and cohort rules, integrate
 individual identity and revocation, and verify the external reconciliation
 in #20. No raw attempts, learner IDs or new report data are persisted here.
+
+## Local visual review
+
+Run `python -m academy.report_demo learning --lang en` and open the printed
+path. Select `delivery`, `learning` or `service` and either `en` or `ru`. Each
+file under `.local/report-samples/` contains just one aggregate based on
+fixed examples. It follows the system theme and needs no server, scripts,
+network access or account. The selector only chooses synthetic examples.
+It must never be used to authorize access to real records.
