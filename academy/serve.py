@@ -3,6 +3,7 @@
 import argparse
 import os
 import secrets
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -70,8 +71,10 @@ class Handler(BaseHTTPRequestHandler):
         for key, value in reply.headers.items():
             self.send_header(key, value)
 
-        self.end_headers()
-        self.wfile.write(reply.body)
+        # A browser can leave during either write. The operation has already finished.
+        with suppress(ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            self.end_headers()
+            self.wfile.write(reply.body)
 
     do_POST = do_GET
 
