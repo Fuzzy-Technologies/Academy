@@ -16,10 +16,11 @@ from academy.store import SQLite
 
 
 @contextmanager
-def Running(tmp_path, dist=DIST):
+def Running(tmp_path, dist=DIST, *, practice_reports=False):
     """Run the journey on a fresh loopback server."""
 
-    with Create(port=0, dist=dist, store=SQLite(tmp_path / "test.db")) as server, sync_playwright() as pw:
+    with Create(port=0, dist=dist, store=SQLite(tmp_path / "test.db"),
+                practice_reports=practice_reports) as server, sync_playwright() as pw:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         browser = pw.chromium.launch()
