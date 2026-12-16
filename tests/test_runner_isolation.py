@@ -117,6 +117,7 @@ def test_RunnerIsolation(tmp_path):
         })
         assert payload_matches
 
+        expect(page.locator("#lab-status")).to_have_attribute("data-state", "running", timeout=30000)
         page.clock.fast_forward(20_001)
         expect(page.locator("#output")).to_contain_text("Time limit reached")
         expect(page.locator("#progress")).to_contain_text("0/6")
@@ -133,7 +134,9 @@ def test_RunnerIsolation(tmp_path):
         WaitForCleanup(page)
         page.clock.fast_forward(20_001)
         expect(page.locator("#progress")).to_contain_text("0/6")
-        expect(page.locator("#output")).to_be_empty()
+        expect(page.locator("#lab-status")).to_have_attribute("data-state", "idle")
+        expect(page.locator("#lab-status")).to_be_empty()
+        expect(page.locator("#output pre")).to_be_hidden()
         page.click("#en")
         expect(page.locator("html")).to_have_attribute("lang", "en")
         expect(page.locator("#edit")).to_have_value(busy)

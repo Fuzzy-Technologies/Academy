@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'none'">
 <title>Offline Python worker</title>
 <script type="text/plain" id="program">
-self.onmessage = async ({data}) => {
+self.onmessage = async ({data,ports:[report]}) => {
   const {files, code, tests, entry} = data;
   // Only runtime bytes supplied by the parent. CSP also blocks native network requests.
   self.fetch = async url => {
@@ -15,18 +15,19 @@ self.onmessage = async ({data}) => {
   const print = line => { output = (output + line + '\n').slice(-2000); };
   try {
     const py = await loadPyodide({indexURL:'https://offline.invalid/', stdout:print, stderr:print});
+    report.postMessage({state:'running'});
     py.runPython(code);
     const check = py.globals.get(entry);
     for (const test of tests) {
       const actual = check(py.toPy(test.samples));
       if (typeof actual !== 'number' || Math.abs(actual - test.expected) > 1e-8 || !Number.isFinite(actual)) {
-        postMessage({output, failed: test.samples, actual: String(actual).slice(0,100)});
+        report.postMessage({state:'failed', output, failed: test.samples, actual: String(actual).slice(0,100)});
         return;
       }
     }
-    postMessage({output, ok:true});
+    report.postMessage({state:'passed', output});
   } catch (e) {
-    postMessage({error:String(e).split('\n').slice(-4).join('\n').slice(-500),output});
+    report.postMessage({state:'failed',error:String(e).split('\n').slice(-4).join('\n').slice(-500),output});
   }
 };
 </script>
@@ -38,13 +39,19 @@ addEventListener('message', event => {
     document.getElementById('program').textContent],{type:'text/javascript'});
   const src = URL.createObjectURL(blob);
   const worker = new Worker(src);
+  // Keep the checker's reports separate from messages sent by notebook code.
+  const channel = new MessageChannel();
   function finish(data) {
     worker.terminate();
+    channel.port1.close();
     URL.revokeObjectURL(src);
     port.postMessage(data);
   }
-  worker.onmessage = e => finish(e.data);
-  worker.onerror = e => finish({error:e.message || 'Worker error'});
-  worker.postMessage(event.data, Object.values(files));
+  channel.port1.onmessage = ({data}) => {
+    if (data.state === 'running') port.postMessage(data);
+    else finish(data);
+  };
+  worker.onerror = e => finish({state:'failed',error:e.message || 'Worker error'});
+  worker.postMessage(event.data,[channel.port2,...Object.values(files)]);
 }, {once:true});
 </script>
