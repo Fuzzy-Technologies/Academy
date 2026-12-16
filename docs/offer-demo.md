@@ -16,5 +16,11 @@ Any bearer can redeem for the matching destination while the source facts
 remain valid. Expiry is exclusive. A single transaction commits issuance
 or the terminal transition. No course access or payment record is created.
 
+An explicit cancellation can also use the original campaign and synthetic
+issuer ordinal. It cross-checks the issuance marker and the original terms
+without requiring the transferable value. Concurrent cancellation and use
+commit exactly one terminal decision. Repeated cancellation leaves the first
+decision intact. No automatic refund policy is implied.
+
 Both released courses, pricing approval, authoritative eligibility,
 delivery and lifecycle review remain separate prerequisites.

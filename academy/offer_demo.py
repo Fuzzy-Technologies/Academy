@@ -28,6 +28,11 @@ class Campaign:
                 or self.expires is not None and (type(self.expires) is not int or self.expires < 1)):
             raise ValueError("Invalid campaign")
 
+    def Terms(self) -> dict:
+        """Return the immutable terms attached to an issuance."""
+
+        return dict(source=self.source, target=self.target, limit=self.limit, expires=self.expires)
+
 
 def Fingerprint(code: str) -> str:
     """Use a digest for storage and never include the transferable value in audit entries."""
@@ -65,7 +70,7 @@ def Issue(tx: LocalTx, policy: Campaign, person: int, now: int) -> str | None:
         return None
 
     key = "offer-campaign:" + policy.name
-    terms = dict(source=policy.source, target=policy.target, limit=policy.limit, expires=policy.expires)
+    terms = policy.Terms()
     batch = tx.Get(key) or dict(terms=terms, issued=0)
 
     if batch["terms"] != terms:
@@ -116,3 +121,33 @@ def Revoke(tx: LocalTx, code: str, now: int) -> bool:
     """Withdraw a previously issued code without recycling its slot."""
 
     return Finish(tx, code, now, redeem_for=None)
+
+
+def RevokeIssued(tx: LocalTx, policy: Campaign, person: int, now: int) -> bool:
+    """Revoke by the original issuance after cancellation, without asking for the transferred code."""
+
+    CheckTime(now)
+
+    if type(person) is not int or person < 1:
+        raise ValueError("Invalid synthetic learner")
+
+    digest = tx.Get(f"offer-issued:{policy.name}:{person}")
+
+    if digest is None:
+        return False
+
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("Inconsistent issuance marker")
+
+    key = "offer:" + digest
+    record = tx.Get(key)
+
+    if (not record or record["campaign"] != policy.name or record["person"] != person
+            or record["terms"] != policy.Terms()):
+        raise ValueError("Inconsistent offer assignment")
+
+    if record["state"] != "issued" or now < record["issued"]:
+        return False
+
+    tx.Put(key, dict(record, state="revoked", finished=now))
+    return True

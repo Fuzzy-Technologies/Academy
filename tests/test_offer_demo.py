@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from academy.offer_demo import Campaign, Fingerprint, Finish, Issue, Revoke
+from academy.offer_demo import Campaign, Fingerprint, Finish, Issue, Revoke, RevokeIssued
 from academy.store import SQLite
 
 PAIR = Campaign("sample", "initial", "advanced", 2, 200)
@@ -91,3 +91,57 @@ def test_OfferRollback(tmp_path):
 
     with pytest.raises(ValueError):
         store.Run(lambda tx: Revoke(tx, "bad format", 150))
+
+
+def test_WithdrawByIssuance(tmp_path):
+    """Cancel an outstanding transfer after refund without retaining or asking for the code."""
+
+    store = SQLite(tmp_path / "demo.db")
+    Qualify(store, 1)
+    Qualify(store, 2)
+    first = store.Run(lambda tx: Issue(tx, PAIR, 1, 100))
+    second = store.Run(lambda tx: Issue(tx, PAIR, 2, 100))
+    store.Run(lambda tx: tx.Put("practice:initial:1:purchase", "revoked"))
+    assert not store.Run(lambda tx: RevokeIssued(tx, PAIR, 3, 110))
+    assert not store.Run(lambda tx: RevokeIssued(tx, PAIR, 1, 99))
+
+    with pytest.raises(ValueError):
+        store.Run(lambda tx: RevokeIssued(tx, replace(PAIR, target="other"), 1, 110))
+
+    with pytest.raises(ValueError):
+        store.Run(lambda tx: RevokeIssued(tx, PAIR, True, 110))
+
+    def Misdirected(tx):
+        """Simulate a marker pointing at someone else's issue in the same campaign."""
+
+        tx.Put("offer-issued:sample:1", Fingerprint(second))
+        RevokeIssued(tx, PAIR, 1, 110)
+
+    with pytest.raises(ValueError, match="assignment"):
+        store.Run(Misdirected)
+
+    assert store.Run(lambda tx: RevokeIssued(tx, PAIR, 1, 110))
+    assert not store.Run(lambda tx: RevokeIssued(tx, PAIR, 1, 111))
+    Qualify(store, 1)
+    assert not store.Run(lambda tx: Finish(tx, first, 112, redeem_for="advanced"))
+    assert store.Run(lambda tx: Issue(tx, PAIR, 1, 113)) is None
+    assert store.Run(lambda tx: Finish(tx, second, 112, redeem_for="advanced"))
+    assert not store.Run(lambda tx: RevokeIssued(tx, PAIR, 2, 113))
+
+
+def test_CompetingDecisions(tmp_path):
+    """Commit only one decision when cancellation and redemption arrive together."""
+
+    store = SQLite(tmp_path / "demo.db")
+    Qualify(store, 1)
+    code = store.Run(lambda tx: Issue(tx, PAIR, 1, 100))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cancel = pool.submit(store.Run, lambda tx: RevokeIssued(tx, PAIR, 1, 110))
+        use = pool.submit(store.Run, lambda tx: Finish(tx, code, 110, redeem_for="advanced"))
+        assert cancel.result() != use.result()
+
+    record = store.Run(lambda tx: tx.Get("offer:" + Fingerprint(code)))
+    assert record["state"] == ("revoked" if cancel.result() else "redeemed")
+    assert record["finished"] == 110 and code not in str(record)
+    assert not store.Run(lambda tx: tx.Orders())
