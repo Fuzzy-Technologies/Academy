@@ -10,9 +10,12 @@ function externalLink(url,label) {
   return `<a href="${escapeText(target.href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 }
 
+let shopLoad;
 async function shopPage(id) {
-  const shop = await (await get('/shop.json')).json();
+  shopLoad ??= readCatalog('/shop.json').finally(() => { shopLoad = null; });
+  const shop = await shopLoad;
   if (id !== generation) return;
+  if (!Array.isArray(shop?.items) || !shop.ui?.[lang]) throw Error('Invalid shop');
   const labels = shop.ui[lang];
   function picture(path,label,width,height,original) {
     const source = original ? ` data-original="${escapeText(original)}"` : '';

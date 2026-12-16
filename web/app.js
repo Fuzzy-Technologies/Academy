@@ -793,27 +793,25 @@ async function exam(s,base,id) {
     }
   };
 }
-// A language or route change during startup must share both reads and their retry budget.
-let catalogLoad;
-function loadCatalog() {
-  async function read(path,retry=true) {
-    let response;
-    try {
-      response = await fetch(path,{cache:'no-store'});
-      if (response.ok) {
-        const items = await response.json();
-        if (!Array.isArray(items)) throw Error('Expected a catalog list');
-        return items;
-      }
-    } catch (error) {
-      // Fetch rejects interrupted reads with TypeError. Malformed JSON is a SyntaxError.
-      if (!retry || !(error instanceof TypeError)) throw error;
-      return read(path,false);
-    }
-    if (retry && response.status===503) return read(path,false);
-    throw Error('Catalog unavailable');
+// Only public catalog GETs share this retry budget. Never replay a status or order POST.
+async function readCatalog(path,retry=true) {
+  let response;
+  try {
+    response = await fetch(path,{cache:'no-store'});
+    if (response.ok) return await response.json();
+  } catch (error) {
+    // Fetch rejects interrupted reads with TypeError. Malformed JSON is a SyntaxError.
+    if (!retry || !(error instanceof TypeError)) throw error;
+    return readCatalog(path,false);
   }
-  return Promise.all([read('/catalog.json'),read('/upcoming.json')]);
+  if (retry && response.status===503) return readCatalog(path,false);
+  throw Error('Catalog unavailable');
+}
+let catalogLoad;
+async function loadCatalog() {
+  const lists = await Promise.all([readCatalog('/catalog.json'),readCatalog('/upcoming.json')]);
+  if (!lists.every(Array.isArray)) throw Error('Expected catalog lists');
+  return lists;
 }
 function courseMetadata(selected,step,returning) {
   document.head.querySelectorAll('[data-course-meta]').forEach(node=>node.remove());
@@ -908,7 +906,12 @@ async function render({languageChange = false} = {}) {
     $('#recover').hidden = true;
     document.title = t('Shop','Магазин')+' · Fuzzy Technologies Academy';
     scrollTo(0,0);
-    await shopPage(id);
+    try {
+      await shopPage(id);
+    } catch {
+      if (id === generation) loadError(t('Could not load the shop. Check your connection and reload.',
+        'Не удалось загрузить магазин. Проверьте соединение и обновите страницу.'));
+    }
     return;
   }
   $('#catalog').hidden = !page;
