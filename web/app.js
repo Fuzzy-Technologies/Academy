@@ -278,6 +278,22 @@ document.addEventListener('keydown', e => {
 });
 const duration = c => c.steps.reduce((sum,s) => sum + s.minutes,0);
 const courseHome = c => c.overview ? '#'+c.id : route(c,nextLesson(c));
+function courseConditions(c) {
+  const info = c.conditions;
+  const rows = [
+    [t('You will learn to','Чему научитесь'),tr(info.goal)],
+    [t('Who it’s for','Для кого'),tr(info.audience)],
+    [t('What you need','Что понадобится'),tr(info.prerequisites)],
+    [t('Completion document','Документ'),t('No certificate is issued for this course.','По этому курсу документ не выдаётся.')]
+  ];
+  return `<dl class="course-conditions">${rows.map(([name,value])=>`<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
+}
+function stepAccess(c,s) {
+  const open = c.access==='free' || Boolean(s.text) || c.open_modules?.includes(s.module);
+  const label = open ? t('Free access','Открыто бесплатно') : c.access==='demo' ?
+    t('After demo checkout','После тестовой оплаты') : t('With course purchase','После покупки курса');
+  return `<span class="step-access${open?' open':''}">${label}</span>`;
+}
 function overviewPage(c) {
   const completed = c.steps.filter(s=>done(c,s)).length;
   const start = complete(c) ? t('Review course','Повторить курс') :
@@ -295,7 +311,8 @@ function overviewPage(c) {
     return `${section}<a class="outline-step" href="${route(c,s)}" data-step="${s.id}">
       <span class="num">${done(c,s)?'✓':String(i+1).padStart(2,'0')}</span>
       <div><strong>${tr(s.title)}</strong>${s.summary?`<div>${tr(s.summary)}</div>`:''}
-      ${mark?`<div class="pass-mark">${t('Pass mark','Порог прохождения')} · ${mark.required} / ${mark.total}</div>`:''}</div>
+      ${stepAccess(c,s)}
+      ${mark?`<div class="pass-mark">${t('Pass mark','Порог прохождения')} · <span>${mark.required} / ${mark.total}</span></div>`:''}</div>
       <span class="duration">${s.minutes} ${minutes}</span></a>`;
   }).join('');
   return `<article class="article-content course-overview">
@@ -309,6 +326,7 @@ function overviewPage(c) {
       </div>
       ${cover(c)}
     </div>
+    ${courseConditions(c)}
     <h2>${t('How it works','Как проходит обучение')}</h2>
     <p>${t('Study at your own pace. Answer a question after each lesson. If you get stuck, read the hint and try again.',
       'Учитесь в своём темпе. В конце каждого урока ответьте на вопрос. Если ошибётесь, прочитайте подсказку и попробуйте ещё раз.')}</p>
@@ -763,6 +781,28 @@ function loadCatalog() {
   }
   return Promise.all([read('/catalog.json'),read('/upcoming.json')]);
 }
+function courseMetadata(selected,step,returning) {
+  document.head.querySelectorAll('[data-course-meta]').forEach(node=>node.remove());
+  const url = new URL(location.href);
+  if (selected && !returning) url.searchParams.set('lang',lang);
+  else url.searchParams.delete('lang');
+  if (url.href !== location.href) history.replaceState(history.state,'',url);
+  if (!selected) return;
+  const path = step ? route(selected,step) : '#'+selected.id;
+  const description = document.createElement('meta');
+  description.dataset.courseMeta = '';
+  description.name = 'description';
+  description.content = (step?.summary || selected.intro)[lang];
+  document.head.append(description);
+  for (const locale of ['ru','en']) {
+    const link = document.createElement('link');
+    link.dataset.courseMeta = '';
+    link.rel = 'alternate';
+    link.hreflang = locale==='en' ? 'en-US' : 'ru';
+    link.href = `${location.pathname}?lang=${locale}${path}`;
+    document.head.append(link);
+  }
+}
 function loadError(text) {
   main.innerHTML = notice(text)+simple(t('Reload','Обновить'),'reload');
   $('#reload').onclick = () => location.reload();
@@ -805,7 +845,8 @@ async function render({languageChange = false} = {}) {
       return;
     }
   }
-  if (['#success','#fail'].includes(location.hash)) {
+  const returning = ['#success','#fail'].includes(location.hash);
+  if (returning) {
     const back = academySession.getItem('returnTo') || '#catalog';
     if (location.hash === '#fail') academySession.setItem('failed',back.slice(1).split('/')[0]);
     history.replaceState(null,'','/'+back);
@@ -826,6 +867,7 @@ async function render({languageChange = false} = {}) {
   main.replaceChildren();
   const shopping = location.hash === '#shop';
   const page = preview || overview || current;
+  courseMetadata(overview || current ? selected : null,current,returning);
   document.body.classList.toggle('reading-page',Boolean(page || shopping));
   if (shopping) {
     $('#catalog').hidden = false;
@@ -885,6 +927,8 @@ async function render({languageChange = false} = {}) {
     <h1>${tr(current.title)}</h1>
     <div class="quiet between"><span>${kind(current)} · ${current.minutes} ${t('min','мин')}</span>
       <span id="progress"></span></div>
+    ${!course.overview?`<details><summary>${t('Course details','Об условиях курса')}</summary>
+      ${courseConditions(course)}${stepAccess(course,current)}</details>`:''}
     ${syllabus(course,current)}
     <div id="body"></div>
     <div id="course-tools"></div>

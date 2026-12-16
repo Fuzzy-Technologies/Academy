@@ -24,6 +24,21 @@
     "en": "Fog has settled over Lumen Island. The lighthouse keeper is flashing the number of a radio channel. Read the watch log, work out the pattern and write a Python function to decode the next signal.",
     "ru": "Остров Люмен окутал туман. Смотритель маяка передаёт вспышками номер радиоканала. Вы разберётесь в записях вахтенного журнала, найдёте закономерность и напишете на Python функцию, которая расшифрует следующий сигнал."
   },
+  "conditions": {
+    "goal": {
+      "en": "Calculate a mean, account for intervals with no flashes and keep fractional results in Python.",
+      "ru": "Вычислять среднее, учитывать интервалы без вспышек и сохранять дробную часть результата в Python."
+    },
+    "audience": {
+      "en": "For anyone trying the Academy or starting to work with data.",
+      "ru": "Для тех, кто знакомится с Академией или начинает работать с данными."
+    },
+    "prerequisites": {
+      "en": "You’ll need addition and division. The labs include starter Python code.",
+      "ru": "Понадобятся сложение и деление. В практикумах уже есть заготовки кода на Python."
+    },
+    "document": "none"
+  },
   "steps": [
     {
       "id": "flash",
