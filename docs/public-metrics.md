@@ -10,6 +10,8 @@ The pilot can send one of two event names, `catalog_view` or
 The transport omits credentials and referrers. It never includes a URL,
 course, lesson, answer, order, form value or visitor identifier in the
 payload. Unknown routes, course views and payment returns are excluded.
+Compare the original navigation fragment to the current public page before
+counting. A return replaced with the catalog during routing is still a return.
 Withdrawal cancels pending requests and disables future events. Nothing
 is persisted on reload. Withdrawal cannot retract received events.
 

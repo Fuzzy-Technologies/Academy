@@ -67,6 +67,18 @@ def test_OptionalPublicMetrics(tmp_path):
         with page.expect_response(receiver):
             page.click("#catalog")
 
+        # The app can replace a payment fragment with the catalog during the same event.
+        for result in ("success", "fail"):
+            landing = page.evaluate("""result => new Promise(resolve => {
+                addEventListener('hashchange', () => resolve(location.hash), {once:true});
+                location.hash = result;
+            })""", result)
+            assert landing == "#catalog"
+            expect(page.locator(".shop-link")).to_be_visible()
+            expect(page).to_have_url(server.origin + "/#catalog")
+
+        assert len(intercepted) == 2
+
         panel.get_by_text("Withdraw consent").press("Enter")
         page.goto(server.origin + "/#preview/algebra")
         expect(page.locator(".announcement")).to_be_visible()

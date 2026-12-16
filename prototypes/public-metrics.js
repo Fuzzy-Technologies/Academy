@@ -58,9 +58,15 @@
     cancel();
     show();
   };
-  addEventListener('hashchange', () => {
+  addEventListener('hashchange', event => {
     cancel();
     show();
+    // The router can replace a return fragment before this listener runs.
+    // Count only a navigation to the very public route still on screen.
+    if (!event.newURL) return;
+    const target = new URL(event.newURL);
+    if (target.origin!==location.origin || target.pathname!=='/' || target.hash!==location.hash ||
+        (target.search && !/^\?lang=(en|ru)$/.test(target.search))) return;
     count();
   });
   addEventListener('pagehide', () => {
