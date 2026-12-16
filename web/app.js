@@ -209,7 +209,21 @@ function updateProgress() {
     if (done(course,step)) $(`[data-step="${step.id}"] .num`).textContent = '✓';
   }
 }
+// A public overview never requests a learner session. Use only a status already
+// observed in this page, and always let the service decide access to a step.
+const previews = new WeakSet();
+function rememberPreview(c,status) {
+  if (status==='disabled') previews.add(c);
+  else previews.delete(c);
+}
+function openStep(c,s) {
+  return c.access==='free' || Boolean(s.text) || c.open_modules?.includes(s.module);
+}
+function previewNext(c) {
+  return c.steps.find(s=>openStep(c,s) && !done(c,s));
+}
 function nextLesson(c) {
+  if (previews.has(c)) return previewNext(c) || c.steps.find(s=>openStep(c,s)) || c.steps[0];
   return complete(c) ? c.steps[0] : c.steps.find(s => !done(c,s)) || c.steps[0];
 }
 function cover(c,preview=false) {
@@ -289,14 +303,22 @@ function courseConditions(c) {
   return `<dl class="course-conditions">${rows.map(([name,value])=>`<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
 }
 function stepAccess(c,s) {
-  const open = c.access==='free' || Boolean(s.text) || c.open_modules?.includes(s.module);
-  const label = open ? t('Free access','Открыто бесплатно') : c.access==='demo' ?
-    t('After demo checkout','После тестовой оплаты') : t('With course purchase','После покупки курса');
+  const open = openStep(c,s);
+  const label = open ? t('Free access','Открыто бесплатно') : previews.has(c) ?
+    t('Unavailable in preview','Недоступно в режиме просмотра') : t('Requires course access','Нужен доступ к курсу');
   return `<span class="step-access${open?' open':''}">${label}</span>`;
+}
+function previewNote() {
+  return t('Checkout is disabled. Only the free steps are available.',
+    'Оплата отключена. Доступны только бесплатные шаги.');
+}
+function reviewOpen(c) {
+  return previews.has(c) && !previewNext(c) && c.steps.some(s=>openStep(c,s));
 }
 function overviewPage(c) {
   const completed = c.steps.filter(s=>done(c,s)).length;
-  const start = complete(c) ? t('Review course','Повторить курс') :
+  const start = reviewOpen(c) ? t('Review free steps','Повторить бесплатные шаги') :
+    complete(c) ? t('Review course','Повторить курс') :
     completed ? t('Continue','Продолжить') : t('Start course','Начать курс');
   const next = nextLesson(c);
   const labs = c.steps.some(s=>s.kind==='lab');
@@ -335,8 +357,9 @@ function overviewPage(c) {
     <p>${c.completion==='exam' ? t('Pass the exam to complete the course.','Чтобы завершить курс, сдайте экзамен.') :
       t('Complete every step to finish the course.','Для завершения курса пройдите все шаги.')}
       ${hasExam?t('You can retake the exam as often as you like.','Экзамен можно пересдавать без ограничений.'):''}</p>
-    ${c.access==='demo'?`<p class="demo-info">${warning(c)}${t('The practice checkout is simulated. No money changes hands.',
-      'Тестовая оплата проходит без списания денег.')}</p>`:''}
+    ${previews.has(c) || c.access==='demo' ? `<p class="demo-info">${warning(c)}${previews.has(c) ? previewNote() :
+      t('Where available, the practice checkout does not charge you.',
+        'Если тестовая оплата доступна, деньги не спишутся.')}</p>` : ''}
     <h2 id="outline-heading">${t('Course outline','Программа курса')}</h2>
     <nav aria-labelledby="outline-heading" class="course-outline">${outline}</nav>
   </article>`;
@@ -345,7 +368,8 @@ function catalog(c,status) {
   const total = duration(c);
   const started = c.steps.some(s => done(c,s));
   const next = nextLesson(c);
-  const label = complete(c) ? t('Review course','Повторить курс') : started ? t('Continue','Продолжить') :
+  const label = reviewOpen(c) ? t('Review free steps','Повторить бесплатные шаги') :
+    complete(c) ? t('Review course','Повторить курс') : started ? t('Continue','Продолжить') :
     c.overview ? t('About the course','О курсе') : t('Start for free','Начать бесплатно');
   const home = courseHome(c);
   return `<article class="article-feed-item hero">
@@ -353,7 +377,8 @@ function catalog(c,status) {
       ${cover(c)}</a>
     <div class="article-preview-copy">
       <div class="article-preview-meta"><span>${tr(c.label)}</span><span>${tr(c.topic)}</span>
-      <span>${total} ${t('min','мин')}</span><span>${status==='paid'?t('Access granted','Доступ открыт'):money(c)}</span></div>
+      <span>${total} ${t('min','мин')}</span><span>${status==='disabled' ? t('Preview','Режим просмотра') :
+        status==='paid'?t('Access granted','Доступ открыт'):money(c)}</span></div>
       <h2><a href="${home}">${tr(c.title)}</a></h2>
       <p>${warning(c)}${tr(c.intro)}</p>
       <a class="article-read-more" data-start href="${started?route(c,next):home}">${label} →</a>
@@ -379,8 +404,18 @@ function formula(step) {
   const expression = step.formula.replace(/(\d+)\/([1-9]\d*)/g,'\\frac{$1}{$2}');
   return typeset(lang==='ru' ? expression.replace(/(\d)\.(?=\d)/g,'$1{,}') : expression,true);
 }
+function previewExit() {
+  const next = previewNext(course);
+  if (next) return link(course,next,t('Continue for free','Продолжить бесплатно')+' · '+tr(next.title));
+  return course.overview ?
+    `<a class="btn" href="${courseHome(course)}">${t('Course outline','Программа курса')}</a>` :
+    `<a class="btn" href="#catalog">${t('Catalog','Каталог')}</a>`;
+}
 function nextStep(s) {
   const next = course.steps[course.steps.indexOf(s)+1];
+  if (previews.has(course) && next && !openStep(course,next)) {
+    return `<p class="small">${previewNote()}</p>${previewExit()}`;
+  }
   return next ? link(course,next,t("Next","Дальше")+" · "+tr(next.title)) : `<a href="#catalog">${t('Catalog','Каталог')}</a>`;
 }
 function lesson(s,data,image) {
@@ -443,8 +478,7 @@ function purchaseAction(button,id,action) {
 }
 function locked(status,id) {
   if (status.status === 'disabled') {
-    $('#body').innerHTML = warning(course) + notice(t('Test checkout is disabled. The introductory lessons are open.',
-      'Тестовая оплата отключена. Вводные уроки доступны без оплаты.'));
+    $('#body').innerHTML = warning(course) + notice(previewNote()) + `<p class="row">${previewExit()}</p>`;
     return;
   }
   const sim = status.simulator;
@@ -894,6 +928,7 @@ async function render({languageChange = false} = {}) {
     const demo = listed.find(c=>c.access==='demo');
     const cards = await Promise.all(listed.map(async c => {
       const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
+      if (id===generation) rememberPreview(c,state.status);
       if (state.status==='disabled' && id===generation) $('#recover').hidden = true;
       if (state.status==='paid' && state.key && view===purchaseView) showKey(state.key,c,state);
       return catalog(c,state.status);
@@ -920,6 +955,7 @@ async function render({languageChange = false} = {}) {
   if (view !== purchaseView || selected !== course) return;
   if (status.status==='paid' && status.key) showKey(status.key,selected,status);
   if (id !== generation) return;
+  rememberPreview(course,status.status);
   if (status.status==='disabled') $('#recover').hidden = true;
   if (status.status!=='paid' && status.status!=='pending') purchaseView = {};
   main.innerHTML = `<article class="article-content">
