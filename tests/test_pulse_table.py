@@ -46,11 +46,11 @@ def test_ObservationTable(tmp_path):
             expect(table.get_by_role("table")).to_have_count(0)
             summary.focus()
             page.keyboard.press("Enter")
-            name = "Журнал наблюдений за маяком" if lang == "ru" else "Lighthouse observation log"
+            name = "Вспышки по окнам" if lang == "ru" else "Flashes per window"
             expect(table.get_by_role("table", name=name)).to_be_visible()
-            expect(table.get_by_role("rowheader")).to_have_text(["1", "2", "3"])
-            expect(table.get_by_role("cell")).to_have_text(["3", "0", "6"])
-            expect(table.get_by_role("columnheader")).to_have_count(2)
+            expect(table.get_by_role("rowheader")).to_have_text(["A"])
+            expect(table.get_by_role("cell")).to_have_text(["2", "0", "2", "0"])
+            expect(table.get_by_role("columnheader")).to_have_count(5)
             expect(page.locator("#progress")).to_contain_text("0/6")
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
             page.locator("#theme").press("Enter")
@@ -58,7 +58,7 @@ def test_ObservationTable(tmp_path):
             summary.press("Space")
             expect(table.get_by_role("table")).to_have_count(0)
 
-            for value, progress in (("3", "0/6"), ("2", "1/6")):
+            for value, progress in (("?", "0/6"), ("0", "1/6")):
                 page.locator(f'#quiz input[value="{value}"]').press("Space")
                 page.locator("#check").press("Enter")
                 expect(page.locator("#feedback [role=status]")).to_be_visible()

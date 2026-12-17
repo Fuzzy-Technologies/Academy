@@ -10,11 +10,11 @@ window.academyPreview = async (action, data, course) => {
   else if (action === 'simulate' && status === 'pending') {
     academyStorage.setItem('demo-order',data.success?'paid':'failed');
   } else if (action === 'exam' && status === 'paid' && data.step === 'watch') {
-    const {threshold,examples} = await (await get('/practice/check.json')).json();
+    const {threshold,examples,choices} = await (await get('/practice/check.json')).json();
     const review = [];
     for (const [id,[expected,topic]] of Object.entries(examples)) {
       const actual = String(data.answers[id] ?? '').trim().replace(',','.');
-      const correct = id === 'units' ? actual === expected :
+      const correct = choices.includes(id) ? actual === expected :
         /^-?[0-9]{1,12}([.][0-9]{1,8})?$/.test(actual) && Number(actual) === Number(expected);
       if (!correct) review.push(topic);
     }

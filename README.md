@@ -9,15 +9,17 @@ are previews. No real courses are being produced or sold during this stage.
 
 [Русский гид](docs/ru.md) · [Course 0 progress](https://github.com/Fuzzy-Technologies/Academy/issues/1) · [Development workflow](DEVELOPMENT_PROTOCOL.md)
 
-## Try the lighthouse signal
+## Try The Lighthouse Mix-Up
 
-![The lighthouse signal. Course 0 with three lessons, two Python labs and an exam. The demo has no charge.](docs/lighthouse-card.png)
+![A tower and a lightvessel at dusk](web/lumen.svg)
 
-Decode a message from a lighthouse keeper. Count flashes, handle missing
-observations, repair two Python functions and select the correct radio channel.
-The six steps take about 23 minutes. Try a wrong answer to see the hint, then
-retry. The final exam requires four correct answers and both labs still count
-toward completion.
+Restore the labels on two synthetic night logs. Equal averages conceal
+different rhythms. Compare exact times, repair two Python functions and
+identify a lightvessel on fresh data. Allow about 15 minutes for independent
+work. Try the phone reveal in the third lesson or finish all six steps
+including both labs and a 4/4 exam.
+
+[Presenter card](docs/lighthouse.md) · [Шпаргалка ведущего](docs/lighthouse-ru.md)
 
 Use Python 3.13 or later. The first build downloads pinned, checksum-verified
 copies of the browser runtime, math and Markdown libraries, and fonts.

@@ -73,7 +73,7 @@ def test_ScaleGrid():
     """Compare every integer coordinate with an independent analytical oracle, including both ties."""
 
     for value in range(101):
-        node = Profile("exercise", "even", "best", Fraction(value), attempts=(value,))
+        node = Profile("exercise", "rate", "best", Fraction(value), attempts=(value,))
         report = node.Describe("en")
         expected = [max(0, 50 - value) / 50, min(value, 100 - value) / 50, max(0, value - 50) / 50]
         assert list(report["memberships"].values()) == pytest.approx(expected)
@@ -92,7 +92,7 @@ def test_CompensationAndRetakes():
     assert not mean["missing"]
     retry = Report("retry", "en")
     assert [entry["profile"]["value"] for entry in retry["comparisons"]] == [90, 30, 90, 80]
-    assert retry["comparisons"][3]["lowest_exercises"] == ["even"]
+    assert retry["comparisons"][3]["lowest_exercises"] == ["rate"]
     basics = retry["comparisons"][0]["profile"]["children"][0]
     exercise = basics["children"][0]["children"][0]
     assert "Best attempt (10, 90, 30)" in exercise["explanation"]
@@ -123,7 +123,7 @@ def test_BadObservation(history):
     """Reject invalid observations even when they would be discarded by retry selection."""
 
     with pytest.raises(ValueError):
-        Analyze({"dark": history}, "mean", "best")
+        Analyze({"gap": history}, "mean", "best")
 
 
 def test_InvalidPolicy():
@@ -179,5 +179,5 @@ def test_Replay():
     document = json.loads(first)
     assert document["model_version"] == document["fixture_version"] == 1
     assert document["fuzzyroutines"] == "2.1.0"
-    assert document["inputs"]["even"] == [10, 90, 30]
+    assert document["inputs"]["rate"] == [10, 90, 30]
     assert document["comparisons"][0]["profile"]["value"] == 90

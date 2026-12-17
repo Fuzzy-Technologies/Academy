@@ -18,7 +18,7 @@ python -m pytest -q tests/test_assessment.py
 ```
 
 The two final draws have distinct attempt IDs. Both present the same ordered
-questions, `shift` and `blackout`, in the chosen language. Dropping
+questions, `ten` and `vessel`, in the chosen language. Dropping
 `--demo-grant` refuses the final before delivering questions. This local flag
 simulates an entitlement. The deployed gateway and the existing four-question
 pilot exam are unchanged.

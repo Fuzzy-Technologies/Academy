@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 from academy.completion_view import Paper, RenderPdf, RenderStatus, Stamp
 
 RECORD = {
-    "title": "The lighthouse signal", "course_lang": "en", "issued": "2026-12-15",
+    "title": "The Lighthouse Mix-Up", "course_lang": "en", "issued": "2026-12-15",
     "content_version": 1, "assessment_version": 2, "revision": 3,
 }
 URL = "http://127.0.0.1:8765/verify/" + "x" * 43
@@ -82,7 +82,7 @@ def test_UnexpectedVerificationLink():
 
 
 @pytest.mark.windows_acceptance
-@pytest.mark.parametrize("lang,title", [("ru", "Сигнал маяка"), ("en", "The lighthouse signal")])
+@pytest.mark.parametrize("lang,title", [("ru", "Дело о двух маяках"), ("en", "The Lighthouse Mix-Up")])
 def test_CompletionPrintAndViewport(lang, title):
     """Print one A4 landscape page and verify the checksum fits both themes without a network."""
 

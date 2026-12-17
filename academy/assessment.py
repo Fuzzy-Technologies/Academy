@@ -302,6 +302,18 @@ def NumericOptions(values: list[str]) -> list[dict[str, str]]:
     return [{"en": value, "ru": value.replace(".", ",")} for value in values]
 
 
+def WithLog(prompt: dict, data: dict, guide: bool = False) -> dict:
+    """Supply the missing visual evidence to a standalone text-only draw."""
+
+    records = "  ".join(f"{key} = {times}" for key, times in data["records"].items())
+    notes = {"en": "Greenwich flashes every 5 s. Eddystone flashes twice per 10 s.",
+             "ru": "Greenwich даёт вспышку каждые 5 с. Эддистон даёт пару за 10 с."}
+    units = {"en": "s", "ru": "с"}
+
+    return {lang: f"[0, {data['seconds']}) {units[lang]} · {records}. "
+            + (notes[lang] + " " if guide else "") + text for lang, text in prompt.items()}
+
+
 def LighthouseBank() -> dict:
     """Adapt synthetic Course 0 to a private, two-module experiment without changing the pilot."""
 
@@ -312,10 +324,10 @@ def LighthouseBank() -> dict:
     for step in course["steps"]:
         if step["kind"] == "lesson":
             quiz = step["quiz"]
-            questions.append({"id": quiz["id"], "version": 1, "prompt": quiz["question"],
+            questions.append({"id": quiz["id"], "version": 1, "prompt": WithLog(quiz["question"], step["samples"]),
                               "options": NumericOptions(quiz["options"]), "answer": quiz["options"].index(quiz["correct"])})
 
-    numbers = {"shift": ["6.5", "5", "7"], "blackout": ["0", "6", "3"], "radio": ["4.5", "9", "18"]}
+    numbers = {"window": ["0.5", "0", "2"], "ten": ["4", "2", "1"]}
 
     for item in exam["questions"]:
         if item["kind"] == "choice":
@@ -327,13 +339,14 @@ def LighthouseBank() -> dict:
             options = NumericOptions(values)
             answer = values.index(item["answer"])
 
-        questions.append({"id": item["id"], "version": 1, "prompt": item["text"], "options": options, "answer": answer})
+        prompt = WithLog(item["text"], exam["timeline"], item["id"] == "vessel")
+        questions.append({"id": item["id"], "version": 1, "prompt": prompt, "options": options, "answer": answer})
 
-    return {"course_id": course["id"], "assessment_version": 1, "final": "watch", "questions": questions,
+    return {"course_id": course["id"], "assessment_version": course["assessment_version"], "final": "watch", "questions": questions,
             "modules": {
-                "basics": {"open": True, "practice": ["even", "dark"], "pool": ["units", "blackout"],
+                "basics": {"open": True, "practice": ["rate", "gap"], "pool": ["sensor", "ten"],
                            "test_count": 2, "final_count": 1},
-                "signals": {"open": False, "practice": ["channel"], "pool": ["radio", "shift"],
+                "signals": {"open": False, "practice": ["windows"], "pool": ["vessel", "window"],
                             "test_count": 2, "final_count": 1},
             }}
 

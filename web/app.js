@@ -12,7 +12,8 @@ const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[x]);
 const tr = obj => escapeText(obj[lang]);
-const done = (c, s) => academyStorage.getItem(`done-${c.id}-${s.id}`) === '1';
+const done = (c,s) => historicalMark(c,s.id) && (!versionedExam(c,s) ||
+  academyStorage.getItem('exam-version-'+c.id)===String(c.assessment_version));
 function mark(s) {
   const key = 'first-completion-'+course.id;
   if (academyStorage.getItem(key) === null) {
@@ -21,6 +22,7 @@ function mark(s) {
   }
   const prior = complete(course);
   academyStorage.setItem(`done-${course.id}-${s.id}`, '1');
+  if (versionedExam(course,s)) academyStorage.setItem('exam-version-'+course.id,String(course.assessment_version));
   if (!prior && complete(course) && !firstCompletion(course)) {
     academyStorage.setItem(key,JSON.stringify({
       content_version:course.content_version ?? 1,assessment_version:course.assessment_version ?? 1
@@ -348,6 +350,8 @@ function overviewPage(c) {
       </div>
       ${cover(c)}
     </div>
+    ${c.cover==='lumen' && c.steps[0].samples?.records ?
+      lightLog(c.steps[0].samples,`/pulse-${c.id}-${c.steps[0].id}.svg`,true):''}
     ${courseConditions(c)}
     <h2>${t('How it works','Как проходит обучение')}</h2>
     <p>${t('Study at your own pace. Answer a question after each lesson. If you get stuck, read the hint and try again.',
@@ -420,14 +424,18 @@ function nextStep(s) {
 }
 function lesson(s,data,image) {
   const q = data.quiz;
+  const timed = Boolean(data.samples?.records);
+  const archive = course.cover==='lumen' && timed;
   $('#body').innerHTML = `${markdown(data.text[lang])}
-    ${data.samples ? figure(image,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+data.samples.join(', '))+pulseTable(data.samples) : ''}
+    ${timed ? lightLog(data.samples,image) : data.samples ? figure(image,t('Flashes per interval','Вспышки за каждый промежуток')+' · '+data.samples.join(', '))+pulseTable(data.samples) : ''}
     ${data.formula ? `<div class="formula">${formula(data)}</div>` : ''}
+    ${archive && s.id==='silence'?archiveNote(s):''}
     <h2>${t('Quick check','Проверьте себя')}</h2><p>${tr(q.question)}</p>
     <form id="quiz"><div class="row">${q.options.map(value =>
       `<label class="choice"><input required type="radio" name="${q.id}" value="${escapeText(value)}">${escapeText(localNumber(value))}</label>`).join('')}</div>
     <div class="row"><button id="check">${t('Check answer','Проверить')}</button></div></form>
-    <div id="feedback">${done(course,s)?notice(tr(q.why),true)+nextStep(s):''}</div>`;
+    <div id="feedback">${done(course,s)?notice(tr(q.why),true)+nextStep(s):''}</div>
+    ${archive && s.id!=='silence'?lightFacts()+archiveNote(s):''}`;
   $('#quiz').onsubmit = event => {
     event.preventDefault();
     const correct = new FormData(event.target).get(q.id) === q.correct;
@@ -677,7 +685,24 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
     log.hidden = !lines;
   }
   editor.value = academyStorage.getItem(draft) ?? edit.source;
+  // Edition one printed only A (or twice its mean). Never silently rewrite someone's work.
+  if (course.id==='zero' && course.content_version===2 && editor.value!==edit.source) {
+    const oldOutput = /(^|\n)print\((?:2 \* )?Average\(flashes\)\)\s*$/;
+    const display = edit.source.trim().split('\n').at(-1);
+    if (oldOutput.test(editor.value)) {
+      editor.insertAdjacentHTML('beforebegin',`<div id="old-print" class="notice">${t(
+        'Saved code uses the old output line. Keep your function and update the display for both strips?',
+        'В черновике остался вывод из прежнего задания. Сохранить функцию и обновить только вывод для двух лент?')}
+        ${simple(t('Update output','Обновить вывод'),'update-print')}</div>`);
+      $('#update-print').onclick = () => {
+        editor.value = editor.value.replace(oldOutput,(_,prefix)=>prefix+display);
+        editor.dispatchEvent(new Event('input'));
+        editor.focus();
+      };
+    }
+  }
   editor.oninput = () => {
+    $('#old-print')?.remove();
     stopRun?.();
     academyStorage.setItem(draft,editor.value);
     if (button.disabled) feedback('cancelled',t('Code changed. Run again to check it.','Код изменён. Запустите проверку снова.'));
@@ -747,7 +772,10 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
 async function exam(s,base,id) {
   const spec = await (await get(base+s.id+'.json')).json();
   if (id !== generation) return;
-  $('#body').innerHTML = `<p>${t('Pass mark','Порог прохождения')} · ${spec.threshold} / ${spec.questions.length}.
+  const archive = course.cover==='lumen' && spec.timeline;
+  $('#body').innerHTML = `${spec.timeline?lightLog(spec.timeline,'data:image/svg+xml,'+encodeURIComponent(spec.diagram),true):''}
+    ${archive?lightFacts(true):''}
+    <p>${t('Pass mark','Порог прохождения')} · ${spec.threshold} / ${spec.questions.length}.
     ${t('Unlimited attempts.','Число попыток не ограничено.')}</p>
     <form id="exam">${spec.questions.map((q,i) =>
       `<div class="question"><h3>${i+1}. ${tr(q.text)}</h3>
@@ -756,7 +784,7 @@ async function exam(s,base,id) {
         `<p><input name="${q.id}" inputmode="decimal" aria-label="${tr(q.text)}" required maxlength="20" placeholder="${t('Enter a number','Введите число')}"></p>`}
       </div>`).join('')}
     <button id="submit">${t('Submit exam','Сдать экзамен')}</button></form><div id="score"></div>`;
-  const draft = `attempt-${course.id}-${s.id}`;
+  const draft = attemptKey(course,s);
   const form = $('#exam');
   const previous = JSON.parse(academySession.getItem(draft) || '{}');
   for (const q of spec.questions) {
@@ -773,20 +801,27 @@ async function exam(s,base,id) {
       if (result.passed) {
         academySession.removeItem(draft);
         mark(s);
+        $('#earlier-pass')?.remove();
         const finished = complete(course);
         const remaining = course.steps.filter(step => !done(course,step));
         const title = finished ? completionTitle() : t('Exam passed','Экзамен сдан');
         const next = finished ? '' : `<p>${t('Steps left to complete this course','Осталось пройти для завершения курса')} · ${remaining.length}</p>
           <div class="row">${remaining.map(step=>link(course,step,tr(step.title))).join('')}</div>
 `;
+        // Use the learner's confirmed match. No final mapping is shipped in the public script.
+        const vessel = archive && answers.vessel.toUpperCase();
+        const tower = archive && Object.keys(spec.timeline.records).find(k=>k!==vessel);
+        const reward = archive ? `<h2>${t('The exhibition is open!','Выставка открыта!')}</h2>${postcard(tower,vessel)}` : '';
         $('#body').innerHTML = `<div class="success"><div class="seal">✓</div>
-          <h1>${title}</h1><h3>${tr(course.title)}</h3><p>${summary}</p>${next}
+          <h1>${title}</h1><h3>${tr(course.title)}</h3><p>${summary}</p>${reward}${next}
           <a class="btn" href="#catalog">${t('Back to catalog','В каталог')}</a></div>`;
+        $('.success').scrollIntoView({block:'start'});
       } else {
         const links = result.review.map(key => course.steps.find(a=>a.id===key)).map(a=>link(course,a,tr(a.title)));
         $('#score').innerHTML = notice(summary+'<br>'+t('Review these topics and try again.','Повторите эти темы и попробуйте ещё раз.'))+
           `<div class="row">${links.join('')}</div>`;
         $('#submit').textContent = t('Try again','Повторить попытку');
+        $('#score').scrollIntoView({block:'nearest'});
       }
     } catch {
       if (id === generation) $('#score').innerHTML = notice(t('Check the number format and your access.','Проверьте формат числа и доступ к курсу.'));
@@ -961,7 +996,7 @@ async function render({languageChange = false} = {}) {
   rememberPreview(course,status.status);
   if (status.status==='disabled') $('#recover').hidden = true;
   if (status.status!=='paid' && status.status!=='pending') purchaseView = {};
-  main.innerHTML = `<article class="article-content">
+  main.innerHTML = `<article class="article-content${course.cover==='lumen'?' lumen':''}">
     <p class="eyebrow"><a href="${course.overview?courseHome(course):'#catalog'}">${tr(course.label)} · ${tr(course.title)}</a></p>
     <h1>${tr(current.title)}</h1>
     <div class="quiet between"><span>${kind(current)} · ${current.minutes} ${t('min','мин')}</span>
@@ -969,6 +1004,9 @@ async function render({languageChange = false} = {}) {
     ${!course.overview?`<details><summary>${t('Course details','Об условиях курса')}</summary>
       ${courseConditions(course)}${stepAccess(course,current)}</details>`:''}
     ${syllabus(course,current)}
+    ${course.steps.some(s=>versionedExam(course,s) && historicalMark(course,s.id) && !done(course,s)) ?
+      `<p class="small" id="earlier-pass">${t('Your earlier pass is saved. Take the new exam to complete this edition.',
+        'Прошлый зачёт сохранён. Чтобы завершить эту версию, сдайте новый экзамен.')}</p>`:''}
     <div id="body"></div>
     <div id="course-tools"></div>
     ${!standalone && status.status==='paid'?`<details id="access-tools"><summary>${t('Access granted','Доступ открыт')}</summary>

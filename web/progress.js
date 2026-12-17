@@ -2,6 +2,17 @@
 
 // Snapshot only course-local marks and Python edits. Never copy a checkout,
 // a recovery token, an email address, an exam form or general browser storage.
+// Preserve old marks, but distinguish a pass on the revised exam.
+function versionedExam(c,s) {
+  return c.id==='zero' && s.id==='watch' && c.assessment_version>=2;
+}
+function attemptKey(c,s) {
+  const key = 'attempt-'+c.id+'-'+s.id;
+  return versionedExam(c,s) ? key+':'+c.assessment_version : key;
+}
+function historicalMark(c,id) {
+  return academyStorage.getItem('done-'+c.id+'-'+id)==='1';
+}
 function legacyCompletion(c,marked) {
   return c.legacy_required?.length && c.legacy_required.every(marked) ?
     {content_version:1,assessment_version:1} : null;
@@ -10,7 +21,7 @@ function firstCompletion(c) {
   const record = academyStorage.getItem('first-completion-'+c.id);
   // An explicit null means these marks have already been migrated.
   if (record !== null) return JSON.parse(record);
-  return legacyCompletion(c,id=>done(c,{id}));
+  return legacyCompletion(c,id=>historicalMark(c,id));
 }
 function snapshot(c) {
   const drafts = [];
@@ -18,7 +29,8 @@ function snapshot(c) {
     const saved = academyStorage.getItem(`draft-${c.id}-${step.id}`);
     if (saved !== null) drafts.push([step.id,saved]);
   }
-  return {version:1,course:c.id,done:c.steps.filter(s=>done(c,s)).map(s=>s.id),drafts,
+  const edition = c.steps.some(s=>versionedExam(c,s) && done(c,s)) ? {exam_version:c.assessment_version} : {};
+  return {version:1,course:c.id,done:c.steps.filter(s=>historicalMark(c,s.id)).map(s=>s.id),drafts,...edition,
     first_completion:firstCompletion(c)};
 }
 function restoreSnapshot(c,data) {
@@ -34,6 +46,9 @@ function restoreSnapshot(c,data) {
       !Number.isSafeInteger(first.assessment_version) || first.assessment_version < 1)) throw Error('Invalid edition');
   const changes = new Map(data.done.map(id=>[`done-${c.id}-${id}`,'1']));
   for (const [id,code] of data.drafts) changes.set(`draft-${c.id}-${id}`,code);
+  if (data.exam_version===c.assessment_version && c.steps.some(s=>versionedExam(c,s) && data.done.includes(s.id))) {
+    changes.set('exam-version-'+c.id,String(c.assessment_version));
+  }
   const local = firstCompletion(c);
   const earlier = first && (!local || (first.content_version<=local.content_version &&
     first.assessment_version<=local.assessment_version));
@@ -90,8 +105,10 @@ function courseTools(c,status,view) {
       academyStorage.removeItem(`done-${c.id}-${s.id}`);
       academyStorage.removeItem(`draft-${c.id}-${s.id}`);
       academySession.removeItem(`attempt-${c.id}-${s.id}`);
+      academySession.removeItem(attemptKey(c,s));
     }
     academyStorage.removeItem('first-completion-'+c.id);
+    academyStorage.removeItem('exam-version-'+c.id);
     if (simulator) academyStorage.removeItem('demo-order');
     if (location.hash===route(c,c.steps[0])) render();
     else location.hash=route(c,c.steps[0]);

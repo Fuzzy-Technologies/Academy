@@ -125,7 +125,7 @@ def test_CourseScopeAndNewEdition(tmp_path):
     assert device.Send("files/beacon-ru.html").status == 200
     assert key.encode() not in path.read_bytes()
     book = source / "zero/beacon.ipynb"
-    book.write_text(book.read_text(encoding="utf-8").replace("A second", "An updated"), encoding="utf-8")
+    book.write_text(book.read_text(encoding="utf-8").replace("The archive", "An updated archive"), encoding="utf-8")
     Build(source, dist, runtime=False)
     assert b"An updated" in device.Send(FILE).body
     rotated = json.loads(device.Send("rotate").body)["key"]
@@ -204,10 +204,10 @@ def test_AllowlistAndExam(tmp_path):
     client.Buy()
     assert client.Send("files/beacon.ipynb").status == 403
     assert client.Send("files/server.json").status == 403
-    assert client.Send("exam", step="watch", answers={"units": "count", "shift": "NaN", "blackout": "3", "radio": "9"}).status == 403
-    result = client.Send("exam", step="watch", answers={"units": "peak", "shift": "0", "blackout": "0", "radio": "0"})
+    assert client.Send("exam", step="watch", answers={"sensor": "zero", "ten": "NaN", "window": "0.5", "vessel": "x"}).status == 403
+    result = client.Send("exam", step="watch", answers={"sensor": "missing", "ten": "0", "window": "0", "vessel": "y"})
     assert set(json.loads(result.body)) == {"score", "threshold", "total", "review", "passed"}
-    assert b"count" not in result.body and b"6.5" not in result.body
+    assert b"zero" not in result.body and b"0.5" not in result.body
     assert "answers" not in json.dumps(Export(client.api.db))
 
 
@@ -292,7 +292,7 @@ def test_ThreePublicationModes(tmp_path):
 
     client = Client(tmp_path / "tiers.db", dist)
     client.api.read = lambda _: pytest.fail("Free and locked requests must not touch the private mount")
-    answers = dict(units="count", shift="6.5", blackout="3", radio="9")
+    answers = dict(sensor="zero", ten="2", window="0.5", vessel="x")
     assert json.loads(client.Send("exam", "free", step="watch", answers=answers).body)["passed"]
     assert client.Send("exam", "paid", step="watch", answers=answers).status == 403
     assert client.Send("files/silence.json", "paid").status == 403
@@ -600,9 +600,9 @@ def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
     other.Buy()
     assert json.loads(other.Send("load").body) == {"revision": 0}
     assert packet not in json.dumps(Export(client.api.db))
-    answers = dict(units="count", shift="6.5", blackout="3", radio="9")
+    answers = dict(sensor="zero", ten="2", window="0.5", vessel="x")
     assert client.Send("exam", step="watch", answers={}).status == 403
-    assert client.Send("exam", step="watch", answers=dict(answers, units="peak")).status == 200
+    assert client.Send("exam", step="watch", answers=dict(answers, sensor="missing")).status == 200
     assert client.Send("exam", step="watch", answers=answers).status == 200
     client.api.db.Run(lambda tx: Revoke(tx, invoice))
     assert client.Send("load").status == 403
@@ -615,7 +615,7 @@ def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["admin", "--db", str(path), "--lang", locale])
         admin.Main()
         html = (tmp_path / f".local/dashboard-{locale}.html").read_text(encoding="utf-8")
-        assert "1 / 2 · 50.0%" in html and "units · 1" in html
+        assert "1 / 2 · 50.0%" in html and "sensor · 1" in html
         assert all(text not in html for text in (packet, invoice, key, "<script", "peak", "6.5"))
 
     assert before == path.read_bytes()
@@ -632,6 +632,7 @@ def test_StaticPublicationBoundary(tmp_path):
     assert (site / "Fuzzy-Technologies-Academy.png").read_bytes().startswith(b"\x89PNG")
     assert Read(site / "shop.json") == Read(DIST / "public/shop.json")
     assert not list(site.rglob("*zero*"))
+    assert not (site / "lumen.svg").exists()
     assert "auth.robokassa" not in (site / "index.html").read_text(encoding="utf-8")
 
     for name in ("practice", "preview.js", "server.json", "paid", "admin.py", "dashboard-ru.html", "check.json"):

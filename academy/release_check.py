@@ -6,7 +6,7 @@ import json
 import re
 from zipfile import ZipFile
 
-from .build import COVERS, PART, WEB
+from .build import CORE_COVERS, PART, WEB
 from .identity import CheckId, CheckManifest, IsOpen, UniqueFields
 from .information import PAGES
 
@@ -80,7 +80,7 @@ def CheckFunction(files: dict[str, bytes]) -> None:
 def CheckPublic(files: dict[str, bytes]) -> None:
     """Check core learner assets and every referenced browser runtime part."""
 
-    required = set(WEB) | {f"{cover}.svg" for cover in COVERS} | {"catalog.json", "shop.json", "runtime.json"}
+    required = set(WEB) | {f"{cover}.svg" for cover in CORE_COVERS} | {"catalog.json", "shop.json", "runtime.json"}
 
     required.update(("upcoming.json", "katex.min.js", "markdown-it.min.js", "latin.woff2", "cyrillic.woff2"))
     required.update(f"{slug}-{lang}.html" for slug in (*PAGES, "consent") for lang in ("en", "ru"))
@@ -91,9 +91,20 @@ def CheckPublic(files: dict[str, bytes]) -> None:
     css = files["objects/public/style.css"]
     digest = hashlib.sha256(css).hexdigest()[:16]
 
-    if (files.get(f"objects/public/style-{digest}.css") != css
-            or not isinstance(Decode(files["objects/public/upcoming.json"]), list)):
+    upcoming = Decode(files["objects/public/upcoming.json"])
+
+    if files.get(f"objects/public/style-{digest}.css") != css or not isinstance(upcoming, list):
         raise ValueError("Incomplete catalog dependencies")
+
+    # Older releases predate the optional Lumen artwork.
+    catalog = Decode(files["objects/public/catalog.json"])
+
+    if not isinstance(catalog, list):
+        raise ValueError("Invalid catalog")
+
+    if (any(isinstance(card, dict) and card.get("cover") == "lumen" for card in catalog + upcoming)
+            and not files.get("objects/public/lumen.svg")):
+        raise ValueError("Missing course cover")
 
     shop = Decode(files["objects/public/shop.json"])
 

@@ -25,7 +25,10 @@ def Source(tmp_path):
     source = tmp_path / "courses"
     shutil.copytree(ROOT / "courses/zero", source / "zero")
 
-    return source, source / "zero/course.json", tmp_path / "site"
+    path = source / "zero/course.json"
+    Write(path, dict(Read(path), **ORIGINAL))
+
+    return source, path, tmp_path / "site"
 
 
 def Unversioned(config):
@@ -352,7 +355,7 @@ def test_EditionBookmarks(tmp_path):
             page.click("#begin")
             expect(page.locator("#check")).to_be_visible()
             page.evaluate("localStorage.removeItem('done-zero-flash')")
-            page.check('[value="5"]')
+            page.check('[value="2"]')
             page.click("#check")
             assert page.evaluate("snapshot(course)") == saved
             page.evaluate("localStorage.removeItem('first-completion-zero');localStorage.removeItem('done-zero-flash')")
@@ -367,7 +370,8 @@ def test_LegacyCompletion(tmp_path, change, transfer):
     """Keep the original requirements separate from eligibility in a later edition."""
 
     source, path, dist = Source(tmp_path)
-    initial = Read(path)
+    initial = dict(Read(path), id="legacy")
+    Write(path, initial)
 
     if change == "original-exam":
         initial["completion"] = "exam"
@@ -377,7 +381,7 @@ def test_LegacyCompletion(tmp_path, change, transfer):
         Build(source, dist, runtime=False)
 
     marks = ["watch"] if change in ("exam", "original-exam") else [s["id"] for s in initial["steps"]]
-    legacy = dict(version=1, course="zero", done=marks, drafts=[])
+    legacy = dict(version=1, course="legacy", done=marks, drafts=[])
     updated = dict(initial, **SECOND, completion="exam" if change == "exam" else "all")
 
     if change in ("extra", "third"):
@@ -397,14 +401,14 @@ def test_LegacyCompletion(tmp_path, change, transfer):
     with Running(tmp_path, dist) as (server, browser):
         page = browser.new_page()
         step = "extra" if change in ("extra", "third") else "flash"
-        page.goto(server.origin + "/#zero/" + step)
+        page.goto(server.origin + "/#legacy/" + step)
         expect(page.locator("#check")).to_be_visible()
 
         if transfer:
             assert page.evaluate("data => restoreSnapshot(course, data)", legacy)
 
         else:
-            page.evaluate("ids => ids.forEach(id => localStorage.setItem('done-zero-'+id, '1'))", marks)
+            page.evaluate("ids => ids.forEach(id => localStorage.setItem('done-legacy-'+id, '1'))", marks)
 
         page.reload()
         expect(page.locator("#check")).to_be_visible()
@@ -413,7 +417,7 @@ def test_LegacyCompletion(tmp_path, change, transfer):
         assert page.evaluate("snapshot(course).first_completion") == expected
 
         if step == "extra":
-            page.check('[value="5"]')
+            page.check('[value="2"]')
             page.click("#check")
             expect(page.locator("#progress")).to_contain_text("7/7")
             assert page.evaluate("snapshot(course).first_completion") == ORIGINAL
@@ -428,17 +432,18 @@ def test_SeparateHistories(tmp_path):
     """Do not infer a past completion from combined marks or an explicit unknown edition."""
 
     source, path, dist = Source(tmp_path)
+    Write(path, dict(Read(path), id="legacy"))
     Build(source, dist, runtime=False)
     course = dict(Read(path), **SECOND)
     Write(path, course)
     Build(source, dist, runtime=False)
-    legacy = dict(version=1, course="zero", done=[s["id"] for s in course["steps"]], drafts=[])
+    legacy = dict(version=1, course="legacy", done=[s["id"] for s in course["steps"]], drafts=[])
 
     with Running(tmp_path, dist) as (server, browser):
         page = browser.new_page()
-        page.goto(server.origin + "/#zero/flash")
+        page.goto(server.origin + "/#legacy/flash")
         expect(page.locator("#check")).to_be_visible()
-        page.evaluate("localStorage.setItem('done-zero-flash', '1')")
+        page.evaluate("localStorage.setItem('done-legacy-flash', '1')")
         restore = "data => restoreSnapshot(course, data)"
         assert page.evaluate(restore, dict(legacy, done=legacy["done"][1:]))
         assert page.evaluate("complete(course)")

@@ -28,7 +28,7 @@ def test_PreviewNavigation(tmp_path):
             expect(page.locator("#body .btn")).to_have_attribute("href", "#zero/flash")
             page.locator("#body .btn").press("Enter")
 
-            for step, answer in (("flash", "5"), ("silence", "2"), ("fractions", "5")):
+            for step, answer in (("flash", "2"), ("silence", "0"), ("fractions", "0.5")):
                 expect(page.locator(".current")).to_have_attribute("data-step", step)
                 page.locator(f'#quiz input[value="{answer}"]').press("Space")
                 page.locator("#check").press("Enter")

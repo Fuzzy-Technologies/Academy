@@ -364,3 +364,63 @@ html[data-document=offer] .information h1+p {padding:.75rem 1rem;background:var(
 .provider > div a {display:inline-flex;align-items:center;min-height:32px}
 .provider .project-name {font-weight:600;margin-bottom:.5rem}
 .provider#contacts {scroll-margin-top:1rem;break-inside:avoid}
+
+/* Lumen Island. Plot marks never animate. Exact values remain outside the image. */
+.light-log,.postcard {
+  width:min(100%,40rem);box-sizing:border-box;margin:1rem auto;
+  border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;
+  font-variant-numeric:tabular-nums
+}
+.light-log img,.postcard img {display:block!important;box-sizing:border-box;margin:0!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important}
+.light-log .article-lightbox-trigger {display:block;width:100%;margin:0;padding:0;line-height:0;border:none}
+.light-log .article-lightbox-trigger:focus-visible {outline-offset:-3px}
+.log-strip,.stamps,.light-labels {
+  display:flex;align-items:center;justify-content:space-between;gap:.45rem 1rem;flex-wrap:wrap;
+  padding:.55rem .85rem;font-size:.88rem;line-height:1.5
+}
+.log-strip {color:#fbd492;background:#132944;text-transform:uppercase;letter-spacing:.07em;font-size:.78rem}
+.stamps b {color:var(--cyan)}
+.log-strip span:last-child {color:#b4ebff}
+.stamps {justify-content:space-around;color:var(--text-strong)}
+.light-log .pulse-table {margin:0;text-align:center;padding:0 .6rem .5rem;max-width:none}
+.light-log .pulse-table summary {font-size:.875rem;line-height:1.6;color:var(--cyan);padding:.25rem}
+.light-log .pulse-table caption {font-size:.8rem;color:var(--muted)}
+.light-log .pulse-table :is(td,th) {font-size:.9rem;padding:.38rem .12rem;text-align:center;overflow-wrap:anywhere}
+.light-log .pulse-table th[scope=col] {font-size:.8rem}
+.light-cards,.light-labels {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.light-cards > div {background:var(--panel);border:1px solid var(--border);padding:.85rem;border-radius:8px;
+  overflow-wrap:anywhere;font-size:.92rem;line-height:1.5}
+.light-cards strong {display:block;color:var(--cyan);margin-bottom:.2rem}
+.light-facts,.reveal {border-color:var(--border-soft);padding:.35rem .85rem;margin:1rem 0}
+.light-log .pulse-table,.light-facts,.reveal {background:var(--panel)!important}
+.light-log .pulse-table {border:0}
+.light-facts summary,.reveal summary {cursor:pointer;color:var(--cyan);padding:.55rem 0}
+.light-facts p,.postcard p,.reveal p {font-size:.94rem;line-height:1.6}
+.reveal summary {color:var(--pink)}
+.light-labels {color:var(--cyan);text-align:center;overflow-wrap:anywhere}
+.article-content .postcard p {margin:.3rem 1rem 1rem;text-align:center}
+.lumen .success {padding:.6rem 0}
+.lumen .success .seal {font-size:1.6rem}
+.lumen .success h1,.lumen .success h2,.lumen .success h3 {margin:.4rem 0}
+.lumen #exam .question {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;padding:.65rem 0;
+  border-top:1px solid var(--border-soft)}
+.lumen #exam .question h3 {flex:1 0 52%;margin:0;font-size:1rem;line-height:1.45}
+.lumen #exam .question .choice {flex:1 0 auto;padding:.5rem .7rem;font-size:.92rem;margin:0}
+.lumen #exam .question p {margin:0;max-width:100%;width:13rem}
+.lumen #exam input {box-sizing:border-box}
+.lumen .formula {font-size:1.1rem}
+.lumen #body .prose p {margin:.7rem 0}
+.lumen #body h2 {margin-top:1rem}
+.lumen .light-log {margin:.65rem auto}
+.lumen .light-facts {margin-top:.65rem}
+@media(max-width:680px){
+  .lumen .step {padding:.45rem;font-size:.75rem}
+  .lumen .syllabus {margin-bottom:.6rem}
+  .lumen #exam .question h3 {flex-basis:100%}
+  .lumen #exam .question p {width:100%}
+  .lumen #body .prose p {font-size:.94rem;line-height:1.5}
+  .light-labels,.light-cards > div {font-size:.81rem;padding:.6rem}
+  .light-log :is(.stamps,.log-strip) {font-size:.8rem;padding:.4rem .5rem;gap:.2rem .65rem}
+  .light-log .pulse-table th[scope=col] {font-size:.74rem}
+}

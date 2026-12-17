@@ -143,11 +143,20 @@ the course order and durations and never counts as a completed step.
 
 ## Lighthouse observations
 
-The lighthouse lessons use a chart and a keyboard-accessible observation
-table generated from the same `samples` array. Use one to eight integer
-counts between zero and twelve, in order. A zero is an observed interval.
-Omit `samples` for a lesson without the chart or table. Both views work
-with the same quiz, hint and explanation. The table needs no media request.
+Use a `samples` array for one to eight integer counts between zero and
+twelve. A zero is an observed interval. Omit the field for no chart.
+A count plot cannot show exact time. For a timed lesson supply a
+`samples` object with `seconds` (10 or 20), `window` (2.5, 5 or 10) and
+`records` (one or two single uppercase labels mapped to sorted, distinct
+timestamps, up to 12 each). The plot and keyboard-accessible table share
+half-open intervals. Use `timeline` in the exam JSON to keep new times
+with the prompts. The publisher draws the diagram and separates grading keys.
+
+[Course 0](lighthouse.md) keeps the original routes, grants, marks and
+drafts. Its second edition tracks the new exam pass separately, preserves
+the first completion record and offers a one-line output update for old
+lab drafts. Pass the previous trusted manifest to retain original requirements
+on a clean rebuild. A saved mark never grants access.
 
 ## Completion
 

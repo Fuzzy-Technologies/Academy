@@ -38,7 +38,7 @@ def NextLessons(page, touch=False):
 
     press = page.tap if touch else page.click
 
-    for expected, answer in (("silence", "2"), ("fractions", "5")):
+    for expected, answer in (("silence", "0"), ("fractions", "0.5")):
         press("#feedback a")
         expect(page.locator(".current")).to_have_attribute("data-step", expected)
         expect(page.locator('math[display="block"]')).to_be_visible()
@@ -49,6 +49,15 @@ def NextLessons(page, touch=False):
         press("#check")
 
     press("#feedback a")
+
+
+def SolveExam(page, fraction):
+    """Match the regular flash train and report both means in the selected notation."""
+
+    page.check('[name="sensor"][value="zero"]')
+    page.fill('[name="ten"]', "2")
+    page.fill('[name="window"]', fraction)
+    page.check('[name="vessel"][value="x"]')
 
 
 def CheckSpacing(page, selector, count):
@@ -84,10 +93,7 @@ def test_PartialExamSpacing(tmp_path):
             page.click("#buy")
             page.click("#pay")
             page.click("#saved")
-            page.check('[value="count"]')
-
-            for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
-                page.fill(f'[name="{name}"]', value)
+            SolveExam(page, "0.5")
 
             page.click("#submit")
             expect(page.locator(".success h1")).to_have_text("Экзамен сдан" if lang == "ru" else "Exam passed")
@@ -130,10 +136,10 @@ def test_MobileRetryAndRead(tmp_path):
         page.goto(server.origin + "/?lang=ru")
         page.tap("[data-start]")
         page.tap("#begin")
-        page.tap('[value="15"]')
+        page.tap('[value="4"]')
         page.tap("#check")
-        expect(page.locator("#feedback")).to_contain_text("15")
-        page.tap('[value="5"]')
+        expect(page.locator("#feedback")).to_contain_text("4")
+        page.tap('[value="2"]')
         page.tap("#check")
         expect(page.locator("#feedback")).to_contain_text("Верно")
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -155,10 +161,7 @@ def test_MobileRetryAndRead(tmp_path):
 
         assert download.value.suggested_filename == "beacon-ru.ipynb"
         page.tap('[data-step="watch"]')
-        page.check('[value="count"]')
-
-        for name, value in (("shift", "6,5"), ("radio", "9"), ("blackout", "3")):
-            page.fill(f'[name="{name}"]', value)
+        SolveExam(page, "0,5")
 
         page.tap("#submit")
         expect(page.locator(".success h1")).to_have_text("Экзамен сдан")
@@ -184,10 +187,10 @@ def test_UnaidedCourse(tmp_path):
         assert page.request.get(server.origin + "/paid/zero/beacon-en.html").status == 404
         page.click("[data-start]")
         page.click("#begin")
-        page.click('[value="3"]')
+        page.click('[value="1"]')
         page.click("#check")
         expect(page.locator("#feedback")).to_contain_text("Share")
-        page.click('[value="5"]')
+        page.click('[value="2"]')
         page.click("#check")
         NextLessons(page)
         expect(page.locator("#buy")).to_have_text("Test purchase · 10 ₽")
@@ -198,7 +201,7 @@ def test_UnaidedCourse(tmp_path):
         page.fill("#edit", "from js import globalThis\nprint('has DOM', hasattr(globalThis, 'document'))\n" +
                   page.input_value("#edit"))
         page.click("#run")
-        expect(page.locator("#output")).to_contain_text("28", timeout=30000)
+        expect(page.locator("#output")).to_contain_text("A 2 B 2", timeout=30000)
         expect(page.locator("#output")).to_contain_text("has DOM False")
         expect(page.locator("#output")).to_contain_text("len(values)")
         initial = page.input_value("#edit").split("\n", 2)[2]
@@ -210,7 +213,7 @@ def test_UnaidedCourse(tmp_path):
         expect(page.locator("#edit")).to_have_value(solution)
         page.click("#run")
         expect(page.locator("#output .ok")).to_contain_text("Обе проверки", timeout=30000)
-        expect(page.locator("#output pre")).to_contain_text("7.0")
+        expect(page.locator("#output pre")).to_contain_text("A 0.5 B 0.5")
 
         with page.expect_download() as download:
             page.click("#download")
@@ -225,29 +228,26 @@ def test_UnaidedCourse(tmp_path):
         expect(page.locator(".current")).to_have_attribute("data-step", "drift")
         expect(page.locator("#edit")).to_have_value(re.compile(r"// len"))
         page.click("#run")
-        expect(page.locator("#output pre")).to_contain_text("6", timeout=30000)
+        expect(page.locator("#output pre")).to_contain_text("A 0 B 0", timeout=30000)
         expect(page.locator("#output")).to_contain_text("округляет")
         page.fill("#edit", page.input_value("#edit").replace("//", "/"))
         page.click("#run")
         expect(page.locator("#output .ok")).to_contain_text("Обе проверки", timeout=30000)
-        expect(page.locator("#output pre")).to_contain_text("7.0")
+        expect(page.locator("#output pre")).to_contain_text("A 0.5 B 0.5")
         page.click('[data-step="watch"]')
-        page.check('[value="peak"]')
-        page.fill('[name="shift"]', "26")
-        page.fill('[name="blackout"]', "6")
-        page.fill('[name="radio"]', "8")
+        page.check('[value="missing"]')
+        page.fill('[name="ten"]', "26")
+        page.fill('[name="window"]', "6")
+        page.check('[value="y"]')
         page.click("#en")
-        expect(page.locator('[name="shift"]')).to_have_value("26")
-        expect(page.locator('[value="peak"]')).to_be_checked()
+        expect(page.locator('[name="ten"]')).to_have_value("26")
+        expect(page.locator('[value="missing"]')).to_be_checked()
         page.click("#ru")
         expect(page.locator("#submit")).to_have_text("Сдать экзамен")
         page.click("#submit")
         expect(page.locator("#score")).to_contain_text("0 / 4")
         expect(page.locator("#score a")).to_have_count(4)
-        page.check('[value="count"]')
-        page.fill('[name="shift"]', "6,5")
-        page.fill('[name="blackout"]', "3")
-        page.fill('[name="radio"]', "9")
+        SolveExam(page, "0,5")
         page.click("#submit")
         expect(page.locator(".success")).to_contain_text("Курс пройден")
         expect(page.locator("#progress")).to_contain_text("6/6")
@@ -389,7 +389,7 @@ def test_VisualMatrix(tmp_path):
                 expect(page.locator("#zoom")).to_be_visible()
                 assert page.locator(".is-corrupting").count() == 0
                 page.keyboard.press("Escape")
-                page.check('[value="5"]')
+                page.check('[value="2"]')
                 page.click("#check")
                 expect(page.locator("#feedback a")).to_be_visible()
                 BothThemes("02-lesson")
@@ -405,7 +405,7 @@ def test_VisualMatrix(tmp_path):
 
                 else:
                     page.click("#run")
-                    expect(page.locator("#output pre")).to_contain_text("28", timeout=30000)
+                    expect(page.locator("#output pre")).to_contain_text("A 2 B 2", timeout=30000)
 
                 BothThemes("03-lab")
 
@@ -451,10 +451,10 @@ def test_EffectBoundaries(tmp_path):
         assert page.locator("main .is-corrupting").count() == 0
         expect(page.locator(".is-corrupting")).to_have_count(0, timeout=1800)
         page.keyboard.press("Escape")
-        page.check('[value="3"]')
+        page.check('[value="1"]')
         page.click("#check")
         page.wait_for_timeout(1000)
-        page.check('[value="5"]')
+        page.check('[value="2"]')
         page.click("#check")
         page.wait_for_timeout(1100)
         assert page.locator(".text-glitch-target, .is-corrupting").count() == 0
@@ -550,10 +550,7 @@ def test_FreeCourseWithoutOrder(tmp_path):
         expect(page.locator("#edit")).to_be_visible()
         assert server.origin + "/materials/open/beacon-en.ipynb" in calls
         page.click('[data-step="watch"]')
-        page.check('[value="count"]')
-
-        for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
-            page.fill(f'[name="{name}"]', value)
+        SolveExam(page, "0.5")
 
         page.click("#submit")
         expect(page.locator(".success h1")).to_have_text("Exam passed")
@@ -579,10 +576,7 @@ def test_ExamOnlyCompletion(tmp_path):
     with Running(tmp_path, dist) as (server, browser):
         page = browser.new_page()
         page.goto(server.origin + "/?lang=en#open/watch")
-        page.check('[value="count"]')
-
-        for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
-            page.fill(f'[name="{name}"]', value)
+        SolveExam(page, "0.5")
 
         page.click("#submit")
         expect(page.locator(".success h1")).to_have_text("Course completed")
@@ -897,7 +891,7 @@ def test_StaticShopAndTransfer(tmp_path):
         first.click("#catalog")
         first.click(".demo-link")
         first.click("#begin")
-        first.check('[value="5"]')
+        first.check('[value="2"]')
         first.click("#check")
         first.click('[data-step="beacon"]')
         first.click("#buy")
@@ -921,10 +915,7 @@ def test_StaticShopAndTransfer(tmp_path):
         expect(first.locator(".announcement")).to_be_visible()
         expect(first.locator("#restart, #transfer")).to_have_count(0)
         first.goto(server.origin + "/?lang=ru#zero/watch")
-        first.check('[value="count"]')
-
-        for name, value in (("shift", "6,5"), ("radio", "9"), ("blackout", "3")):
-            first.fill(f'[name="{name}"]', value)
+        SolveExam(first, "0,5")
 
         first.click("#submit")
         expect(first.locator(".success h1")).to_have_text("Экзамен сдан")
@@ -1368,8 +1359,8 @@ def test_CourseOverview(tmp_path):
         requests = []
         page.on("request", lambda request: requests.append(request.url))
         page.goto(server.origin + "/?lang=ru#zero")
-        expect(page.locator(".course-lead h1")).to_have_text("Сигнал маяка")
-        expect(page.locator(".course-lead")).to_contain_text("23 мин")
+        expect(page.locator(".course-lead h1")).to_have_text("Дело о двух маяках")
+        expect(page.locator(".course-lead")).to_contain_text("15 мин")
         expect(page.locator("#begin")).to_have_text("Начать курс")
         expect(page.locator(".course-outline h3")).to_have_text(["Уроки", "Практикумы Python", "Экзамен"])
         expect(page.locator(".pass-mark")).to_contain_text("4 / 4")
@@ -1381,7 +1372,7 @@ def test_CourseOverview(tmp_path):
         expect(page.locator("#begin")).to_have_text("Start course")
         expect(page.locator(".course-lead")).to_contain_text("0/6")
         page.click("#begin")
-        page.check('[value="5"]')
+        page.check('[value="2"]')
         page.click("#check")
         page.click(".article-content .eyebrow a")
         expect(page.locator(".course-lead")).to_contain_text("1/6")
@@ -1406,6 +1397,7 @@ def test_CompletedCourseLayout(tmp_path):
         steps = page.locator(".outline-step")
         expect(steps).to_have_count(6)
         steps.evaluate_all("""rows => rows.forEach(row => localStorage.setItem('done-zero-'+row.dataset.step, '1'))""")
+        page.evaluate("localStorage.setItem('exam-version-zero','2')")
         page.reload()
         expect(page.locator("#begin")).to_have_text("Повторить курс")
         expect(page.locator(".course-lead .small")).to_contain_text("6/6")

@@ -34,7 +34,8 @@ WEB = (
     "index.html", "app.js", "style.css", "runner.html", "brand.css", "effects.js",
     "team.webp", "FTech-mark-mini.svg", "FuzzyTechnologies-Logo-registered.svg",
 )
-COVERS = ("coast", "history", "algebra", "data", "trading")
+CORE_COVERS = ("coast", "history", "algebra", "data", "trading")
+COVERS = (*CORE_COVERS, "lumen")
 FONT = "https://registry.npmjs.org/@fontsource-variable/fira-code/-/fira-code-5.2.7.tgz"
 ARCHIVE = "https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz"
 DIGEST = "89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343"
@@ -243,6 +244,56 @@ def Chart(values, pulses=False):
     return "".join(parts) + "</svg>"
 
 
+def Timeline(samples: dict) -> str:
+    """Plot exact instants on one linear scale with alternating windows."""
+
+    if samples.keys() != {"seconds", "window", "records"}:
+        raise ValueError("Invalid timeline pulse counts")
+
+    end, width, records = (samples["seconds"], samples["window"], samples["records"])
+
+    if (type(end) is not int or end not in (10, 20) or type(width) not in (int, float)
+            or width not in (2.5, 5, 10) or not isinstance(records, dict) or not 1 <= len(records) <= 2):
+        raise ValueError("Invalid timeline scale")
+
+    count = int(end / width)
+    bottom = 16 + 46 * len(records)
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="{bottom+37}" '
+             f'viewBox="0 0 600 {bottom+37}"><rect width="100%" height="100%" fill="#091930"/>',
+             '<g font-family="monospace" font-size="25" text-anchor="middle" fill="#dbedff">']
+
+    for i in range(count):
+        color = "#142c47" if i % 2 == 0 else "#10233e"
+        parts.append(f'<rect x="{54+520*i/count}" y="12" width="{520/count}" height="{bottom-10}" fill="{color}"/>')
+
+    for i in range(21):
+        x = 54 + 26 * i
+        tick = i % 5 == 0
+        parts.append(f'<path d="M{x} {12 if tick else bottom-4}V{bottom+3}" stroke="#6081a2"/>')
+
+        if tick:
+            label = f"{end*i/20:g}".replace(".5", "½")
+            parts.append(f'<text x="{x}" y="{bottom+27}">{label}</text>')
+
+    for row, (label, times) in enumerate(records.items()):
+        if (not re.fullmatch("[A-Z]", label) or not isinstance(times, list) or len(times) > 12
+                or any(type(t) not in (int, float) or not 0 <= t < end for t in times)
+                or times != sorted(set(times))):
+            raise ValueError("Invalid flash times")
+
+        y = 35 + row * 46
+        parts.append(f'<text x="24" y="{y+8}" font-weight="bold">{label}</text>'
+                     f'<path d="M54 {y}H574" stroke="#61ccc8" stroke-width="2"/>')
+
+        for instant in times:
+            x = 54 + 520 * instant / end
+            parts.append(f'<circle cx="{x}" cy="{y}" r="16" fill="#ffa844" opacity=".19"/>'
+                         f'<path d="M{x} {y-16}v32" stroke="#ffcd75" stroke-width="3"/>'
+                         f'<circle cx="{x}" cy="{y}" r="7" fill="#ffdf87" stroke="#fff9cd" stroke-width="2"/>')
+
+    return "".join(parts) + "</g></svg>"
+
+
 def CheckCard(item):
     """Keep the cover local and require both translations on every card."""
 
@@ -397,7 +448,11 @@ def BuildCourse(folder, target, quarto):
             if not isinstance(step["formula"], str):
                 raise ValueError("Expected a plain formula")
 
-            if samples is not None and (not isinstance(samples, list) or not 1 <= len(samples) <= 8
+            if isinstance(samples, dict):
+                diagram = Timeline(samples)
+                rules[key] += (samples,)
+
+            elif samples is not None and (not isinstance(samples, list) or not 1 <= len(samples) <= 8
                                         or not all(type(v) is int and 0 <= v <= 12 for v in samples)):
                 raise ValueError("Expected small pulse counts")
 
@@ -424,7 +479,7 @@ def BuildCourse(folder, target, quarto):
                 chart = target / "public" / f"pulse-{slug}-{key}.svg"
 
             if samples is not None:
-                chart.write_text(Chart(samples, pulses=True), encoding="utf-8")
+                chart.write_text(diagram if isinstance(samples, dict) else Chart(samples, pulses=True), encoding="utf-8")
 
             continue
 
@@ -433,10 +488,20 @@ def BuildCourse(folder, target, quarto):
         spec = Read(folder / f"{key}.json")
 
         if kind == "exam":
-            Select(spec, "threshold questions")
+            if "timeline" in spec:
+                Select(spec, "threshold questions timeline")
+
+                if not isinstance(spec["timeline"], dict):
+                    raise ValueError("Invalid timeline")
+
+                spec["diagram"] = Timeline(spec["timeline"])
+
+            else:
+                Select(spec, "threshold questions")
+
             keys[key] = {}
             grading: dict[str, tuple] = {}
-            rules[key] = (spec["threshold"], grading)
+            rules[key] = (spec["threshold"], grading, spec["timeline"]) if "timeline" in spec else (spec["threshold"], grading)
 
             for question in spec["questions"]:
                 qid = CheckId(question["id"])
