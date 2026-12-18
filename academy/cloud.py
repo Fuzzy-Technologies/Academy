@@ -11,39 +11,6 @@ from pathlib import Path
 
 from .api import MAX_BODY, Academy, Reply
 from .payments import Digest, Merchant, Refused
-from .recovery import Recovery
-
-
-def Postbox(message, context):
-    """Deliver via the per-invocation identity without storing an IAM token."""
-
-    import requests
-
-    if message.lang == "ru":
-        title = "Подтвердите почту для восстановления" if message.bind else "Восстановление доступа к курсу"
-        note = "Код действует 10 минут. Никому его не сообщайте. Если вы не запрашивали код, удалите письмо."
-
-    else:
-        title = "Verify your recovery email" if message.bind else "Recover course access"
-        note = "This code expires in 10 minutes. Never share it. Ignore this email if you did not request it."
-
-    content = {"Subject": {"Data": "Academy · " + title, "Charset": "UTF-8"},
-               "Body": {"Text": {"Data": message.code + "\n\n" + note, "Charset": "UTF-8"}}}
-
-    try:
-        response = requests.post(
-            "https://postbox.cloud.yandex.net/v2/email/outbound-emails",
-            headers={"X-YaCloud-SubjectToken": context.token["access_token"]},
-            json={"FromEmailAddress": os.environ["ACADEMY_SENDER"],
-                  "Destination": {"ToAddresses": [message.address]}, "Content": {"Simple": content}},
-            allow_redirects=False, timeout=4,
-        )
-
-        if response.status_code != 200:
-            print("Academy mail delivery failed")
-
-    except requests.RequestException:
-        print("Academy mail delivery failed")
 
 
 class YdbTx:
@@ -172,13 +139,9 @@ def Service():
 
     config = json.loads(Path("server.json").read_bytes())
     merchant = Merchant.Test() if mode == "robokassa-test" else None
-    recovery = None
-
-    if merchant and os.getenv("ACADEMY_SENDER"):
-        recovery = Recovery(os.environ["ACADEMY_MAIL_KEY"].encode())
 
     return Academy(Ydb(os.environ["ACADEMY_YDB"]), config, merchant,
-                   lambda key: (Path("/function/storage/paid") / key).read_bytes(), origin, recovery,
+                   lambda key: (Path("/function/storage/paid") / key).read_bytes(), origin,
                    authorize_order=AuthorizeOrder)
 
 
@@ -211,10 +174,6 @@ def Handler(event, context):
 
         if path in ("/success", "/fail") and event["httpMethod"] in ("GET", "POST"):
             reply = Reply(b"", status=303, headers={"Location": "/#" + path[1:]})
-
-        elif path.endswith("/mail"):
-            reply = Service().Handle(event["httpMethod"], path, headers, raw,
-                                     deliver=lambda message: Postbox(message, context))
 
         else:
             reply = Service().Handle(event["httpMethod"], path, headers, raw)

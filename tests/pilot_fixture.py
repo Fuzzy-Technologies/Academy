@@ -74,7 +74,7 @@ def SyntheticRelease():
     objects["objects/public/runtime.json"] = Encode(runtime)
     routes = {"/api/result": ["post"], "/success": ["get", "post"], "/fail": ["get", "post"]}
 
-    for action in ("status", "exam", "order", "recover", "rotate", "load", "save", "mail", "verify", "unlink"):
+    for action in ("status", "exam", "order", "recover", "rotate"):
         routes[f"/api/zero/{action}"] = ["post"]
 
     for suffix in (".json", ".svg", "-en.html", "-ru.html", "-en.ipynb", "-ru.ipynb"):

@@ -1,4 +1,4 @@
-"""Check lesson prerequisites and key-only demo recovery in clean profiles."""
+"""Check lesson prerequisites and key-only recovery in clean profiles."""
 
 import base64
 import json
@@ -9,10 +9,9 @@ from playwright.sync_api import expect
 from test_browser import NextLessons, Running
 from test_contract import Client
 
-from academy.build import ROOT, Build, Read, Write
+from academy.build import DIST, ROOT, Build, Read, Write
 from academy.identity import CheckManifest
 from academy.maintenance import Export
-from academy.recovery import CONSENT, Recovery
 
 
 def test_DefaultSequence(tmp_path):
@@ -66,28 +65,38 @@ def test_FreeNavigation(tmp_path, free_navigation):
         assert not Export(server.app.db)["orders"]
 
 
-def test_LocalOnlyDemo(tmp_path):
-    """Refuse remote copies and mail even on a server with a mailer for another course."""
+@pytest.mark.parametrize("access", ["demo", "paid"])
+def test_LocalOnlyRecovery(tmp_path, paid_navigation, access):
+    """Reject obsolete operations without disclosing or modifying historical data."""
 
-    client = Client(tmp_path / "demo.db")
-    sent = []
-    client.api.recovery = Recovery(b"z" * 32, preview=True)
-    client.api.deliver = sent.append
-    client.Buy()
-    request = dict(purpose="bind", email="student@example.test", consent=CONSENT)
-
-    for action in ("status", "rotate"):
-        state = json.loads(client.Send(action).body)
-        assert state["status"] == "paid"
-        assert not state["email"] and not state["preview"] and not state["linked"]
-
-    assert client.Send("mail", **request).status == 403
-    assert client.Send("verify", **request, code="123456").status == 403
-    assert client.Send("unlink").status == 403
+    path = tmp_path / "synthetic.db"
+    dist = paid_navigation if access == "paid" else DIST
+    client = Client(path, dist)
+    key = client.Buy()
+    invoice = Export(client.api.db)["orders"][0]["id"]
     packet = base64.b64encode(bytes([1]) + bytes(60)).decode()
-    assert client.Send("save", revision=0, packet=packet).status == 403
-    assert client.Send("load").status == 403
-    assert not sent
+    legacy = dict(revision=1, packet=packet)
+    db = client.api.db
+    db.Run(lambda tx: tx.Put("progress:" + invoice, legacy))
+    request = dict(purpose="bind", email="student@example.test", consent="2026-12-14")
+    fresh = Client(path, dist)
+
+    for device in (client, fresh):
+        assert device.Send("mail", **request).status == 403
+        assert device.Send("verify", **request, code="123456").status == 403
+        assert device.Send("unlink").status == 403
+        assert device.Send("save", revision=1, packet=packet).status == 403
+        assert device.Send("load").status == 403
+        assert device.Send("recover", **request).status == 403
+
+    assert db.Run(lambda tx: tx.Get("progress:" + invoice)) == legacy
+    assert request["email"].encode() not in path.read_bytes()
+    assert fresh.Send("recover", key=key).status == 200
+    assert json.loads(fresh.Send("status").body) == {"status": "paid", "simulator": True}
+    rotated = json.loads(fresh.Send("rotate").body)
+    assert set(rotated) == {"status", "key"} and rotated["status"] == "paid"
+    assert Client(path, dist).Send("recover", key=key).status == 403
+    assert Client(path, dist).Send("recover", key=rotated["key"]).status == 200
 
 
 @pytest.mark.windows_acceptance
@@ -95,7 +104,7 @@ def test_SequentialTransfer(tmp_path):
     """Restore progress and access separately, keeping all lesson entry points in sync."""
 
     with Running(tmp_path) as (server, browser):
-        assert server.app.recovery is None and not (tmp_path / "preview.key").exists()
+        assert not (tmp_path / "preview.key").exists()
         first = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
         urls = []
         first.on("request", lambda request: urls.append(request.url))

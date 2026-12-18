@@ -409,15 +409,20 @@ run "checkout_environment" {
   }
 }
 
-run "mail_environment" {
+run "key_only_recovery" {
   command = plan
   variables {
     secret_version_id = "fixture"
-    recovery_sender   = "test@example.invalid"
   }
   assert {
-    condition     = yandex_function.api.environment["ACADEMY_SENDER"] == var.recovery_sender
-    error_message = "Opt-in mail must retain the configured sender."
+    condition = (
+      contains(keys(local.api_paths), "/api/zero/recover") &&
+      contains(keys(local.api_paths), "/api/zero/rotate") &&
+      alltrue([for path in keys(local.api_paths) : !can(regex("/(mail|verify|unlink|save|load)$", path))]) &&
+      length(yandex_function.api.secrets) == 3 &&
+      !contains(keys(yandex_function.api.environment), "ACADEMY_MAIL_KEY")
+    )
+    error_message = "Allow only key recovery and the three checkout secrets."
   }
 }
 

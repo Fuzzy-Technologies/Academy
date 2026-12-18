@@ -11,7 +11,7 @@ recovery state.
 
 ## Manual checkpoints
 
-1. Isolate the target and keep checkout, email, traffic and background jobs
+1. Isolate the target and keep checkout, traffic and background jobs
    disabled. Use a new empty directory on a restricted local volume outside Git.
    Keep the private identity on separate protected storage.
 2. Obtain the accepted commit and ciphertext SHA-256 from the independent
@@ -19,7 +19,8 @@ recovery state.
    Stop if either is unavailable or inconsistent.
 3. Freeze writes for the drill or take a consistent independent checkpoint.
    Reconcile provider confirmations, refunds, internal revocations, key changes,
-   optional email bindings and selected encrypted progress. A provider receipt
+   any historical email bindings and legacy progress packets. These records
+   cannot be used by the current recovery API. A provider receipt
    alone cannot establish entitlement. Retain the current operation number
    and the digest of the exact ledger bytes through a separate trusted channel.
    Never derive them from the file presented for recovery.

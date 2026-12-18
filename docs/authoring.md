@@ -282,8 +282,9 @@ Personal publication details must stay outside the source tree, tests and CI.
 The browser checks an explicit language choice first, then a saved preference.
 An optional country hint in the first-party navigation response takes priority
 over device language and time zone. The static fallback is approximate.
-The application does not send an IP lookup to a third party. Storage notice
-dismissal is independent from optional, versioned recovery email consent.
-The `consent` text is a separate section of each privacy policy. Link to
-`/privacy-ru.html#email-consent` or `/privacy-en.html#email-consent` from the
-optional recovery form. The old consent URLs forward to those sections.
+The application does not send an IP lookup to a third party. The storage
+notice controls only its own visibility. Every course uses the same local
+file format for progress and drafts. No course can request email recovery
+or server storage. Keep the legacy `/consent-*.html` URLs and the
+`#email-consent` fragment pointing to the key and progress instructions
+so that old bookmarks still work without JavaScript.

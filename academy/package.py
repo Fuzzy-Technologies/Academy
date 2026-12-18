@@ -20,7 +20,7 @@ def StageRoutes(courses: list[dict], paid: Path) -> dict[str, list[str]]:
             if (slug, course["access"], course["price"]) != ("zero", "demo", "10.00"):
                 raise ValueError("Only Course 0 supports test checkout")
 
-            actions.extend(["order", "recover", "rotate", "load", "save", "mail", "verify", "unlink"])
+            actions.extend(["order", "recover", "rotate"])
 
             for file in sorted((paid / slug).iterdir()):
                 if not file.is_file() or not re.fullmatch(r"[a-z0-9-]+\.(?:json|svg|html|ipynb)", file.name):

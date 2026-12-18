@@ -92,17 +92,13 @@ function keyWarning() {
   return t('If you lose the key and all your sessions end, you will lose access to the course. The progress file cannot unlock it.',
     'Если вы потеряете ключ и все сеансы завершатся, восстановить доступ к курсу не получится. Файл прогресса не заменяет ключ.');
 }
-function showKey(key,c,status) {
+function showKey(key) {
   showDialog(`<h2>${t('Access granted','Доступ открыт')}</h2>
     <p>${t('Save your access key in a password manager. It opens this course on another device.',
           'Сохраните ключ доступа в менеджере паролей. Он откроет курс на другом устройстве.')}</p>
     <pre id="key">${escapeText(key)}</pre>
-    <p class="small">${c.access==='paid' && status.email ? t('If you lose your key, you can get back in with a code sent to an email address you verified in advance.',
-        'Если потеряете ключ, вернуть доступ можно по коду из письма. Для этого заранее привяжите и подтвердите почту.') :
-      keyWarning()}</p>
-    <div class="row"><button id="saved">${t('I saved the key','Ключ сохранён')}</button>
-      ${c.access==='paid' && status.email && !status.linked?simple(t('Add recovery email (optional)','Привязать почту по желанию'),'bindNow'):''}</div>`);
-  if ($('#bindNow')) $('#bindNow').onclick = () => emailForm(c,status,true);
+    <p class="small">${keyWarning()}</p>
+    <div class="row"><button id="saved">${t('I saved the key','Ключ сохранён')}</button></div>`);
   $('#saved').onclick = () => modal.close();
 }
 function accessGranted(c) {
@@ -111,73 +107,11 @@ function accessGranted(c) {
   else render();
 }
 
-function emailForm(c,status,bind) {
-  const purpose = bind ? 'bind' : 'restore';
-  const heading = bind ? t('Add a recovery email','Добавить почту для восстановления') :
-    t('Recover by email','Восстановить по почте');
-  const note = status.preview ? t('Local test only. Use learner@example.test. Read the code in .local/latest-code.txt. No email is sent.',
-    'Локальный тест. Укажите learner@example.test. Код появится в .local/latest-code.txt. Письмо не отправляется.') : '';
-  showDialog(`<h2>${heading}</h2><p>${tr(c.title)}</p>
-    <p class="small">${bind ? t('Your key works without email. If you lose it, a verified email lets you recover access to this course. No newsletters.',
-      'Ключ работает и без почты. Почта нужна только для восстановления доступа к этому курсу, если вы потеряете ключ. Рассылок нет.') :
-      t('Enter the email you verified for this course. An email used only for a receipt will not work.',
-        'Введите адрес, который вы подтвердили для этого курса. Если вы указали почту только для чека, восстановить доступ по ней не получится.')}</p>
-    <p class="small">${note}</p>
-    <form id="emailForm">
-      <label>${bind?t('Email','Почта'):t('Previously verified email','Ранее подтверждённая почта')}
-      <input id="email" type="email" autocomplete="off" maxlength="254" required></label>
-      ${bind?`<label class="small consent-line">
-        <input id="email-consent" type="checkbox" required>
-        <span>${t('I agree to the use of my email to recover access to this course.','Соглашаюсь на обработку почты для восстановления доступа к этому курсу.')}
-        <a target="_blank" rel="noopener" href="/privacy-${lang}.html#email-consent">${t('Read consent','Текст согласия')}</a></span>
-      </label>`:`<p class="small"><a target="_blank" rel="noopener" href="/privacy-${lang}.html">${t('Privacy policy','Политика обработки данных')}</a></p>`}
-      <p><button id="sendCode">${t('Send code','Получить код')}</button></p>
-    </form>
-    <form id="codeForm" hidden>
-      <p class="small">${status.preview?t('The local test code expires in 10 minutes.',
-        'Код из локального файла действует 10 минут.'):bind?t('Check your inbox. The code expires in 10 minutes.',
-        'Проверьте почту. Код действует 10 минут.'):t('If this email was linked, you will receive a code valid for 10 minutes.',
-        'Если адрес был привязан, вы получите код. Он действует 10 минут.')}</p>
-      <label>${t('One-time code','Одноразовый код')}
-      <input id="code" autocomplete="one-time-code" autocapitalize="off" maxlength="24" required></label>
-      <p><button>${bind?t('Verify email','Подтвердить почту'):t('Restore','Восстановить')}</button></p>
-      ${simple(t('Change email','Изменить почту'),'again')}
-    </form><div id="issue"></div>`);
-  const issue = $('#issue'), entry = $('#emailForm'), verify = $('#codeForm');
-  const data = {purpose,lang};
-  $('#again').onclick = () => emailForm(c,status,bind);
-  entry.onsubmit = async event => {
-    event.preventDefault();
-    if (bind && $('#email-consent').checked) data.consent = '2026-12-14';
-    data.email = $('#email').value.trim();
-    const button = $('#sendCode');
-    button.disabled = true;
-    try {
-      await post('mail',data,c);
-      entry.hidden = true;
-      verify.hidden = false;
-      issue.replaceChildren();
-      verify.querySelector('input').focus();
-    } catch {
-      issue.innerHTML = notice(t('Check the address and try again.','Проверьте адрес и повторите попытку.'));
-    } finally { button.disabled = false; }
-  };
-  verify.onsubmit = async event => {
-    event.preventDefault();
-    try {
-      await post('verify',{...data,code:$('#code').value.trim()},c);
-      if (verify.isConnected) accessGranted(c);
-    } catch {
-      issue.innerHTML = notice(t('Check the code or request a new one in a minute.',
-        'Проверьте код или запросите новый через минуту.'));
-    }
-  };
-}
 async function recover(c) {
   const view = purchaseView;
   const status = await post('status',{},c);
   if (view !== purchaseView) return;
-  if (status.key) return showKey(status.key,c,status);
+  if (status.key) return showKey(status.key);
   if (status.status === 'paid' && current && c === course) {
     const panel = $('#access-tools');
     if (panel) {
@@ -194,14 +128,12 @@ async function recover(c) {
   showDialog(`<h2>${t('Restore access','Восстановить доступ')}</h2>
     ${picker}<p class="small">${t('Enter your saved key. If the course is still open on another device, you can get a new key there under Access granted.',
       'Введите сохранённый ключ. Если курс открыт на другом устройстве, получите новый ключ в разделе «Доступ открыт» на том устройстве.')}</p>
-    ${c.access==='demo'?`<p class="small">${keyWarning()}</p>`:''}
+    <p class="small">${keyWarning()}</p>
     <form id="restore"><label>${t('Access key','Ключ доступа')}
     <input id="token" autocomplete="off" type="password" maxlength="43" required></label>
 
-    <div id="issue"></div><button>${t('Restore','Восстановить')}</button></form>
-    ${c.access==='paid' && status.email?`<p>${simple(t('Recover by email','Восстановить по почте'),'byEmail')}</p>`:''}`);
+    <div id="issue"></div><button>${t('Restore','Восстановить')}</button></form>`);
   if ($('#product')) $('#product').onchange = e => recover(products.find(p=>p.id===e.target.value));
-  if ($('#byEmail')) $('#byEmail').onclick = () => emailForm(c,status,false);
   $('#restore').onsubmit = async event => {
     event.preventDefault();
     try {
@@ -449,9 +381,9 @@ function overviewPage(c) {
     ${previews.has(c) || c.access==='demo' ? `<p class="demo-info">${warning(c)}${previews.has(c) ? previewNote() :
       t('Where available, the practice checkout does not charge you.',
         'Если тестовая оплата доступна, деньги не спишутся.')}</p>` : ''}
-    ${c.access==='demo' ? `<p class="small">${t(
+    <p class="small">${t(
       'This browser stores your progress and drafts. Before clearing its data, use Transfer progress to save a file and keep its passphrase. Without both, you will lose all your work.',
-      'Прогресс и черновики хранятся в этом браузере. Перед очисткой данных выберите «Перенести прогресс» и сохраните файл и пароль. Без них вы потеряете всю проделанную работу.')}</p>`:''}
+      'Прогресс и черновики хранятся в этом браузере. Перед очисткой данных выберите «Перенести прогресс» и сохраните файл и пароль. Без них вы потеряете всю проделанную работу.')}</p>
     ${c.cover==='lumen' && c.steps[0].samples?.records ?
       lightLog(c.steps[0].samples,`/pulse-${c.id}-${c.steps[0].id}.svg`):''}
     <h2 id="outline-heading">${t('Course outline','Программа курса')}</h2>
@@ -635,8 +567,9 @@ function locked(status,id) {
       `<button id="pay">${t('Simulate success','Подтвердить оплату')}</button>${simple(t('Simulate failure','Отклонить платёж'),'reject')}` :
       `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${Number(course.price)} ₽</button>`}
     ${standalone?'':simple(t('Restore access','Восстановить доступ'),'have')}</div>
-    ${standalone?'':`<p class="small">${course.access==='demo'?keyWarning():t('Keep your recovery key after payment. The payment service may ask for an email or phone for a receipt.',
-       'После оплаты сохраните ключ восстановления. Для чека платёжный сервис может запросить email или телефон.')}</p>`}`;
+    ${standalone?'':`<p class="small">${keyWarning()}${course.access==='paid'?t(
+       ' The payment service may ask for an email address or phone number for a receipt.',
+       ' Для чека платёжный сервис может запросить адрес электронной почты или телефон.'):''}</p>`}`;
   if ($('#have')) $('#have').onclick = () => recover(course);
   purchaseAction($('#buy'),id,async () => {
     const owner = course;
@@ -697,7 +630,7 @@ function locked(status,id) {
       if (['paid','failed','revoked','disabled'].includes(update?.status)) {
         // Never redraw a newer view. The first paid response alone contains the recovery key.
         if (id === generation) render();
-        if (update.status==='paid' && update.key) showKey(update.key,owner,update);
+        if (update.status==='paid' && update.key) showKey(update.key);
       } else if (id === generation) {
         refresh.disabled = false;
         if (update?.status==='pending') schedule(afterManual);
@@ -1081,7 +1014,7 @@ async function render({languageChange = false} = {}) {
     const cards = await Promise.all(listed.map(async c => {
       const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
       if (id===generation) rememberPreview(c,state.status);
-      if (state.status==='paid' && state.key && view===purchaseView) showKey(state.key,c,state);
+      if (state.status==='paid' && state.key && view===purchaseView) showKey(state.key);
       return catalog(c,state.status);
     }));
     if (id !== generation) return;
@@ -1104,7 +1037,7 @@ async function render({languageChange = false} = {}) {
   const free = course.access==='free';
   const status = free ? {status:'free'} : await post('status',{},selected);
   if (view !== purchaseView || selected !== course) return;
-  if (status.status==='paid' && status.key) showKey(status.key,selected,status);
+  if (status.status==='paid' && status.key) showKey(status.key);
   if (id !== generation) return;
   rememberPreview(course,status.status);
   if (status.status!=='paid' && status.status!=='pending') purchaseView = {};
@@ -1129,11 +1062,8 @@ async function render({languageChange = false} = {}) {
     <div id="course-tools"></div>
     ${!standalone && status.status==='paid'?`<details id="access-tools"><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>
-      ${course.access==='paid' && status.linked?`<p class="small">${t('Recovery email verified.','Почта для восстановления подтверждена.')}</p>`:''}
       <div class="row">
         ${simple(t('Replace key','Заменить ключ'),'rotate')}
-        ${course.access==='paid' && status.email && !status.linked?simple(t('Add recovery email','Добавить почту для восстановления'),'bindEmail'):''}
-        ${course.access==='paid' && status.linked?simple(t('Unlink email','Отвязать почту'),'unlink'):''}
       </div></details>`:''}</article>`;
   updateProgress();
   courseTools(course,status,id);
@@ -1143,19 +1073,12 @@ async function render({languageChange = false} = {}) {
       const replacement = await post('rotate',{},selected);
       if (original !== purchaseView || selected !== course) return;
       purchaseView = {};
-      showKey(replacement.key,selected,replacement);
+      showKey(replacement.key);
     } catch {
       if (id === generation) showDialog(notice(t('Could not replace the key. Check your connection and try again.',
         'Не удалось заменить ключ. Проверьте соединение и попробуйте ещё раз.')));
     }
   });
-  if ($('#bindEmail')) $('#bindEmail').onclick = () => emailForm(course,status,true);
-  if ($('#unlink')) $('#unlink').onclick = async () => {
-    if (confirm(t('Unlink email? Save your recovery key first.','Отвязать почту? Сначала сохраните ключ восстановления.'))) {
-      await post('unlink');
-      render();
-    }
-  };
   const opened = free || course.open_modules?.includes(current.module);
   const base = standalone && !opened ? '/practice/' : opened ? `/materials/${course.id}/` : `/api/${course.id}/files/`;
   if (current.kind === 'lesson' && current.text) lesson(current,current,`/pulse-${course.id}-${current.id}.svg`);

@@ -46,8 +46,9 @@ python -m academy.backup create "$INVENTORY" "$OUTPUT" --db "$DATABASE"
 ```
 
 For YDB, replace `--db "$DATABASE"` with `--ydb` and use the standard pilot
-connection environment. Add `--selection "$SELECTION"` only to include
-specific encrypted snapshots. This private JSON object maps an invoice ID
+connection environment. Current courses have local-only progress and need no
+selection. The optional `--selection "$SELECTION"` is for pre-existing
+encrypted packets from older versions only. This private JSON object maps an invoice ID
 to its expected positive integer revision. By default none are copied.
 The same transaction reads orders and selected snapshots. Missing or changed
 revisions, unpaid orders in the selection and truncated reads stop the export.

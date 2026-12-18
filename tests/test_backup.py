@@ -13,7 +13,6 @@ import pyrage
 import pytest
 from test_contract import Client
 
-from academy.api import Progress
 from academy.backup import Assets, Digest, Main, Publish, ReadOnly, Seal, Snapshot, Verify, Versions
 from academy.build import DIST, ROOT
 from academy.cloud import YdbTx
@@ -22,16 +21,16 @@ from academy.maintenance import Export, Revoke
 
 @pytest.fixture(name="pilot")
 def Pilot(tmp_path):
-    """Issue a synthetic grant and an opt-in opaque progress packet."""
+    """Issue a synthetic grant and seed an old opaque progress packet."""
 
     db = tmp_path / "pilot.db"
     client = Client(db)
     token = client.Buy()
     packet = base64.b64encode(b"\x01" + bytes(60)).decode()
     order, = Export(client.api.db)["orders"]
-    # A legacy packet may predate the local-only demo policy.
-    data = dict(revision=0, packet=packet)
-    assert client.api.db.Run(lambda tx: Progress(tx, order["id"], "save", data)).status == 200
+    # A legacy packet may predate local-only progress.
+    data = dict(revision=1, packet=packet)
+    client.api.db.Run(lambda tx: tx.Put("progress:" + order["id"], data))
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     identity = pyrage.x25519.Identity.generate()
 

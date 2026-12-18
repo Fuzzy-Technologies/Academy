@@ -203,7 +203,7 @@ def CheckGateway(files: dict[str, bytes], courses: list[dict], expected: set[str
             if (slug, course["access"], course["price"]) != ("zero", "demo", "10.00"):
                 raise ValueError("Unexpected checkout")
 
-            actions.extend(["order", "recover", "rotate", "load", "save", "mail", "verify", "unlink"])
+            actions.extend(["order", "recover", "rotate"])
 
             for path in expected:
                 if path.startswith(f"objects/paid/{slug}/"):

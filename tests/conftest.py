@@ -48,7 +48,7 @@ def FreeNavigation(free_source):
 
 @pytest.fixture(scope="session", name="paid_navigation")
 def PaidNavigation(tmp_path_factory):
-    """Exercise optional email and server copies on a synthetic non-demo course."""
+    """Exercise key recovery and local transfers on a synthetic paid course."""
 
     source = NavigationSource(tmp_path_factory, "paid")
     dist = source.parent / "dist"

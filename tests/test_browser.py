@@ -509,61 +509,31 @@ def test_EffectBoundaries(tmp_path):
         Path(page.video.path()).replace(output / "catalog.webm")
 
 
-def test_EmailAcrossDevices(tmp_path, paid_navigation):
-    """Use a local synthetic mailbox, with no email or code in browser storage."""
+def test_PaidCourseKeyOnly(tmp_path, paid_navigation):
+    """Offer key recovery only, even after the learner pays and changes languages."""
 
     with Running(tmp_path, paid_navigation) as (server, browser):
-        page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
-        page.goto(server.origin + "/?lang=ru")
-        expect(page.locator(".demo")).to_have_count(0)
-        page.click("[data-start]")
-        page.click("#begin")
-        page.click('[data-step="beacon"]')
-        page.click("#buy")
-        page.click("#pay")
-        page.click("#bindNow")
-        expect(page.locator("#modal")).to_contain_text("только для восстановления")
-        with page.expect_popup() as popup:
-            page.click('#emailForm a[href="/privacy-ru.html#email-consent"]')
-        policy = popup.value
-        expect(policy.locator("#email-consent h2")).to_be_in_viewport()
-        policy.click('.language-switch a[lang="en"]')
-        expect(policy).to_have_url(server.origin + "/privacy-en.html#email-consent")
-        expect(policy.locator("#email-consent h2")).to_be_in_viewport()
-        policy.close()
-        assert page.evaluate("document.querySelector('dialog').scrollWidth <= innerWidth")
-        address = "learner@example.test"
-        page.fill("#email", address)
-        expect(page.locator("#email-consent")).not_to_be_checked()
-        page.click("#sendCode")
-        expect(page.locator("#code")).to_be_hidden()
-        page.check("#email-consent")
-        page.click("#sendCode")
-        page.wait_for_selector("#code")
-        preview = tmp_path / "latest-code.txt"
-        code = preview.read_text()
-        assert page.request.get(server.origin + "/.local/latest-code.txt").status == 404
-        page.fill("#code", code)
-        page.click("#codeForm button[type=submit], #codeForm button:not([type])")
-        expect(page.locator("#modal")).to_be_hidden()
-        page.click("details:has(#unlink) summary")
-        expect(page.locator("#unlink")).to_be_visible()
+        first = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+        first.goto(server.origin + "/?lang=ru#zero/beacon")
+        expect(first.locator("#body")).to_contain_text("Файл прогресса не заменяет ключ")
+        first.tap("#buy")
+        first.tap("#pay")
+        expect(first.locator("#modal")).to_contain_text("восстановить доступ к курсу не получится")
+        expect(first.locator("#bindNow, #email, #sendCode")).to_have_count(0)
+        first.tap("#saved")
+        first.tap("#recover")
+        expect(first.locator("#rotate")).to_be_focused()
+        expect(first.locator("#bindEmail, #unlink")).to_have_count(0)
+        first.tap("#en")
+        first.tap("#transfer")
+        expect(first.locator("#modal")).to_contain_text("does not include your access key")
+        expect(first.locator("#push, #pull")).to_have_count(0)
         other = browser.new_page()
-        other.goto(server.origin + "/?lang=en#zero/drift")
+        other.goto(server.origin + "/?lang=en#zero/beacon")
         other.click("#have")
-        other.click("#byEmail")
-        other.fill("#email", address)
-        other.click("#sendCode")
-        other.wait_for_selector("#code")
-        new_code = preview.read_text()
-        assert new_code != code
-        other.fill("#code", new_code)
-        other.press("#code", "Enter")
-        expect(other.locator("#edit")).to_be_visible()
-
-        for device in (page, other):
-            data = device.evaluate("JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href")
-            assert all(value not in data for value in (address, code, new_code))
+        expect(other.locator("#token")).to_be_visible()
+        expect(other.locator("#byEmail, #email, #code")).to_have_count(0)
+        assert not (tmp_path / "preview.key").exists() and not (tmp_path / "latest-code.txt").exists()
 
 
 def test_FreeCourseWithoutOrder(tmp_path):
@@ -590,6 +560,17 @@ def test_FreeCourseWithoutOrder(tmp_path):
         page.click('[data-step="beacon"]')
         expect(page.locator("#edit")).to_be_visible()
         assert server.origin + "/materials/open/beacon-en.ipynb" in calls
+        expect(page.locator("#recover, #access-tools")).to_have_count(0)
+        page.click("#transfer")
+        expect(page.locator("#push, #pull")).to_have_count(0)
+        expect(page.locator("#modal")).not_to_contain_text("access key")
+        page.fill("#passphrase", "free course password")
+
+        with page.expect_download() as downloaded:
+            page.click("#export")
+
+        assert downloaded.value.suggested_filename == "open.academy"
+        page.click("#close")
         page.click('[data-step="watch"]')
         SolveExam(page, "0.5")
 
@@ -1008,12 +989,17 @@ def test_StaticShopAndTransfer(tmp_path, free_source, free_navigation):
 
 
 def test_EncryptedTransferAfterRecovery(tmp_path, paid_navigation):
-    """Require the original grant and prevent an older browser from overwriting newer edits."""
+    """Keep local drafts private and confirm overwrites when importing another device's file."""
 
     with Running(tmp_path, paid_navigation) as (server, browser):
         first = browser.new_page()
         second = browser.new_page()
         password = "only a test phrase"
+        requests = []
+
+        for page in (first, second):
+            page.on("request", lambda request: requests.append(request))
+
         first.goto(server.origin + "/?lang=en#zero/beacon")
         first.click("#buy")
         first.click("#pay")
@@ -1022,29 +1008,36 @@ def test_EncryptedTransferAfterRecovery(tmp_path, paid_navigation):
         first.fill("#edit", "print('device one')")
         first.click("#transfer")
         first.fill("#passphrase", password)
-        first.click("#modal summary")
-        first.click("#push")
-        expect(first.locator("#transfer-note")).to_contain_text("copy saved")
+
+        with first.expect_download() as download:
+            first.click("#export")
+
+        saved = download.value.path()
+        assert download.value.suggested_filename == "zero.academy"
+        assert password.encode() not in saved.read_bytes() and key.encode() not in saved.read_bytes()
         second.goto(server.origin + "/?lang=en#zero/beacon")
         second.click("#have")
         second.fill("#token", key)
         second.click("#restore button")
-        second.wait_for_selector("#edit")
-        second.click("#transfer")
-        second.fill("#passphrase", password)
-        second.click("#modal summary")
-        second.click("#pull")
-        expect(second.locator("#edit")).to_have_value("print('device one')")
+        expect(second.locator("#edit")).not_to_have_value("print('device one')")
         second.fill("#edit", "print('device two')")
         second.click("#transfer")
         second.fill("#passphrase", password)
-        second.click("#modal summary")
-        second.click("#push")
-        expect(second.locator("#transfer-note")).to_contain_text("copy saved")
-        first.click("#push")
-        expect(first.locator("#transfer-note")).to_contain_text("newer copy")
-        assert b"device one" not in (tmp_path / "test.db").read_bytes()
-        assert password.encode() not in (tmp_path / "test.db").read_bytes()
+        second.once("dialog", lambda dialog: dialog.dismiss())
+        second.set_input_files("#archive", saved)
+        expect(second.locator("#transfer-note")).to_contain_text("Import cancelled")
+        expect(second.locator("#edit")).to_have_value("print('device two')")
+        second.once("dialog", lambda dialog: dialog.accept())
+        second.set_input_files("#archive", saved)
+        expect(second.locator("#edit")).to_have_value("print('device one')")
+        second.reload()
+        expect(second.locator("#edit")).to_have_value("print('device one')")
+        forbidden = ("/mail", "/verify", "/unlink", "/save", "/load")
+        assert all(not request.url.endswith(forbidden) for request in requests)
+
+        for value in (b"device one", b"device two", password.encode()):
+            assert value not in (tmp_path / "test.db").read_bytes()
+            assert all(value not in (request.post_data_buffer or b"") for request in requests)
 
 
 def test_IndependentLabAndMath(tmp_path):

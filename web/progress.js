@@ -98,7 +98,6 @@ async function unsealProgress(bytes,password) {
   return JSON.parse(new TextDecoder().decode(body));
 }
 function courseTools(c,status,view) {
-  const online = !standalone && c.access==='paid' && status.status==='paid';
   const simulator = standalone && c.access==='demo';
   const tools = $('#course-tools');
   const restore = !standalone && c.access!=='free' && status.status!=='disabled';
@@ -129,25 +128,19 @@ function courseTools(c,status,view) {
     else location.hash=route(c,c.steps[0]);
   };
   $('#transfer').onclick = () => {
+    const separate = restore ? t(' The file does not include your access key.',' Ключ доступа в файл не входит.') : '';
     showDialog(`<h2>${t('Transfer progress','Перенести прогресс')}</h2>
-      <p>${tr(c.title)}</p><p>${t('Save the file and open it on another device with the same passphrase. It contains completed steps and Python drafts. Course access is separate.',
-        'Сохраните файл и откройте его на другом устройстве с тем же паролем. В файле будут пройденные шаги и черновики Python. Доступ к курсу восстанавливается отдельно.')}</p>
+      <p>${tr(c.title)}</p><p>${t('Save the file and open it on another device with the same passphrase. It contains completed steps and Python drafts.',
+        'Сохраните файл и откройте его на другом устройстве с тем же паролем. В файле будут пройденные шаги и черновики Python.')}${separate}</p>
       <label>${t('File passphrase · at least 10 characters','Пароль для файла · от 10 символов')}
         <input id="passphrase" type="password" maxlength="160" autocomplete="off"></label>
-      <p class="small">${online?t('Keep the passphrase. We cannot recover it.','Сохраните пароль. Восстановить его не получится.') :
-        t('Progress is saved in this browser only. If you clear its data without keeping both the file and its passphrase, you will lose all your progress and drafts.',
+      <p class="small">${t('Progress is saved in this browser only. If you clear its data without keeping both the file and its passphrase, you will lose all your progress and drafts.',
           'Прогресс хранится только в этом браузере. Если вы очистите его данные и у вас не останется файла или пароля к нему, весь прогресс и черновики будут потеряны.')}</p>
       <div class="row"><button id="export">${t('Save file','Сохранить файл')}</button>
       ${simple(t('Open file','Открыть файл'),'import')}<input hidden type="file" id="archive" accept=".academy"></div>
-      ${online?`<details><summary>${t('On another device','Через сервер')}</summary>
-        <p>${t('Store an encrypted copy with your course access. Load the latest copy before editing on another device.',
-          'Зашифрованная копия привязана к доступу к курсу. Перед работой на другом устройстве загрузите последнюю копию.')}</p>
-        <div class="row">${simple(t('Save copy','Сохранить копию'),'push')}${simple(t('Load copy','Загрузить копию'),'pull')}</div>
-        </details>`:''}
       <p role="status" id="transfer-note"></p>`);
     const password = $('#passphrase');
     const note = $('#transfer-note');
-    const revision = 'revision-'+c.id;
     const valid = () => {
       if (password.value.length>=10) return true;
       note.textContent=t('Enter at least 10 characters.','Введите хотя бы 10 символов.');
@@ -155,50 +148,31 @@ function courseTools(c,status,view) {
       return false;
     };
     const active = () => generation===view && modal.open && note.isConnected;
-    async function move(action,file) {
+    async function move(file) {
       if (!valid()) return;
       const controls = Array.from(modal.querySelectorAll('button:not(.close)'));
       controls.forEach(b=>b.disabled=true);
       note.textContent=t('Processing…','Обработка…');
       try {
-        if (action==='export' || action==='push') {
+        if (!file) {
           const bytes = await sealProgress(c,password.value);
           if (!active()) return;
-          if (action==='export') {
-            const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
-            const anchor = document.createElement('a');
-            anchor.href=url;
-            anchor.download=c.id+'.academy';
-            anchor.click();
-            setTimeout(()=>URL.revokeObjectURL(url),2000);
-            note.textContent=t('File prepared.','Файл подготовлен.');
-          } else {
-            if (bytes.length>11500) throw Error('Size');
-            const receipt = await post('save',{revision:Number(academyStorage.getItem(revision)||0),
-              packet:btoa(String.fromCharCode(...bytes))},c);
-            if (receipt.conflict) {
-              note.textContent=t('A newer copy exists. Save a local file, then load the current copy.',
-                'На сервере есть новая версия. Сохраните локальный файл, затем загрузите копию.');
-              return;
-            }
-            academyStorage.setItem(revision,String(receipt.revision));
-            note.textContent=t('Encrypted copy saved.','Зашифрованная копия сохранена.');
-          }
+          const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+          const anchor = document.createElement('a');
+          anchor.href=url;
+          anchor.download=c.id+'.academy';
+          anchor.click();
+          setTimeout(()=>URL.revokeObjectURL(url),2000);
+          note.textContent=t('File prepared.','Файл подготовлен.');
         } else {
-          const result = action==='pull' ? await post('load',{},c) : null;
-          if (result && !result.packet) {
-            note.textContent=t('No copy saved yet.','Копии на сервере пока нет.');
-            return;
-          }
-          if (file && file.size>262144) throw Error('Size');
-          const bytes = result ? Uint8Array.from(atob(result.packet),ch=>ch.charCodeAt(0)) : new Uint8Array(await file.arrayBuffer());
+          if (file.size>262144) throw Error('Size');
+          const bytes = new Uint8Array(await file.arrayBuffer());
           const data = await unsealProgress(bytes,password.value);
           if (!active()) return;
           if (!restoreSnapshot(c,data)) {
             note.textContent=t('Import cancelled.','Загрузка отменена.');
             return;
           }
-          if (result) academyStorage.setItem(revision,String(result.revision));
           modal.close();
           await render();
           if (course===c && $('#course-tools')) $('#course-tools').insertAdjacentHTML('beforeend',
@@ -207,17 +181,17 @@ function courseTools(c,status,view) {
       } catch (error) {
         note.textContent=error.message==='Size' ? t('Size limit exceeded.','Превышен размер копии.') :
           file ? t('Check the file, course and passphrase.','Проверьте файл, курс и пароль.') :
-          t('Check the file, course, password and connection.','Проверьте файл, курс, пароль и соединение.');
+          t('Could not save the file. Try again.','Не удалось сохранить файл. Попробуйте ещё раз.');
       } finally {
         controls.forEach(b=>b.disabled=false);
       }
     }
-    for (const op of ['export','push','pull']) if ($('#'+op)) $('#'+op).onclick=()=>move(op);
+    $('#export').onclick=()=>move();
     const input=$('#archive');
     $('#import').onclick=()=>{ if (valid()) input.click(); };
     input.onchange=()=>{
       const file=input.files[0];
-      if (file) move('import',file);
+      if (file) move(file);
       input.value='';
     };
   };

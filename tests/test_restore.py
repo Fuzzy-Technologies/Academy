@@ -14,7 +14,6 @@ import pytest
 from pilot_fixture import SyntheticRelease, SyntheticZip
 from test_contract import FILE, Client
 
-from academy.api import Progress
 from academy.backup import SCHEMA, Digest, Encode, Guide, Snapshot, Versions
 from academy.cloud import AuthorizeOrder
 from academy.maintenance import Export, Revoke
@@ -50,11 +49,11 @@ def Case(tmp_path):
 
     for index, owner in enumerate((first, second)):
         packet = base64.b64encode(b"\x01" + bytes([index]) * 60).decode()
-        # Simulate records created before demo progress moved entirely to the browser.
+        # Simulate records created before progress moved entirely to the browser.
         digest = Digest((previous, revoked)[index].encode())
         invoice = owner.api.db.Run(lambda tx: tx.Get("r:" + digest))
-        data = dict(revision=0, packet=packet)
-        assert owner.api.db.Run(lambda tx: Progress(tx, invoice, "save", data)).status == 200
+        data = dict(revision=1, packet=packet)
+        owner.api.db.Run(lambda tx: tx.Put("progress:" + invoice, data))
 
     store = first.api.db
     selected = {row["id"]: 1 for row in Export(store)["orders"]}

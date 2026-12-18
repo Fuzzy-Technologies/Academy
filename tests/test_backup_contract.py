@@ -143,7 +143,7 @@ def test_UnexpectedReleaseInput(path):
 
 
 @pytest.mark.parametrize("reason", [
-    "simulate", "method", "duplicate", "missing", "server", "source", "module", "entry", "extra", "catalog",
+    "simulate", "method", "duplicate", "missing", "mail", "save", "server", "source", "module", "entry", "extra", "catalog",
 ])
 def test_MismatchedRelease(reason):
     """Reject undeclared routes, file mismatches and unexpected private configuration."""
@@ -156,14 +156,14 @@ def test_MismatchedRelease(reason):
     with ZipFile(io.BytesIO(files[archive])) as bundle:
         members = {name: bundle.read(name) for name in bundle.namelist()}
 
-    if reason == "simulate":
-        routes["/api/zero/simulate"] = ["post"]
+    if reason in ("simulate", "mail", "save"):
+        routes["/api/zero/" + reason] = ["post"]
 
     elif reason == "method":
         routes["/api/zero/files/beacon.json"] = ["get", "post"]
 
     elif reason == "missing":
-        routes.pop("/api/zero/verify")
+        routes.pop("/api/zero/recover")
 
     elif reason == "server":
         config = Decode(files["objects/server.json"])

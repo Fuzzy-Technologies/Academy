@@ -42,15 +42,6 @@ variable "order_digest" {
   description = "SHA-256 of a fresh per-run invitation. Never supply the invitation itself."
 }
 
-variable "recovery_sender" {
-  type        = string
-  description = "Verified Postbox sender in this folder. Empty disables email recovery."
-  default     = ""
-  validation {
-    condition     = var.recovery_sender == "" || can(regex("^[^ @]+@[^ @]+[.][^ @]+$", var.recovery_sender))
-    error_message = "Use an address on a verified Postbox domain."
-  }
-}
 variable "origin" {
   type      = string
   default   = "https://unconfigured.invalid"
@@ -101,10 +92,9 @@ resource "yandex_iam_service_account" "app" {
 }
 
 locals {
-  checkout     = local.bound_gateway && var.secret_version_id != ""
-  mail_enabled = local.checkout && var.recovery_sender != ""
-  site         = "${path.module}/../build"
-  reader       = { public = "gateway", paid = "api" }
+  checkout = local.bound_gateway && var.secret_version_id != ""
+  site     = "${path.module}/../build"
+  reader   = { public = "gateway", paid = "api" }
   files = merge([for scope in keys(local.reader) : {
     for name in fileset("${local.site}/${scope}", "**") :
     "${scope}/${name}" => { scope = scope, name = name }
@@ -248,8 +238,7 @@ locals {
     local.checkout ? {
       ACADEMY_ORDER_START  = var.order_start
       ACADEMY_ORDER_DIGEST = var.order_digest
-    } : {},
-    local.mail_enabled ? { ACADEMY_SENDER = var.recovery_sender } : {}
+    } : {}
   )
 }
 
@@ -289,9 +278,9 @@ resource "yandex_function" "api" {
     zip_filename = "${local.site}/function.zip"
   }
   dynamic "secrets" {
-    for_each = local.checkout ? merge({
+    for_each = local.checkout ? {
       LOGIN = "ROBO_TEST_LOGIN", FIRST = "ROBO_TEST_FIRST", SECOND = "ROBO_TEST_SECOND"
-    }, local.mail_enabled ? { MAIL_KEY = "ACADEMY_MAIL_KEY" } : {}) : {}
+    } : {}
     content {
       id                   = var.secret_id
       version_id           = var.secret_version_id
@@ -337,7 +326,7 @@ locals {
     path => { for method in methods : method => merge(local.api_operation, {
       security = local.checkout && path == "/api/result" && method == "post" ? [] : local.preview_security
     }) }
-    if(local.mail_enabled || !can(regex("/(mail|verify|unlink)$", path))) &&
+    if !can(regex("/(mail|verify|unlink|save|load)$", path)) &&
     (local.checkout || !contains(local.checkout_paths, path))
   }
   static_paths = { for name in setunion(fileset("${local.site}/public", "**"), toset([""])) :

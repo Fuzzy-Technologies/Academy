@@ -42,9 +42,10 @@ Steps open in order by default. A bookmark to a later step takes you to
 the first unfinished one. You can revisit completed steps at any time.
 Authors can [allow free navigation](docs/authoring.md#lesson-order) per course.
 
-## Return to the demo without an account
+## Return to a course without an account
 
-- **Access**. Save the key after checkout. On another device choose
+- **Access**. Free courses need no key. For paid courses and the demo,
+  save the key after checkout. On another device choose
   **Restore access** and enter the key. If a session is still active, use
   **Access granted → Replace key** there. This invalidates the old key.
   If you lose the key and all sessions expire, you cannot recover access.
@@ -54,7 +55,10 @@ Authors can [allow free navigation](docs/authoring.md#lesson-order) per course.
   data without this file and passphrase loses all progress and drafts.
   Importing progress cannot unlock a course or certify completion.
 
-The demo does not use email recovery or server copies of progress.
+All courses use local progress files. There is no email recovery, mail
+delivery service or server sync. If you have an older version with a server
+copy, open it there and save a local file before switching. Replace any
+missing key while a session is still active.
 
 ## How the pilot runs
 
