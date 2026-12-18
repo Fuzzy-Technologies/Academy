@@ -89,6 +89,10 @@ def CheckPublic(files: dict[str, bytes]) -> None:
         raise ValueError("Missing public assets")
 
     css = files["objects/public/style.css"]
+
+    if b"/math.woff2" in css and not files.get("objects/public/math.woff2"):
+        raise ValueError("Missing formula font")
+
     digest = hashlib.sha256(css).hexdigest()[:16]
 
     upcoming = Decode(files["objects/public/upcoming.json"])

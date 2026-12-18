@@ -144,9 +144,14 @@ Visibility is not a security control.
 Add a bilingual `overview` field to show an introductory page at `#<course-id>`.
 The card title and cover open this page. The main action resumes unfinished work
 after a learner completes a step. Existing `#<course-id>/<step-id>` links still work.
-Each step may include a bilingual `summary`. These fields and the exam pass mark
+Each step may include a bilingual `summary`. It introduces the step both in
+the outline and under the lesson title. These fields and the exam pass mark
 are public. Keep solutions and private material out of them. The overview uses
 the course order and durations and never counts as a completed step.
+
+For longer quiz choices, supply `quiz.labels` as a map from every string in
+`quiz.options` to its `en` and `ru` text. Responses keep the same values in
+both languages. Changing the options requires a new assessment version.
 
 ## Lighthouse observations
 
@@ -163,7 +168,11 @@ Course 0 keeps the original routes, grants, marks and
 drafts. Its second edition tracks the new exam pass separately, preserves
 the first completion record and offers a one-line output update for old
 lab drafts. Pass the previous trusted manifest to retain original requirements
-on a clean rebuild. A saved mark never grants access.
+on a clean rebuild. Assessment revision 3 expands the quiz choices while
+retaining the same exam, correct answers and lab checks. Revision 2 passes
+keep their original version in progress transfers. A saved mark never
+grants access. First-time certificate issuance requires a current server
+pass. Reprinting an issued certificate keeps the original versions.
 
 ## Completion
 

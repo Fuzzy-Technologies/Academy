@@ -58,7 +58,7 @@ def test_SeedMatrix():
             assert len(english["options"]) == len(russian["options"]) == 3
 
     assert len(seen) == 8
-    assert service.Replay(service.Start("final", "watch", 13, granted=True)).order == (("ten", 1), ("vessel", 1))
+    assert service.Replay(service.Start("final", "watch", 13, granted=True)).order == (("ten", 1), ("window", 1))
 
 
 def test_ExplicitAccess():
@@ -70,7 +70,7 @@ def test_ExplicitAccess():
     attempt = service.Start("module", "basics", 0)
     answers = Correct(service, attempt)
     assert answers.keys() == {"sensor", "ten"}
-    assert service.Grade(attempt, answers) == dict(course_id="zero", assessment_version=2, attempt_id=attempt,
+    assert service.Grade(attempt, answers) == dict(course_id="zero", assessment_version=3, attempt_id=attempt,
                                                   kind="module", target="basics", scored=2, total=2)
     assert service.Start("module", "signals", 0, granted=True)
 
@@ -100,7 +100,7 @@ def test_PracticeAndGrades():
     practice = service.Start("practice", "basics", 0)
     answers = Correct(service, practice)
     assert answers.keys() == {"rate", "gap"}
-    incorrect = {key: (choice + 1) % (2 if key == "gap" else 3) for key, choice in answers.items()}
+    incorrect = {key: (choice + 1) % 4 for key, choice in answers.items()}
     assert not any(service.Practice(practice, incorrect).values())
     assert all(service.Practice(practice, answers).values())
 
@@ -170,7 +170,7 @@ def test_InvalidPublication():
 
     for invalid in (
         lambda q: q.update(answer=True),
-        lambda q: q.update(answer=3),
+        lambda q: q.update(answer=4),
         lambda q: q.update(answer=-1),
         lambda q: q.update(version=0),
         lambda q: q.pop("version"),
@@ -218,7 +218,7 @@ def test_PracticeBoundary():
 
     bank = LighthouseBank()
     service = Assessments(bank)
-    bank["assessment_version"] = 3
+    bank["assessment_version"] = 4
     bank["modules"]["signals"]["practice"] = []
     bank["questions"] = [q for q in bank["questions"] if q["id"] != "windows"]
     service.Publish(bank)
@@ -227,7 +227,7 @@ def test_PracticeBoundary():
         service.Start("practice", "signals", 8, granted=True)
 
     next_bank = LighthouseBank()
-    next_bank["assessment_version"] = 4
+    next_bank["assessment_version"] = 5
     next_bank["modules"]["signals"].update(practice=["window"], pool=["vessel", "windows"])
 
     with pytest.raises(ValueError):
@@ -250,7 +250,7 @@ def test_RetainedRevision():
     with pytest.raises(ValueError):
         service.Publish(bank)
 
-    bank["assessment_version"] = 3
+    bank["assessment_version"] = 4
 
     with pytest.raises(ValueError):
         service.Publish(bank)
@@ -269,14 +269,14 @@ def test_RetainedRevision():
     assert len(order) == 3 and ("sensor", 2) in order
 
     with pytest.raises(ValueError):
-        service.Publish(bank | {"assessment_version": 4, "course_id": "advanced"})
+        service.Publish(bank | {"assessment_version": 5, "course_id": "advanced"})
 
     service._attempts[updated] = replace(service.Replay(updated), order=order[::-1])
 
     with pytest.raises(ValueError):
         service.Present(updated, "en")
 
-    service._banks.pop(2)
+    service._banks.pop(3)
 
     with pytest.raises(ValueError):
         service.Present(attempt, "en")

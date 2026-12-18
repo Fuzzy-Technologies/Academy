@@ -13,13 +13,15 @@ const escapeText = text => String(text).replace(/[&<>"']/g, x => ({
 })[x]);
 const tr = obj => escapeText(obj[lang]);
 const done = (c,s) => historicalMark(c,s.id) && (!versionedExam(c,s) ||
-  academyStorage.getItem('exam-version-'+c.id)===String(c.assessment_version));
+  currentPass(c,Number(academyStorage.getItem('exam-version-'+c.id))));
 let localCertificate = false;
 const hasCertificate = c => localCertificate && c.id==='zero' && c.access==='demo' && !standalone;
-const workKey = c => `certificate-work-${c.id}-${c.assessment_version}`;
+const workKey = (c,version=c.assessment_version) => `certificate-work-${c.id}-${version}`;
 function savedWork(c) {
   try {
-    const data = JSON.parse(academyStorage.getItem(workKey(c)));
+    const stored = academyStorage.getItem(workKey(c)) ??
+      (acceptsPreviousWork(c) ? academyStorage.getItem(workKey(c,2)) : null);
+    const data = JSON.parse(stored);
     if (data?.work && typeof data.work==='object' && !Array.isArray(data.work)) return data;
   } catch { /* Older progress has marks only. Keep the marks and allow a fresh check. */ }
   return {work:{}};
@@ -262,6 +264,7 @@ function certificateButton(c) {
 }
 function updateProgress() {
   certificateButton(course);
+  lessonNavigation(course,current);
   const count = course.steps.filter(s=>done(course,s)).length;
   $('#progress').textContent = (complete(course) ? completionTitle() : t('Completed','Пройдено'))+` · ${count}/${course.steps.length}`;
   for (const step of course.steps) {
@@ -408,10 +411,8 @@ function overviewPage(c) {
         <p class="row"><a class="btn" id="begin" href="${route(c,next)}">${start}</a>
           <span class="small">${complete(c)?completionTitle():t('Completed','Пройдено')} · ${completed}/${c.steps.length}</span></p>
       </div>
-      ${cover(c)}
+      ${c.cover==='lumen' ? lighthousePicture() : cover(c)}
     </div>
-    ${c.cover==='lumen' && c.steps[0].samples?.records ?
-      lightLog(c.steps[0].samples,`/pulse-${c.id}-${c.steps[0].id}.svg`,true):''}
     ${courseConditions(c)}
     ${hasCertificate(c) && complete(c) ? '<div id="certificate"></div>':''}
     <h2>${t('How it works','Как проходит обучение')}</h2>
@@ -425,6 +426,8 @@ function overviewPage(c) {
     ${previews.has(c) || c.access==='demo' ? `<p class="demo-info">${warning(c)}${previews.has(c) ? previewNote() :
       t('Where available, the practice checkout does not charge you.',
         'Если тестовая оплата доступна, деньги не спишутся.')}</p>` : ''}
+    ${c.cover==='lumen' && c.steps[0].samples?.records ?
+      lightLog(c.steps[0].samples,`/pulse-${c.id}-${c.steps[0].id}.svg`):''}
     <h2 id="outline-heading">${t('Course outline','Программа курса')}</h2>
     <nav aria-labelledby="outline-heading" class="course-outline">${outline}</nav>
   </article>`;
@@ -451,8 +454,9 @@ function catalog(c,status) {
   </article>`;
 }
 function figure(url, text) {
-  return `<figure><button class="article-lightbox-trigger" type="button" aria-label="${t('Enlarge','Увеличить')}">
-    <img src="${url}" alt="${escapeText(text)}"></button><figcaption>${escapeText(text)}</figcaption></figure>`;
+  return `<figure class="course-figure"><button class="article-lightbox-trigger" type="button"
+    aria-label="${t('Enlarge','Увеличить')} · ${escapeText(text)}">
+    <img src="${escapeText(url)}" alt="${escapeText(text)}"></button><figcaption>${escapeText(text)}</figcaption></figure>`;
 }
 function pulseTable(samples) {
   const rows = samples.map((value,i) =>
@@ -476,12 +480,27 @@ function previewExit() {
     `<a class="btn" href="${courseHome(course)}">${t('Course outline','Программа курса')}</a>` :
     `<a class="btn" href="#catalog">${t('Catalog','Каталог')}</a>`;
 }
-function nextStep(s) {
-  const next = course.steps[course.steps.indexOf(s)+1];
-  if (previews.has(course) && next && !openStep(course,next)) {
-    return `<p class="small">${previewNote()}</p>${previewExit()}`;
-  }
-  return next ? link(course,next,t("Next","Дальше")+" · "+tr(next.title)) : `<a href="#catalog">${t('Catalog','Каталог')}</a>`;
+function lessonNavigation(c,s) {
+  const index = c.steps.indexOf(s);
+  const preview = previews.has(c);
+  const nav = $('#lesson-nav');
+  nav.hidden = preview && !openStep(c,s);
+  if (nav.hidden) return;
+  const previous = c.steps.slice(0,index).reverse().find(item=>!preview || openStep(c,item));
+  const next = c.steps.slice(index+1).find(item=>!preview || openStep(c,item));
+  const home = c.overview ? courseHome(c) : '#catalog';
+  const homeTitle = c.overview ? t('Course outline','Программа курса') : t('All courses','Все курсы');
+  const item = (step,forward) => {
+    const locked = forward && step && !done(c,s);
+    const title = step ? tr(step.title) : homeTitle;
+    const label = forward ? t('Next →','Далее →') : t('← Back','← Назад');
+    const target = locked ? 'role="link" aria-disabled="true"' : `href="${step?route(c,step):home}"`;
+    return `<a class="article-navigation__link${forward?' article-navigation__link--next':''}" ${target}>
+      <span class="article-navigation__label">${label}</span><span>${title}</span>
+      ${locked?`<small>${t('Complete this step to continue','Сначала завершите этот шаг')}</small>`:''}</a>`;
+  };
+  nav.innerHTML = item(previous,false)+item(next,true);
+  if (preview && !next) nav.insertAdjacentHTML('beforeend',`<p class="small">${previewNote()}</p>`);
 }
 function lesson(s,data,image) {
   const q = data.quiz;
@@ -492,17 +511,17 @@ function lesson(s,data,image) {
     ${data.formula ? `<div class="formula">${formula(data)}</div>` : ''}
     ${archive && s.id==='silence'?archiveNote(s):''}
     <h2>${t('Quick check','Проверьте себя')}</h2><p>${tr(q.question)}</p>
-    <form id="quiz"><div class="row">${q.options.map(value =>
-      `<label class="choice"><input required type="radio" name="${q.id}" value="${escapeText(value)}">${escapeText(localNumber(value))}</label>`).join('')}</div>
+    <form id="quiz"><div class="row${q.labels?' explained':''}">${q.options.map(value =>
+      `<label class="choice"><input required type="radio" name="${q.id}" value="${escapeText(value)}">${q.labels?tr(q.labels[value]):escapeText(localNumber(value))}</label>`).join('')}</div>
     <div class="row"><button id="check">${t('Check answer','Проверить')}</button></div></form>
-    <div id="feedback">${done(course,s)?notice(tr(q.why),true)+nextStep(s):''}</div>
+    <div id="feedback">${done(course,s)?notice(tr(q.why),true):''}</div>
     ${archive && s.id!=='silence'?lightFacts()+archiveNote(s):''}`;
   $('#quiz').onsubmit = event => {
     event.preventDefault();
     const answer = new FormData(event.target).get(q.id);
     const correct = answer === q.correct;
     if (correct) mark(s,answer);
-    $('#feedback').innerHTML = correct ? notice(tr(q.why),true)+nextStep(s) : notice(tr(q.hint));
+    $('#feedback').innerHTML = correct ? notice(tr(q.why),true) : notice(tr(q.hint));
     $('#feedback').scrollIntoView({block:'nearest'});
   };
 }
@@ -719,7 +738,7 @@ async function lab(s,base,id) {
   const setup = cells.slice(0,-1);
   const number = n => String(n).padStart(2,'0');
   $('#body').innerHTML = `${markdown(book.cells[0].source)}
-    ${spec.display ? figure(base+s.id+'.svg',tr(spec.display)+' · '+spec.examples[0].samples.join(', ')) : ''}
+    ${spec.display ? figure(base+s.id+'.svg',spec.display[lang]+' · '+spec.examples[0].samples.join(', ')) : ''}
     ${setup.map((cell,i)=>`<span class="meta">${number(i+1)} · ${t('Setup','Подготовка')}</span>
       <pre><code>${escapeText(cell.source)}</code></pre>`).join('')}
     <label class="meta" for="edit">${number(cells.length)} · ${t('Your solution','Ваше решение')}</label>
@@ -735,8 +754,7 @@ async function lab(s,base,id) {
     Windows<pre>py -3.13 -m pip install jupyterlab
 py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
 .venv/bin/python -m pip install jupyterlab
-.venv/bin/python -m jupyterlab</pre></details>
-    <div class="row">${nextStep(s)}</div>`;
+.venv/bin/python -m jupyterlab</pre></details>`;
   const editor = $('#edit');
   const button = $('#run'), output = $('#output'), log = $('#output pre'), status = $('#lab-status');
   function feedback(state,text,lines='') {
@@ -836,9 +854,9 @@ async function exam(s,base,id) {
   if (id !== generation) return;
   const archive = course.cover==='lumen' && spec.timeline;
   $('#body').innerHTML = `${archive?`<p>${t(
-    'The curator has two more charts, X and Y. The flashes start at different times now. Use the gaps between them to identify the lightvessel.',
-    'Куратор прислал ещё два графика, X и Y. Теперь первая вспышка приходится на другую секунду. Сравните паузы и определите, где показан плавучий маяк.')}</p>`:''}
-    ${spec.timeline?lightLog(spec.timeline,'data:image/svg+xml,'+encodeURIComponent(spec.diagram),true):''}
+    'The curator sent two new charts, X and Y. Both recordings start at a different point in the cycle. Use the chart symbols below to check your answer.',
+    'Куратор прислал графики X и Y. Запись начали в другой момент, поэтому время первой вспышки изменилось. Под графиками вы найдёте обозначения с морской карты.')}</p>`:''}
+    ${spec.timeline?lightLog(spec.timeline,'data:image/svg+xml,'+encodeURIComponent(spec.diagram)):''}
     ${archive?lightFacts(true):''}
     <p>${t('Pass mark','Порог прохождения')} · ${spec.threshold} / ${spec.questions.length}.
     ${t('Unlimited attempts.','Число попыток не ограничено.')}</p>
@@ -958,7 +976,6 @@ async function render({languageChange = false} = {}) {
   $('#catalog').textContent = t('← All courses','← Все курсы');
   $('.brand-button').href = t('https://fuzzy-technologies.com/','https://fuzzy-technologies.com/ru/');
   $('.article-lightbox__close').setAttribute('aria-label',t('Close','Закрыть'));
-  $('#recover').textContent = t('Restore access','Восстановить доступ');
 
   for (const locale of ['en','ru']) {
     $('#'+locale).classList.toggle('active',lang === locale);
@@ -998,9 +1015,6 @@ async function render({languageChange = false} = {}) {
   if ((overview || current) && (selected.id !== slug || current?.id !== key)) {
     history.replaceState(null,'',current ? route(selected,current) : '#'+selected.id);
   }
-  const recoveryCourse = current ? course : courses.find(c => c.listed && c.access !== 'free');
-  $('#recover').hidden = standalone || !current || !recoveryCourse || recoveryCourse.access === 'free';
-  $('#recover').onclick = () => recover(recoveryCourse);
   main.replaceChildren();
   const shopping = location.hash === '#shop';
   const page = preview || overview || current;
@@ -1008,7 +1022,6 @@ async function render({languageChange = false} = {}) {
   document.body.classList.toggle('reading-page',Boolean(page || shopping));
   if (shopping) {
     $('#catalog').hidden = false;
-    $('#recover').hidden = true;
     document.title = t('Shop','Магазин')+' · Fuzzy Technologies Academy';
     scrollTo(0,0);
     try {
@@ -1028,7 +1041,6 @@ async function render({languageChange = false} = {}) {
     return;
   }
   if (preview) {
-    $('#recover').hidden = true;
     main.innerHTML = previewPage(preview);
     return;
   }
@@ -1038,7 +1050,6 @@ async function render({languageChange = false} = {}) {
     const cards = await Promise.all(listed.map(async c => {
       const state = c.access==='free' ? {status:'free'} : await post('status',{},c);
       if (id===generation) rememberPreview(c,state.status);
-      if (state.status==='disabled' && id===generation) $('#recover').hidden = true;
       if (state.status==='paid' && state.key && view===purchaseView) showKey(state.key,c,state);
       return catalog(c,state.status);
     }));
@@ -1065,7 +1076,6 @@ async function render({languageChange = false} = {}) {
   if (status.status==='paid' && status.key) showKey(status.key,selected,status);
   if (id !== generation) return;
   rememberPreview(course,status.status);
-  if (status.status==='disabled') $('#recover').hidden = true;
   if (status.status!=='paid' && status.status!=='pending') purchaseView = {};
   main.innerHTML = `<article class="article-content${course.cover==='lumen'?' lumen':''}">
     <p class="eyebrow"><a href="${course.overview?courseHome(course):'#catalog'}">${tr(course.label)} · ${tr(course.title)}</a></p>
@@ -1074,12 +1084,14 @@ async function render({languageChange = false} = {}) {
       <span id="progress"></span></div>
     ${!course.overview?`<details><summary>${t('Course details','Об условиях курса')}</summary>
       ${courseConditions(course)}${stepAccess(course,current)}</details>`:''}
+    ${current.summary ? `<p class="step-intro">${tr(current.summary)}</p>` : ''}
     ${syllabus(course,current)}
     ${course.steps.some(s=>versionedExam(course,s) && historicalMark(course,s.id) && !done(course,s)) ?
       `<p class="small" id="earlier-pass">${t('Your earlier pass is saved. Take the new exam to complete this edition.',
         'Прошлый зачёт сохранён. Чтобы завершить эту версию, сдайте новый экзамен.')}</p>`:''}
     <div id="body"></div>
     ${hasCertificate(course) && status.status==='paid'?'<div id="certificate"></div>':''}
+    <nav id="lesson-nav" class="article-navigation" aria-label="${t('Lesson navigation','Переходы между уроками')}"></nav>
     <div id="course-tools"></div>
     ${!standalone && status.status==='paid'?`<details id="access-tools"><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>

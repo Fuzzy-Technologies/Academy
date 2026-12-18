@@ -6,6 +6,14 @@
 function versionedExam(c,s) {
   return c.id==='zero' && s.id==='watch' && c.assessment_version>=2;
 }
+// Revision 3 adds quiz distractors. The watch exam, correct choices and lab
+// checks are identical to revision 2. Keep the actual edition of each pass.
+function acceptsPreviousWork(c) {
+  return c.id==='zero' && c.cover==='lumen' && c.content_version===4 && c.assessment_version===3;
+}
+function currentPass(c,edition) {
+  return edition===c.assessment_version || (edition===2 && acceptsPreviousWork(c));
+}
 function attemptKey(c,s) {
   const key = 'attempt-'+c.id+'-'+s.id;
   return versionedExam(c,s) ? key+':'+c.assessment_version : key;
@@ -29,7 +37,8 @@ function snapshot(c) {
     const saved = academyStorage.getItem(`draft-${c.id}-${step.id}`);
     if (saved !== null) drafts.push([step.id,saved]);
   }
-  const edition = c.steps.some(s=>versionedExam(c,s) && done(c,s)) ? {exam_version:c.assessment_version} : {};
+  const edition = c.steps.some(s=>versionedExam(c,s) && done(c,s)) ?
+    {exam_version:Number(academyStorage.getItem('exam-version-'+c.id))} : {};
   return {version:1,course:c.id,done:c.steps.filter(s=>historicalMark(c,s.id)).map(s=>s.id),drafts,...edition,
     first_completion:firstCompletion(c)};
 }
@@ -46,8 +55,9 @@ function restoreSnapshot(c,data) {
       !Number.isSafeInteger(first.assessment_version) || first.assessment_version < 1)) throw Error('Invalid edition');
   const changes = new Map(data.done.map(id=>[`done-${c.id}-${id}`,'1']));
   for (const [id,code] of data.drafts) changes.set(`draft-${c.id}-${id}`,code);
-  if (data.exam_version===c.assessment_version && c.steps.some(s=>versionedExam(c,s) && data.done.includes(s.id))) {
-    changes.set('exam-version-'+c.id,String(c.assessment_version));
+  if (currentPass(c,data.exam_version) && c.steps.some(s=>versionedExam(c,s) && data.done.includes(s.id))) {
+    const key = 'exam-version-'+c.id;
+    if (academyStorage.getItem(key)!==String(c.assessment_version)) changes.set(key,String(data.exam_version));
   }
   const local = firstCompletion(c);
   const earlier = first && (!local || (first.content_version<=local.content_version &&
@@ -91,10 +101,13 @@ function courseTools(c,status,view) {
   const online = !standalone && status.status==='paid';
   const simulator = standalone && c.access==='demo';
   const tools = $('#course-tools');
-  tools.innerHTML = `<div class="between">
+  const restore = !standalone && c.access!=='free' && status.status!=='disabled';
+  tools.innerHTML = `<div class="course-actions">
     <button id="transfer" class="plain">${t('Transfer progress','Перенести прогресс')}</button>
+    ${restore?`<button id="recover" class="plain">${t('Restore access','Восстановить доступ')}</button>`:''}
     <button id="restart" class="plain">${t("Start over","Начать заново")}</button>
   </div>`;
+  if (restore) $('#recover').onclick = () => recover(c);
   $('#restart').onclick = () => {
     const message = simulator ? t('Clear this demo’s progress, drafts and simulated payment on this device?',
       'Сбросить прогресс, черновики и тестовую оплату этого курса на устройстве?') :
@@ -110,6 +123,7 @@ function courseTools(c,status,view) {
     academyStorage.removeItem('first-completion-'+c.id);
     academyStorage.removeItem('exam-version-'+c.id);
     academyStorage.removeItem(workKey(c));
+    if (acceptsPreviousWork(c)) academyStorage.removeItem(workKey(c,2));
     if (simulator) academyStorage.removeItem('demo-order');
     if (location.hash===route(c,c.steps[0])) render();
     else location.hash=route(c,c.steps[0]);

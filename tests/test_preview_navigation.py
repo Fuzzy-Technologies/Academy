@@ -35,10 +35,10 @@ def test_PreviewNavigation(tmp_path):
                 expect(page.locator("#feedback .ok")).to_be_visible()
 
                 if step == "fractions":
-                    expect(page.locator("#feedback")).to_contain_text(note)
-                    expect(page.locator("#feedback a")).to_have_attribute("href", "#zero")
+                    expect(page.locator("#lesson-nav")).to_contain_text(note)
+                    expect(page.locator("#lesson-nav .article-navigation__link--next[href]")).to_have_attribute("href", "#zero")
 
-                page.locator("#feedback a").press("Enter")
+                page.locator("#lesson-nav .article-navigation__link--next[href]").press("Enter")
 
             expect(page.locator("#begin")).to_have_text(review)
             expect(page.locator("#begin")).to_have_attribute("href", "#zero/flash")

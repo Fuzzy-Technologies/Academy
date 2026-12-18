@@ -27,7 +27,7 @@
   },
   "function": "Average",
   "display": {
-    "en": "B · flashes per 2.5 s window",
-    "ru": "B · вспышки за 2,5 с"
+    "en": "Chart B. Flash counts in successive 2.5-second intervals",
+    "ru": "График B. Число вспышек в каждом интервале по 2,5 секунды"
   }
 }

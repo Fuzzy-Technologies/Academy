@@ -68,7 +68,7 @@ class Submission:
 
 
 LAB_TOLERANCE = Fraction(1, 1_000_000)
-LIGHTHOUSE = Policy("zero", 3, 2, 1, 80, (
+LIGHTHOUSE = Policy("zero", 4, 3, 1, 80, (
     Requirement("basics", 50, 20, 3),
     Requirement("signals", 50, 20, 3),
     Requirement("beacon", 100, 15, 3),

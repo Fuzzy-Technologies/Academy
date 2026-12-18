@@ -324,8 +324,9 @@ def LighthouseBank() -> dict:
     for step in course["steps"]:
         if step["kind"] == "lesson":
             quiz = step["quiz"]
-            questions.append({"id": quiz["id"], "version": 1, "prompt": WithLog(quiz["question"], step["samples"]),
-                              "options": NumericOptions(quiz["options"]), "answer": quiz["options"].index(quiz["correct"])})
+            choices = ([quiz["labels"][key] for key in quiz["options"]] if "labels" in quiz else NumericOptions(quiz["options"]))
+            questions.append({"id": quiz["id"], "version": 2, "prompt": WithLog(quiz["question"], step["samples"]),
+                              "options": choices, "answer": quiz["options"].index(quiz["correct"])})
 
     numbers = {"window": ["0.5", "0", "2"], "ten": ["4", "2", "1"]}
 

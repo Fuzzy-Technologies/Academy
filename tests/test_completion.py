@@ -209,7 +209,7 @@ def test_RuleValidation():
     first, *rest = LIGHTHOUSE.required
 
     for change in ({"revision": 1}, {"threshold": True}, {"threshold": 0}, {"course_id": "advanced"},
-                   {"assessment_version": 3}, {"content_version": True}, {"required": tuple(rest)},
+                   {"assessment_version": 4}, {"content_version": True}, {"required": tuple(rest)},
                    {"required": (replace(first, target="signals"), *rest)},
                    {"required": (replace(first, attempts=False), *rest)},
                    {"required": (replace(first, minimum=101), *rest)},
@@ -231,7 +231,7 @@ def test_AssessmentBinding():
     result = bank.Grade(key, answers)
 
     for change in ({"course_id": "another"}, {"target": "signals"}, {"kind": "practice"},
-                   {"attempt_id": "other"}, {"assessment_version": True}, {"assessment_version": 3},
+                   {"attempt_id": "other"}, {"assessment_version": True}, {"assessment_version": 4},
                    {"total": 0}, {"total": 3}, {"scored": True}, {"scored": 3}, {"eligible": True}):
         with patch.object(bank, "Grade", return_value=result | change), pytest.raises(ValueError):
             service.Submit("learner", key, answers)
@@ -250,7 +250,7 @@ def test_UnpublishedEdition():
     bank = Lighthouse()
     service = Completion(bank, lambda subject: True, LIGHTHOUSE)
     original = Complete(service, "learner")
-    bank.Publish(LighthouseBank() | {"assessment_version": 3})
+    bank.Publish(LighthouseBank() | {"assessment_version": 4})
 
     with pytest.raises(ValueError, match="assessment revision"):
         service.Start("learner", "basics", "en")

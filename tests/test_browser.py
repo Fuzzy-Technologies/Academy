@@ -35,12 +35,12 @@ def Running(tmp_path, dist=DIST):
 
 
 def NextLessons(page, touch=False):
-    """Continue through both new lessons by following feedback links."""
+    """Continue through both new lessons by following the lesson navigation."""
 
     press = page.tap if touch else page.click
 
     for expected, answer in (("silence", "0"), ("fractions", "0.5")):
-        press("#feedback a")
+        press("#lesson-nav .article-navigation__link--next[href]")
         expect(page.locator(".current")).to_have_attribute("data-step", expected)
         expect(page.locator('math[display="block"]')).to_be_visible()
         if expected == "fractions":
@@ -49,7 +49,7 @@ def NextLessons(page, touch=False):
         press(f'[value="{answer}"]')
         press("#check")
 
-    press("#feedback a")
+    press("#lesson-nav .article-navigation__link--next[href]")
 
 
 def SolveExam(page, fraction):
@@ -225,8 +225,9 @@ def test_UnaidedCourse(tmp_path):
         assert all(key not in url and url.startswith(server.origin) for url in requests if url.startswith("http"))
         assert page.evaluate("document.cookie") == ""
         assert page.locator("iframe").count() == 0
-        page.click('[data-step="drift"]')
+        page.locator("#lesson-nav .article-navigation__link--next").press("Enter")
         expect(page.locator(".current")).to_have_attribute("data-step", "drift")
+        expect(page.locator("#lesson-nav [aria-disabled=true]")).to_have_count(1)
         expect(page.locator("#edit")).to_have_value(re.compile(r"// len"))
         page.click("#run")
         expect(page.locator("#output pre")).to_contain_text("A 0 B 0", timeout=30000)
@@ -235,7 +236,7 @@ def test_UnaidedCourse(tmp_path):
         page.click("#run")
         expect(page.locator("#output .ok")).to_contain_text("Обе проверки", timeout=30000)
         expect(page.locator("#output pre")).to_contain_text("A 0.5 B 0.5")
-        page.click('[data-step="watch"]')
+        page.locator("#lesson-nav .article-navigation__link--next").press("Enter")
         page.check('[value="missing"]')
         page.fill('[name="ten"]', "26")
         page.fill('[name="window"]', "6")
@@ -417,7 +418,7 @@ def test_VisualMatrix(tmp_path):
                 page.keyboard.press("Escape")
                 page.check('[value="2"]')
                 page.click("#check")
-                expect(page.locator("#feedback a")).to_be_visible()
+                expect(page.locator("#lesson-nav .article-navigation__link--next[href]")).to_be_visible()
                 BothThemes("02-lesson")
                 NextLessons(page)
                 page.click("#buy")

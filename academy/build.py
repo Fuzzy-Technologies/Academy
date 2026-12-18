@@ -64,7 +64,12 @@ def Typesetting(public):
             raise ValueError(f"Invalid {name} archive")
 
         with tarfile.open(archive) as tar:
-            for src, dst in (("LICENSE", name + "-LICENSE.txt"), (f"dist/{name}.min.js", name + ".min.js")):
+            assets = [("LICENSE", name + "-LICENSE.txt"), (f"dist/{name}.min.js", name + ".min.js")]
+
+            if name == "katex":
+                assets.append(("dist/fonts/KaTeX_Main-Regular.woff2", "math.woff2"))
+
+            for src, dst in assets:
                 part = tar.extractfile("package/" + src)
 
                 if part is None:
@@ -434,7 +439,8 @@ def BuildCourse(folder, target, quarto):
             step.setdefault("samples", None)
             step.setdefault("formula", "")
             Select(step, base + " text samples formula quiz")
-            Select(step["quiz"], "id options correct question hint why")
+            quiz = step["quiz"]
+            Select(quiz, "id options correct question hint why" + (" labels" if "labels" in quiz else ""))
             quiz_id = CheckId(step["quiz"]["id"])
 
             if quiz_id in questions:
@@ -459,6 +465,23 @@ def BuildCourse(folder, target, quarto):
             if (not all(isinstance(v, str) for v in step["quiz"]["options"])
                     or step["quiz"]["correct"] not in step["quiz"]["options"]):
                 raise ValueError("Invalid quiz")
+
+            if "labels" in quiz:
+                labels = quiz["labels"]
+
+                if (not isinstance(labels, dict) or set(labels) != set(quiz["options"])
+                        or len(labels) != len(quiz["options"])):
+                    raise ValueError("Expected one label per option")
+
+                for label in labels.values():
+                    if not isinstance(label, dict):
+                        raise ValueError("Invalid option label")
+
+                    Select(label, "en ru")
+
+                for lang in ("en", "ru"):
+                    if len({label[lang].strip() for label in labels.values()}) != len(labels):
+                        raise ValueError("Duplicate option label")
 
             for field in ("hint", "why", "question"):
                 Select(step["quiz"][field], "en ru")

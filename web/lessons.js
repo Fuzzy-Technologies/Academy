@@ -6,9 +6,11 @@ const prose = window.markdownit({html:false,linkify:false,typographer:false})
 prose.validateLink = href => /^https:\/\/[^\s]+$/i.test(href);
 function typeset(source,displayMode) {
   try {
-    return window.katex.renderToString(source,{
+    const markup = window.katex.renderToString(source,{
       displayMode,output:'mathml',throwOnError:true,trust:false,maxExpand:500,maxSize:20
     });
+    // MathML output does not include KaTeX's HTML display wrapper.
+    return displayMode ? `<span class="display-math">${markup}</span>` : markup;
   } catch {
     return '<code class="math-error">'+prose.utils.escapeHtml(source)+'</code>';
   }
@@ -43,7 +45,7 @@ function bins(times,end,width) {
     times.filter(v=>i*width<=v && v<(i+1)*width).length);
 }
 
-function lightLog(data,image,compact=false) {
+function lightLog(data,image) {
   const {seconds,window:width,records} = data;
   const rows = Object.entries(records);
   const number = n=>localNumber(String(n));
@@ -56,11 +58,15 @@ function lightLog(data,image,compact=false) {
     bins(v,seconds,width).map(n=>`<td>${n}</td>`).join('')}</tr>`).join('');
   const caption = t('Flashes per interval. A flash on a boundary counts toward the next interval.',
     'Число вспышек по интервалам. Вспышку на границе относим к следующему интервалу.');
-  const label = t('Flash times in seconds for the example below','Моменты вспышек в секундах для учебного примера');
-  const chart = `<img src="${escapeText(image)}" alt="${label}">`;
+  const names = rows.map(([key])=>key).join(t(' and ',' и '));
+  const label = rows.length===1 ?
+    t(`Chart ${names}. Each dot marks a flash. Read the pause between flashes along the time axis.`,
+      `График ${names}. Точки отмечают вспышки. По расстоянию между ними можно измерить паузу в секундах.`) :
+    t(`Charts ${names} use the same time scale. Each dot marks a flash.`,
+      `На графиках ${names} одинаковая шкала времени. Каждая точка отмечает одну вспышку.`);
   return `<div class="light-log">
     <div class="log-strip"><span>${t('Flash times','Время вспышек')}</span><span>${t('Example','Пример')} · 0–${seconds} ${unit}</span></div>
-    ${compact?chart:`<button class="article-lightbox-trigger" type="button" aria-label="${t('Enlarge','Увеличить')}">${chart}</button>`}
+    ${figure(image,label)}
     <div class="stamps">${stamps}</div>
     <details class="pulse-table"${width===2.5?' open':''}>
       <summary>${t('Counts by interval','Число вспышек по интервалам')} · ${number(width)} ${unit}</summary>
@@ -103,11 +109,15 @@ function lightFacts(open=false) {
     </details></details>`;
 }
 
+function lighthousePicture() {
+  return figure('/lumen.svg',t('Eddystone Lighthouse on the rocks to the left and the Greenwich lightvessel to the right.',
+    'Слева на скалах стоит маяк Эддистон, справа на якоре — плавучий маяк «Гринвич».'));
+}
+
 function postcard(tower,ship) {
   return `<div class="postcard">
     <div class="log-strip">LUMEN · ${t('Maritime museum','Морской музей')} <span>№ 02</span></div>
-    <img src="/lumen.svg" alt="${t('Left, a tower on rocks. Right, a red lightvessel.',
-      'Слева башня на скалах, справа красный плавучий маяк.')}">
+    ${lighthousePicture()}
     <div class="light-labels"><b>${escapeText(tower)} · ${t('Eddystone','Эддистон')}</b><b>${escapeText(ship)} · ${t('Greenwich','Гринвич')}</b></div>
     <p>${t('Both lights average two flashes per ten seconds. Eddystone flashes in pairs and Greenwich flashes at regular five-second intervals.',
       'В среднем оба маяка дают по две вспышки за десять секунд. Эддистон вспыхивает парами, а «Гринвич» — равномерно, раз в пять секунд.')}</p>

@@ -21,6 +21,13 @@ def test_CoverCompatibility():
     files = {f"objects/public/{p.relative_to(public).as_posix()}": p.read_bytes()
              for p in public.rglob("*") if p.is_file()}
     CheckPublic(files)
+    font = files.pop("objects/public/math.woff2")
+    assert font.startswith(b"wOF2")
+
+    with pytest.raises(ValueError, match="Missing formula font"):
+        CheckPublic(files)
+
+    files["objects/public/math.woff2"] = font
     files.pop("objects/public/lumen.svg")
 
     with pytest.raises(ValueError, match="Missing course cover"):
@@ -38,9 +45,12 @@ def test_LightTimes():
     course = Read(ROOT / "courses/zero/course.json")
     steps = {step["id"]: step for step in course["steps"]}
     assert list(steps) == ["flash", "silence", "fractions", "beacon", "drift", "watch"]
-    assert (course["id"], course["content_version"], course["assessment_version"]) == ("zero", 3, 2)
+    assert (course["id"], course["content_version"], course["assessment_version"]) == ("zero", 4, 3)
     assert (course["access"], course["price"], course["completion"]) == ("demo", "10.00", "all")
     assert sum(step["minutes"] for step in steps.values()) == 15
+    assert all(len(set(steps[key]["quiz"]["options"])) == 4 for key in ("flash", "silence", "fractions"))
+    assert [steps[key]["quiz"]["correct"] for key in ("flash", "silence", "fractions")] == ["2", "0", "0.5"]
+    assert set(steps["silence"]["quiz"]["labels"]) == {"0", "1", "2", "?"}
     logs = {"A": [1, 3, 11, 13], "B": [1, 6, 11, 16]}
     exam = Read(DIST / "paid/zero/watch.json")
     fresh = {"X": [2, 7, 12, 17], "Y": [2, 4, 12, 14]}
@@ -152,6 +162,115 @@ def test_PhoneInvestigation(tmp_path):
             page.context.close()
 
 
+def CheckCaption(page, selector):
+    """Match the visible caption to the enlarged chart, including keyboard dismissal."""
+
+    figure = page.locator(selector)
+    caption = figure.locator("figcaption")
+    expect(caption).to_be_visible()
+    button = figure.locator("button")
+    button.press("Enter")
+    expect(page.locator("#zoom-caption")).to_have_text(caption.inner_text())
+    expect(page.locator("#zoom-caption")).to_be_in_viewport()
+    assert page.evaluate("""() => {
+        const image = document.querySelector('#zoom img').getBoundingClientRect();
+        const text = document.querySelector('#zoom-caption').getBoundingClientRect();
+        return image.height > 0 && image.bottom < text.top && text.bottom <= innerHeight;
+    }""")
+    page.keyboard.press("Escape")
+    expect(button).to_be_focused()
+
+
+@pytest.mark.windows_acceptance
+def test_LessonLayout(tmp_path):
+    """Exercise the phone and desktop lesson controls without a checkout."""
+
+    with Running(tmp_path) as (server, browser):
+        for width, lang in ((360, "ru"), (390, "en"), (1366, "ru"), (1366, "en")):
+            page = browser.new_page(viewport={"width": width, "height": 800}, reduced_motion="reduce")
+            page.goto(server.origin + f"/?lang={lang}#zero")
+            expect(page.locator(".light-log + #outline-heading")).to_be_visible()
+            CheckCaption(page, ".course-lead figure")
+            CheckCaption(page, ".light-log figure")
+            page.click("#begin")
+            following = page.locator(".article-navigation__link--next")
+            expect(following).to_have_attribute("aria-disabled", "true")
+            expect(page.locator("#lesson-nav a[href]")).to_have_attribute("href", "#zero")
+            page.check('[value="2"]')
+            page.click("#check")
+            expect(following).to_have_attribute("href", "#zero/silence")
+            following.press("Enter")
+            expect(page.locator(".current")).to_have_attribute("data-step", "silence")
+            expect(page.locator(".step-intro")).to_have_text(page.evaluate("current.summary[lang]"))
+            expect(page.locator(".course-actions button")).to_have_count(3)
+            assert page.locator(".course-actions button").evaluate_all(
+                "buttons => buttons.map(b=>b.id)") == ["transfer", "recover", "restart"]
+            assert page.locator("#recover").evaluate("""button => {
+                const b = button.getBoundingClientRect();
+                const row = button.parentElement.getBoundingClientRect();
+                return Math.abs(b.left+b.right-row.left-row.right)<2 && b.height>=40 &&
+                    parseFloat(getComputedStyle(button).fontSize)<parseFloat(getComputedStyle(document.body).fontSize);
+            }""")
+            expect(page.locator("#quiz .choice")).to_have_count(4)
+            assert all(len(text) > 10 for text in page.locator("#quiz .choice").all_text_contents())
+
+            for value in ("1", "?", "2"):
+                page.check(f'#quiz input[value="{value}"]')
+                page.click("#check")
+                expect(page.locator("#feedback .notice:not(.ok)")).to_be_visible()
+                expect(following).to_have_attribute("aria-disabled", "true")
+                assert following.get_attribute("href") is None
+
+            for _ in range(2):
+                page.evaluate("document.fonts.ready")
+                assert page.evaluate("""() => {
+                    const el = document.querySelector('.formula math');
+                    const math = el.getBoundingClientRect();
+                    const text = getComputedStyle(document.querySelector('.prose p'));
+                    return math.top - document.querySelector('.light-log').getBoundingClientRect().bottom >= 12 &&
+                        document.querySelector('.light-cards').getBoundingClientRect().top - math.bottom >= 12 &&
+                        getComputedStyle(el).color===text.color && document.fonts.check('16px KaTeXMain') &&
+                        document.documentElement.scrollWidth <= innerWidth;
+                }""")
+                CheckCaption(page, ".light-log figure")
+                page.click("#theme")
+
+            page.check('[name=gap][value="0"]')
+            page.click("#check")
+            expect(following).to_have_attribute("href", "#zero/fractions")
+            page.locator("#lesson-nav a").first.press("Enter")
+            expect(page.locator(".current")).to_have_attribute("data-step", "flash")
+            expect(page.locator("#progress")).to_contain_text("2/6")
+            page.context.close()
+
+
+def test_QuizRevision(tmp_path):
+    """Retain the unchanged exam edition and evidence without granting access to the lab."""
+
+    with Running(tmp_path) as (server, browser):
+        page = browser.new_page()
+        page.goto(server.origin + "/?lang=ru#zero/beacon")
+        expect(page.locator("#buy")).to_be_visible()
+        before = dict(version=1, course="zero", done=["flash", "silence", "fractions", "beacon", "drift", "watch"],
+                      drafts=[["beacon", "# earlier code"]], first_completion=dict(content_version=3, assessment_version=2),
+                      exam_version=2)
+        assert page.evaluate("data=>restoreSnapshot(course,data)", before)
+        page.evaluate("""localStorage.setItem('certificate-work-zero-2',JSON.stringify({work:{silence:'0'}}))""")
+        page.reload()
+        expect(page.locator("#progress")).to_contain_text("6/6")
+        expect(page.locator("#buy")).to_be_visible()
+        expect(page.locator("#edit, #print-certificate")).to_have_count(0)
+        assert page.evaluate("snapshot(course)") == before
+        assert page.evaluate("savedWork(course).work") == {"silence": "0"}
+        page.evaluate("localStorage.setItem('exam-version-zero','3')")
+        assert page.evaluate("data=>restoreSnapshot(course,data)", before)
+        assert page.evaluate("snapshot(course).exam_version") == 3
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.click("#restart")
+        expect(page.locator("#progress")).to_contain_text("0/6")
+        assert page.evaluate("savedWork(course).work") == {}
+
+
 def test_EarlierWork(tmp_path):
     """Preserve all original work without treating it as a new exam result or grant."""
 
@@ -192,7 +311,7 @@ def test_EarlierWork(tmp_path):
         expect(page.locator(".light-labels b")).to_have_text(["Y · Eddystone", "X · Greenwich"])
         expect(page.locator("#progress")).to_contain_text("6/6")
         revised = page.evaluate("snapshot(course)")
-        assert revised["first_completion"] == first and revised["exam_version"] == 2
+        assert revised["first_completion"] == first and revised["exam_version"] == 3
         assert page.evaluate("JSON.parse(sessionStorage.getItem('attempt-zero-watch'))") == {"radio": "9"}
         other = browser.new_page()
         other.goto(server.origin + "/?lang=en#zero/watch")

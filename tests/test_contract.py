@@ -226,6 +226,40 @@ def test_PublisherRefusesUnknownFields(tmp_path):
     assert not (tmp_path / "dist").exists()
 
 
+@pytest.mark.parametrize("defect", ["missing", "extra", "untranslated", "empty", "wrong_type", "duplicate"])
+def test_QuizLabels(tmp_path, defect):
+    """Reject ambiguous or incomplete bilingual option labels."""
+
+    source = tmp_path / "sources"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/course.json"
+    course = Read(path)
+    labels = course["steps"][1]["quiz"]["labels"]
+
+    if defect == "missing":
+        del labels["0"]
+
+    elif defect == "extra":
+        labels["3"] = labels["1"]
+
+    elif defect == "untranslated":
+        del labels["1"]["ru"]
+
+    elif defect == "wrong_type":
+        labels["1"] = None
+
+    elif defect == "duplicate":
+        labels["1"]["ru"] = labels["0"]["ru"]
+
+    else:
+        labels["1"]["en"] = " "
+
+    Write(path, course)
+
+    with pytest.raises(ValueError):
+        Build(source, tmp_path / "dist", runtime=False)
+
+
 def test_OverviewMetadata(tmp_path):
     """Derive the public pass mark from the exam and reject incomplete copy."""
 
