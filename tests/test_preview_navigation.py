@@ -23,10 +23,8 @@ def test_PreviewNavigation(tmp_path):
             note = "Оплата отключена" if lang == "ru" else "Checkout is disabled"
             review = "Повторить бесплатные шаги" if lang == "ru" else "Review free steps"
             page.goto(home + "/beacon")
-            expect(page.locator("#body")).to_contain_text(note)
+            expect(page.locator(".current")).to_have_attribute("data-step", "flash")
             expect(page.locator("#buy, #pay, #edit, #recover:visible")).to_have_count(0)
-            expect(page.locator("#body .btn")).to_have_attribute("href", "#zero/flash")
-            page.locator("#body .btn").press("Enter")
 
             for step, answer in (("flash", "2"), ("silence", "0"), ("fractions", "0.5")):
                 expect(page.locator(".current")).to_have_attribute("data-step", step)
@@ -52,6 +50,12 @@ def test_PreviewNavigation(tmp_path):
                 page.screenshot(path=tmp_path / f"preview-{width}-{theme}.png", full_page=True, animations="disabled")
                 page.click("#theme")
 
+            page.goto(home + "/beacon")
+            expect(page.locator("#body")).to_contain_text(note)
+            expect(page.locator("#buy, #pay, #edit, #recover:visible")).to_have_count(0)
+            expect(page.locator("#body .btn")).to_have_attribute("href", "#zero")
+            page.locator("#body .btn").press("Enter")
+            expect(page.locator("#begin")).to_have_text(review)
             page.click("#catalog")
             expect(page.locator("[data-start]")).to_contain_text(review)
             expect(page.locator("[data-start]")).to_have_attribute("href", "#zero/flash")

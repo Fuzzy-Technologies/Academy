@@ -38,23 +38,23 @@ The local simulator lets you decline a test order and try again. Confirming
 the simulated RUB 10 order unlocks both labs and the exam. No money changes
 hands. A real provider notification is a separate integration test.
 
-## Return without an account
+Steps open in order by default. A bookmark to a later step takes you to
+the first unfinished one. You can revisit completed steps at any time.
+Authors can [allow free navigation](docs/authoring.md#lesson-order) per course.
 
-- **On this device** the browser keeps completed steps and drafts by default.
-  An active session opens the same course automatically.
-- **On another device** open the same course, choose **Restore access** and
-  enter your recovery key. Save it in a password manager. If the original
-  session is still active, use **Access granted → Replace key** there.
-  Replacing a key invalidates the old one.
-- **Email is optional.** Only a previously verified recovery address can
-  receive a new code. In the local simulator use `learner@example.test` and
-  read the code in `.local/latest-code.txt`. No email leaves the machine.
-  Without a key, an active session or a verified address, access cannot be
-  recovered automatically.
-- **Progress is separate.** Move steps and drafts using an encrypted file.
-  On the server edition, a learner with access can also opt into saving an
-  encrypted snapshot. The passphrase stays on the device. A copy cannot
-  unlock the course or certify completion.
+## Return to the demo without an account
+
+- **Access**. Save the key after checkout. On another device choose
+  **Restore access** and enter the key. If a session is still active, use
+  **Access granted → Replace key** there. This invalidates the old key.
+  If you lose the key and all sessions expire, you cannot recover access.
+- **Progress**. This browser keeps your completed steps and drafts. Use
+  **Transfer progress → Save file** and keep both the `.academy` file and
+  its passphrase. Use **Open file** on the other device. Clearing browser
+  data without this file and passphrase loses all progress and drafts.
+  Importing progress cannot unlock a course or certify completion.
+
+The demo does not use email recovery or server copies of progress.
 
 ## How the pilot runs
 

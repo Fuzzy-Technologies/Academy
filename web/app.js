@@ -61,7 +61,7 @@ const money = c => c.access==='free' ? t('Free','Бесплатно') : c.access
   t('Demo · no charge','Демо · без списаний') : `${Number(c.price)} ₽`;
 const simple = (text, id) => `<button type="button" class="sub" id="${id}">${text}</button>`;
 
-const link = (c, s, label) => `<a class="btn" href="${route(c,s)}">${label} <span>→</span></a>`;
+const link = (c, s, label) => `<a class="btn" ${stepTarget(c,s)}>${label} <span>→</span></a>`;
 
 async function get(url, data, signal) {
   if (standalone && (data !== undefined || url.startsWith('/api/'))) throw Error('Static build');
@@ -88,23 +88,26 @@ function showDialog(content) {
   if (!modal.open) modal.showModal();
 }
 modal.onclose = () => { if (!modal.open) modal.replaceChildren(); };
+function keyWarning() {
+  return t('If you lose the key and all your sessions end, you will lose access to the course. The progress file cannot unlock it.',
+    'Если вы потеряете ключ и все сеансы завершатся, восстановить доступ к курсу не получится. Файл прогресса не заменяет ключ.');
+}
 function showKey(key,c,status) {
   showDialog(`<h2>${t('Access granted','Доступ открыт')}</h2>
-    <p>${t('Save your recovery key in a password manager. It opens this course on another device.',
-          'Сохраните ключ восстановления в менеджере паролей. Он откроет курс на другом устройстве.')}</p>
+    <p>${t('Save your access key in a password manager. It opens this course on another device.',
+          'Сохраните ключ доступа в менеджере паролей. Он откроет курс на другом устройстве.')}</p>
     <pre id="key">${escapeText(key)}</pre>
-    <p class="small">${status.email ? t('If you lose your key, you can get back in with a code sent to an email address you verified in advance.',
+    <p class="small">${c.access==='paid' && status.email ? t('If you lose your key, you can get back in with a code sent to an email address you verified in advance.',
         'Если потеряете ключ, вернуть доступ можно по коду из письма. Для этого заранее привяжите и подтвердите почту.') :
-      t('Keep your key. Without a key or active session, access cannot be restored.',
-        'Без ключа и действующей сессии восстановить доступ не получится.')}</p>
+      keyWarning()}</p>
     <div class="row"><button id="saved">${t('I saved the key','Ключ сохранён')}</button>
-      ${status.email && !status.linked?simple(t('Add recovery email (optional)','Привязать почту по желанию'),'bindNow'):''}</div>`);
+      ${c.access==='paid' && status.email && !status.linked?simple(t('Add recovery email (optional)','Привязать почту по желанию'),'bindNow'):''}</div>`);
   if ($('#bindNow')) $('#bindNow').onclick = () => emailForm(c,status,true);
   $('#saved').onclick = () => modal.close();
 }
 function accessGranted(c) {
   modal.close();
-  if (!current || course !== c) location.hash = route(c,c.steps.find(s => s.kind !== 'lesson') || c.steps[0]);
+  if (!current || course !== c) location.hash = route(c,nextLesson(c));
   else render();
 }
 
@@ -131,7 +134,8 @@ function emailForm(c,status,bind) {
       <p><button id="sendCode">${t('Send code','Получить код')}</button></p>
     </form>
     <form id="codeForm" hidden>
-      <p class="small">${bind?t('Check your inbox. The code expires in 10 minutes.',
+      <p class="small">${status.preview?t('The local test code expires in 10 minutes.',
+        'Код из локального файла действует 10 минут.'):bind?t('Check your inbox. The code expires in 10 minutes.',
         'Проверьте почту. Код действует 10 минут.'):t('If this email was linked, you will receive a code valid for 10 minutes.',
         'Если адрес был привязан, вы получите код. Он действует 10 минут.')}</p>
       <label>${t('One-time code','Одноразовый код')}
@@ -188,13 +192,14 @@ async function recover(c) {
       `<option value="${item.id}" ${item===c?'selected':''}>${tr(item.title)}</option>`).join('')}</select></label>` :
     `<p>${tr(c.title)}</p>`;
   showDialog(`<h2>${t('Restore access','Восстановить доступ')}</h2>
-    ${picker}<p class="small">${t('Use the key you saved. No email is required. If the course is still open on another device, you can get a new key there under Access granted. Your progress stays on that device until you transfer it.',
-      'Введите сохранённый ключ. Почта не нужна. Если курс открыт на другом устройстве, получить новый ключ можно там в разделе «Доступ открыт». Чтобы перенести прогресс, сохраните зашифрованную копию.')}</p>
-    <form id="restore"><label>${t('Recovery key','Ключ восстановления')}
+    ${picker}<p class="small">${t('Enter your saved key. If the course is still open on another device, you can get a new key there under Access granted.',
+      'Введите сохранённый ключ. Если курс открыт на другом устройстве, получите новый ключ в разделе «Доступ открыт» на том устройстве.')}</p>
+    ${c.access==='demo'?`<p class="small">${keyWarning()}</p>`:''}
+    <form id="restore"><label>${t('Access key','Ключ доступа')}
     <input id="token" autocomplete="off" type="password" maxlength="43" required></label>
 
     <div id="issue"></div><button>${t('Restore','Восстановить')}</button></form>
-    ${status.email?`<p>${simple(t('Recover by email','Восстановить по почте'),'byEmail')}</p>`:''}`);
+    ${c.access==='paid' && status.email?`<p>${simple(t('Recover by email','Восстановить по почте'),'byEmail')}</p>`:''}`);
   if ($('#product')) $('#product').onchange = e => recover(products.find(p=>p.id===e.target.value));
   if ($('#byEmail')) $('#byEmail').onclick = () => emailForm(c,status,false);
   $('#restore').onsubmit = async event => {
@@ -209,13 +214,33 @@ async function recover(c) {
     }
   };
 }
-function syllabus(c, active) {
-  return `<nav class="syllabus" aria-label="${t('Course outline','Программа курса')}">${c.steps.map((s,i) =>
-    `<a href="${route(c,s)}" class="step ${s === active?'current':''}" data-step="${s.id}"
+// A bookmark must pass the same ordering check as a click. A saved mark
+// allows review of that step but cannot open a gap elsewhere in the course.
+function firstPending(c) {
+  return c.steps.find(step=>!done(c,step));
+}
+function inSequence(c,s) {
+  return c.navigation==='free' || done(c,s) || firstPending(c)===s;
+}
+function canVisit(c,s) {
+  return inSequence(c,s) && (!previews.has(c) || openStep(c,s));
+}
+function stepTarget(c,s) {
+  return canVisit(c,s) ? `href="${route(c,s)}"` : 'role="link" aria-disabled="true"';
+}
+function stepNumber(c,s,i) {
+  if (canVisit(c,s)) return done(c,s) ? '✓' : String(i+1).padStart(2,'0');
+  return `<svg class="step-lock" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+    stroke-width="1.7" aria-hidden="true"><rect x="4" y="8" width="12" height="10" rx="2"/>
+    <path d="M6 8V6a4 4 0 0 1 8 0v2M10 12v2"/></svg>`;
+}
+function syllabus(c,active) {
+  return c.steps.map((s,i) =>
+    `<a ${stepTarget(c,s)} class="step ${s === active?'current':''}" data-step="${s.id}"
       ${s===active?'aria-current="step"':''}>
-      <span class="num">${done(c,s)?'✓':String(i+1).padStart(2,'0')}</span>
+      <span class="num">${stepNumber(c,s,i)}</span>
       <span><span class="meta">${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</span></a>`
-  ).join('')}</nav>`;
+  ).join('');
 }
 function complete(c) {
   const required = c.completion === 'exam' ? c.steps.filter(s => s.kind === 'exam') : c.steps;
@@ -267,9 +292,7 @@ function updateProgress() {
   lessonNavigation(course,current);
   const count = course.steps.filter(s=>done(course,s)).length;
   $('#progress').textContent = (complete(course) ? completionTitle() : t('Completed','Пройдено'))+` · ${count}/${course.steps.length}`;
-  for (const step of course.steps) {
-    if (done(course,step)) $(`[data-step="${step.id}"] .num`).textContent = '✓';
-  }
+  $('.syllabus').innerHTML = syllabus(course,current);
 }
 // A public overview never requests a learner session. Use only a status already
 // observed in this page, and always let the service decide access to a step.
@@ -282,11 +305,11 @@ function openStep(c,s) {
   return c.access==='free' || Boolean(s.text) || c.open_modules?.includes(s.module);
 }
 function previewNext(c) {
-  return c.steps.find(s=>openStep(c,s) && !done(c,s));
+  return c.steps.find(s=>canVisit(c,s) && !done(c,s));
 }
 function nextLesson(c) {
   if (previews.has(c)) return previewNext(c) || c.steps.find(s=>openStep(c,s)) || c.steps[0];
-  return complete(c) ? c.steps[0] : c.steps.find(s => !done(c,s)) || c.steps[0];
+  return complete(c) ? c.steps[0] : firstPending(c) || c.steps[0];
 }
 function cover(c,preview=false) {
   return `<span class="cover">
@@ -369,7 +392,7 @@ function courseConditions(c) {
 }
 function stepAccess(c,s) {
   const open = openStep(c,s);
-  const label = open ? t('Free access','Открыто бесплатно') : previews.has(c) ?
+  const label = open ? t('Free','Бесплатно') : previews.has(c) ?
     t('Unavailable in preview','Недоступно в режиме просмотра') : t('Requires course access','Нужен доступ к курсу');
   return `<span class="step-access${open?' open':''}">${label}</span>`;
 }
@@ -395,8 +418,8 @@ function overviewPage(c) {
   const outline = c.steps.map((s,i)=>{
     const section = s.kind!==c.steps[i-1]?.kind ? `<h3>${sections[s.kind]}</h3>` : '';
     const mark = s.pass_mark;
-    return `${section}<a class="outline-step" href="${route(c,s)}" data-step="${s.id}">
-      <span class="num">${done(c,s)?'✓':String(i+1).padStart(2,'0')}</span>
+    return `${section}<a class="outline-step" ${stepTarget(c,s)} data-step="${s.id}">
+      <span class="num">${stepNumber(c,s,i)}</span>
       <div><strong>${tr(s.title)}</strong>${s.summary?`<div>${tr(s.summary)}</div>`:''}
       ${stepAccess(c,s)}
       ${mark?`<div class="pass-mark">${t('Pass mark','Порог прохождения')} · <span>${mark.required} / ${mark.total}</span></div>`:''}</div>
@@ -426,9 +449,15 @@ function overviewPage(c) {
     ${previews.has(c) || c.access==='demo' ? `<p class="demo-info">${warning(c)}${previews.has(c) ? previewNote() :
       t('Where available, the practice checkout does not charge you.',
         'Если тестовая оплата доступна, деньги не спишутся.')}</p>` : ''}
+    ${c.access==='demo' ? `<p class="small">${t(
+      'This browser stores your progress and drafts. Before clearing its data, use Transfer progress to save a file and keep its passphrase. Without both, you will lose all your work.',
+      'Прогресс и черновики хранятся в этом браузере. Перед очисткой данных выберите «Перенести прогресс» и сохраните файл и пароль. Без них вы потеряете всю проделанную работу.')}</p>`:''}
     ${c.cover==='lumen' && c.steps[0].samples?.records ?
       lightLog(c.steps[0].samples,`/pulse-${c.id}-${c.steps[0].id}.svg`):''}
     <h2 id="outline-heading">${t('Course outline','Программа курса')}</h2>
+    ${c.navigation!=='free' && !complete(c) ? `<p class="small">${t(
+      'Complete each step to unlock the next one. You can revisit finished steps at any time.',
+      'После каждого пройденного шага открывается следующий. К пройденным шагам можно вернуться в любой момент.')}</p>`:''}
     <nav aria-labelledby="outline-heading" class="course-outline">${outline}</nav>
   </article>`;
 }
@@ -486,18 +515,18 @@ function lessonNavigation(c,s) {
   const nav = $('#lesson-nav');
   nav.hidden = preview && !openStep(c,s);
   if (nav.hidden) return;
-  const previous = c.steps.slice(0,index).reverse().find(item=>!preview || openStep(c,item));
+  const previous = c.steps.slice(0,index).reverse().find(item=>canVisit(c,item));
   const next = c.steps.slice(index+1).find(item=>!preview || openStep(c,item));
   const home = c.overview ? courseHome(c) : '#catalog';
   const homeTitle = c.overview ? t('Course outline','Программа курса') : t('All courses','Все курсы');
   const item = (step,forward) => {
-    const locked = forward && step && !done(c,s);
+    const locked = step && !canVisit(c,step);
     const title = step ? tr(step.title) : homeTitle;
     const label = forward ? t('Next →','Далее →') : t('← Back','← Назад');
-    const target = locked ? 'role="link" aria-disabled="true"' : `href="${step?route(c,step):home}"`;
+    const target = step ? stepTarget(c,step) : `href="${home}"`;
     return `<a class="article-navigation__link${forward?' article-navigation__link--next':''}" ${target}>
       <span class="article-navigation__label">${label}</span><span>${title}</span>
-      ${locked?`<small>${t('Complete this step to continue','Сначала завершите этот шаг')}</small>`:''}</a>`;
+      ${locked?`<small>${t('Complete this step first','Сначала пройдите шаг')} · ${tr(firstPending(c).title)}</small>`:''}</a>`;
   };
   nav.innerHTML = item(previous,false)+item(next,true);
   if (preview && !next) nav.insertAdjacentHTML('beforeend',`<p class="small">${previewNote()}</p>`);
@@ -592,8 +621,8 @@ function locked(status,id) {
   $('#body').innerHTML = `<p>${warning(course)}${checking || (!sim && terminal) ? '' : course.access==='demo' ?
     t('Test the payment flow to unlock the labs and exam. No money will be charged.',
       'Чтобы открыть практикумы и экзамен, пройдите тестовую оплату. Деньги не спишутся.') :
-    t('One payment unlocks this course. Study in any order without creating an account.',
-    'Одна покупка открывает все разделы этого курса. Можно учиться в любом порядке, без регистрации.')}</p>
+    t('One payment covers all sections of this course. No account is required.',
+    'В стоимость входят все разделы курса. Регистрация не нужна.')}</p>
     <span class="tag">${sim?t('Local simulator · no money','Локальный имитатор · без списаний'):t('Robokassa · test mode','Robokassa · тестовый режим')}</span>
     ${message?notice(message):''}
     <p class="small"><a target="_blank" rel="noopener" href="/offer-${lang}.html">${t('Course terms','Публичная оферта')}</a> ·
@@ -606,7 +635,7 @@ function locked(status,id) {
       `<button id="pay">${t('Simulate success','Подтвердить оплату')}</button>${simple(t('Simulate failure','Отклонить платёж'),'reject')}` :
       `<button id="buy">${t('Test purchase','Тестовая покупка')} · ${Number(course.price)} ₽</button>`}
     ${standalone?'':simple(t('Restore access','Восстановить доступ'),'have')}</div>
-    ${standalone?'':`<p class="small">${t('Keep your recovery key after payment. The payment service may ask for an email or phone for a receipt.',
+    ${standalone?'':`<p class="small">${course.access==='demo'?keyWarning():t('Keep your recovery key after payment. The payment service may ask for an email or phone for a receipt.',
        'После оплаты сохраните ключ восстановления. Для чека платёжный сервис может запросить email или телефон.')}</p>`}`;
   if ($('#have')) $('#have').onclick = () => recover(course);
   purchaseAction($('#buy'),id,async () => {
@@ -1011,7 +1040,9 @@ async function render({languageChange = false} = {}) {
   const selected = courses.find(c=>c.id === slug || c.aliases?.includes(slug));
   const overview = selected?.overview && !key && slug!=='catalog' ? selected : null;
   course = selected || courses[0];
-  current = selected?.steps.find(s=>s.id === key || s.aliases?.includes(key));
+  const requested = selected?.steps.find(s=>s.id === key || s.aliases?.includes(key));
+  const skipped = requested && !inSequence(selected,requested);
+  current = skipped ? firstPending(selected) : requested;
   if ((overview || current) && (selected.id !== slug || current?.id !== key)) {
     history.replaceState(null,'',current ? route(selected,current) : '#'+selected.id);
   }
@@ -1079,13 +1110,16 @@ async function render({languageChange = false} = {}) {
   if (status.status!=='paid' && status.status!=='pending') purchaseView = {};
   main.innerHTML = `<article class="article-content${course.cover==='lumen'?' lumen':''}">
     <p class="eyebrow"><a href="${course.overview?courseHome(course):'#catalog'}">${tr(course.label)} · ${tr(course.title)}</a></p>
+    <nav class="syllabus" aria-label="${t('Course outline','Программа курса')}"></nav>
     <h1>${tr(current.title)}</h1>
     <div class="quiet between"><span>${kind(current)} · ${current.minutes} ${t('min','мин')}</span>
       <span id="progress"></span></div>
     ${!course.overview?`<details><summary>${t('Course details','Об условиях курса')}</summary>
       ${courseConditions(course)}${stepAccess(course,current)}</details>`:''}
     ${current.summary ? `<p class="step-intro">${tr(current.summary)}</p>` : ''}
-    ${syllabus(course,current)}
+    ${skipped?`<p class="notice" role="status">${t(
+      'This step comes first. Complete it to keep going.',
+      'Вы перешли к первому непройденному шагу. Завершите его, чтобы двигаться дальше.')}</p>`:''}
     ${course.steps.some(s=>versionedExam(course,s) && historicalMark(course,s.id) && !done(course,s)) ?
       `<p class="small" id="earlier-pass">${t('Your earlier pass is saved. Take the new exam to complete this edition.',
         'Прошлый зачёт сохранён. Чтобы завершить эту версию, сдайте новый экзамен.')}</p>`:''}
@@ -1095,11 +1129,11 @@ async function render({languageChange = false} = {}) {
     <div id="course-tools"></div>
     ${!standalone && status.status==='paid'?`<details id="access-tools"><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>
-      ${status.linked?`<p class="small">${t('Recovery email verified.','Почта для восстановления подтверждена.')}</p>`:''}
+      ${course.access==='paid' && status.linked?`<p class="small">${t('Recovery email verified.','Почта для восстановления подтверждена.')}</p>`:''}
       <div class="row">
         ${simple(t('Replace key','Заменить ключ'),'rotate')}
-        ${status.email && !status.linked?simple(t('Add recovery email','Добавить почту для восстановления'),'bindEmail'):''}
-        ${status.linked?simple(t('Unlink email','Отвязать почту'),'unlink'):''}
+        ${course.access==='paid' && status.email && !status.linked?simple(t('Add recovery email','Добавить почту для восстановления'),'bindEmail'):''}
+        ${course.access==='paid' && status.linked?simple(t('Unlink email','Отвязать почту'),'unlink'):''}
       </div></details>`:''}</article>`;
   updateProgress();
   courseTools(course,status,id);

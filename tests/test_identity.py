@@ -344,7 +344,8 @@ def test_EditionBookmarks(tmp_path):
             assert saved == dict(legacy, first_completion=dict(content_version=1, assessment_version=1))
             page.evaluate("localStorage.clear()")
             page.reload()
-            expect(page.locator("#buy")).to_be_visible()
+            expect(page.locator(".current")).to_have_attribute("data-step", "flash")
+            expect(page.locator("#buy")).to_have_count(0)
             assert page.evaluate("data => restoreSnapshot(course, data)", saved)
             assert page.evaluate("snapshot(course)") == saved
             page.goto(server.origin + "/#beacons")
@@ -411,6 +412,8 @@ def test_LegacyCompletion(tmp_path, change, transfer):
             page.evaluate("ids => ids.forEach(id => localStorage.setItem('done-legacy-'+id, '1'))", marks)
 
         page.reload()
+        page.goto(server.origin + "/#legacy/" + step)
+        expect(page.locator(".current")).to_have_attribute("data-step", step)
         expect(page.locator("#check")).to_be_visible()
         assert page.evaluate("complete(course)") == (change in ("same", "exam", "unknown"))
         expected = None if change in ("exam", "unknown") else ORIGINAL

@@ -349,12 +349,13 @@ def BuildCourse(folder, target, quarto):
 
     course = Read(folder / "course.json")
     course.setdefault("completion", "all")
+    course.setdefault("navigation", "sequential")
     course.setdefault("listed", True)
     course.setdefault("topic", {"en": "Practice", "ru": "Практика"})
     course.setdefault("cover", "coast")
     Normalize(course)
     fields = "id access price label title intro steps completion listed topic cover modules aliases"
-    fields += " content_version assessment_version conditions"
+    fields += " content_version assessment_version conditions navigation"
 
     if "open_modules" in course:
         fields += " open_modules"

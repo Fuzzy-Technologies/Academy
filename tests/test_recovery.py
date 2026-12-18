@@ -65,7 +65,7 @@ def test_KeyOnlyAccess(tmp_path, clock):
     clock[0] += 1
     assert second.Send("recover", key=key).status == 200
     assert second.Send(FILE).status == 200
-    assert json.loads(second.Send("load").body) == {"revision": 0}
+    assert second.Send("load").status == 403
     replacement = json.loads(second.Send("rotate").body)["key"]
     assert db.Run(lambda tx: tx.Get("grant:" + invoice))["count"] == 1
     assert Client(path).Send("recover", key=key).status == 403
@@ -115,11 +115,11 @@ def test_RotationPreservesWindow(tmp_path, clock):
     assert Client(path).Send("recover", key=replacement).status == 403
 
 
-def test_CodeFailuresCommit(tmp_path, clock):
+def test_CodeFailuresCommit(tmp_path, clock, paid_navigation):
     """A rejected verification commits only its attempt, never a new credential."""
 
     path = tmp_path / "mail.db"
-    owner, other = Client(path), Client(path)
+    owner, other = Client(path, paid_navigation), Client(path, paid_navigation)
     sent = []
 
     for client in (owner, other):

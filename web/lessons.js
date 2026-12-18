@@ -130,8 +130,12 @@ function archiveNote(s) {
     <div><strong>?</strong>${t('The sensor made no recording. The count is unknown.','Записи нет. Сколько было вспышек, неизвестно.')}</div></div>`;
   if (s.id==='fractions') return `<details class="reveal">
     <summary>${t('Which chart belongs to each light?','Какой маяк показан на графике A, а какой на B?')}</summary>
-    <p>${t('On A the gaps are 2, 8 and 2 seconds. That long pause separates two pairs. On B every gap is 5 seconds.',
-      'На графике A паузы длятся 2, 8 и 2 секунды. Длинная пауза разделяет две пары вспышек. На графике B все три паузы длятся по 5 секунд.')}</p>
+    <p>${t('In these first 10 seconds, each chart shows just one gap between flashes. On A it lasts 2 seconds, on B it lasts 5.',
+      'За первые 10 секунд на каждом графике видна только одна пауза между вспышками. На графике A она длится 2 секунды, на графике B — 5 секунд.')}</p>
+    <p>${t('Compare the full','Сравните')} <a href="${route(course,course.steps[0])}">${t(
+      '20-second charts in the first lesson','графики за все 20 секунд в первом уроке')}</a>${t(
+      '. On A the gaps last 2, 8 and 2 seconds. The long pause separates two pairs of flashes. On B all three gaps last 5 seconds.',
+      '. На графике A паузы длятся 2, 8 и 2 секунды. Длинная пауза разделяет две пары вспышек. На графике B все три паузы длятся по 5 секунд.')}</p>
     ${postcard('A','B')}
     <small>${t('Next you’ll check your calculations in Python. The exam uses new charts.','Дальше вы проверите расчёты на Python. На экзамене будут другие графики.')}</small></details>`;
   return '';

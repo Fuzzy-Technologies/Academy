@@ -139,6 +139,9 @@ def test_PhoneInvestigation(tmp_path):
             expect(page.locator(".light-facts")).to_contain_text("1882")
             page.reload()
             expect(page.locator("#progress")).to_contain_text("1/6")
+            page.locator('[data-step="silence"]').press("Enter")
+            page.locator('[value="0"]').press("Space")
+            page.locator("#check").press("Enter")
             page.locator('[data-step="fractions"]').press("Enter")
 
             for lang in ("ru", "en"):
@@ -155,7 +158,11 @@ def test_PhoneInvestigation(tmp_path):
                       [...document.querySelectorAll('.light-log, .postcard, table, .stamps, .light-labels')]
                         .every(el=>el.scrollWidth <= el.clientWidth+1)""")
 
-                expect(page.locator("#progress")).to_contain_text("1/6")
+                expect(page.locator("#progress")).to_contain_text("2/6")
+                expect(page.locator(".reveal > p").first).to_contain_text("10")
+                expect(page.locator(".reveal > p a")).to_have_attribute("href", "#zero/flash")
+                expect(page.locator(".reveal > p a")).to_contain_text("20")
+                expect(page.locator(".reveal > p").last).to_contain_text("2, 8")
 
             assert page.request.get(server.origin + "/api/zero/files/watch.json").status == 403
             assert not Export(server.app.db)["orders"]
@@ -250,13 +257,13 @@ def test_QuizRevision(tmp_path):
     with Running(tmp_path) as (server, browser):
         page = browser.new_page()
         page.goto(server.origin + "/?lang=ru#zero/beacon")
-        expect(page.locator("#buy")).to_be_visible()
+        expect(page.locator("#check")).to_be_visible()
         before = dict(version=1, course="zero", done=["flash", "silence", "fractions", "beacon", "drift", "watch"],
                       drafts=[["beacon", "# earlier code"]], first_completion=dict(content_version=3, assessment_version=2),
                       exam_version=2)
         assert page.evaluate("data=>restoreSnapshot(course,data)", before)
         page.evaluate("""localStorage.setItem('certificate-work-zero-2',JSON.stringify({work:{silence:'0'}}))""")
-        page.reload()
+        page.goto(server.origin + "/?lang=ru#zero/beacon")
         expect(page.locator("#progress")).to_contain_text("6/6")
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit, #print-certificate")).to_have_count(0)
@@ -282,10 +289,10 @@ def test_EarlierWork(tmp_path):
     with Running(tmp_path) as (server, browser):
         page = browser.new_page()
         page.goto(server.origin + "/?lang=en#zero/watch")
-        expect(page.locator("#buy")).to_be_visible()
+        expect(page.locator("#check")).to_be_visible()
         assert page.evaluate("old=>restoreSnapshot(course,old)", original)
         page.evaluate("sessionStorage.setItem('attempt-zero-watch', JSON.stringify({radio:'9'}))")
-        page.reload()
+        page.goto(server.origin + "/?lang=en#zero/watch")
         expect(page.locator("#progress")).to_contain_text("5/6")
         expect(page.locator("#earlier-pass")).to_be_visible()
         page.click("#buy")
@@ -315,9 +322,9 @@ def test_EarlierWork(tmp_path):
         assert page.evaluate("JSON.parse(sessionStorage.getItem('attempt-zero-watch'))") == {"radio": "9"}
         other = browser.new_page()
         other.goto(server.origin + "/?lang=en#zero/watch")
-        expect(other.locator("#buy")).to_be_visible()
+        expect(other.locator("#check")).to_be_visible()
         assert other.evaluate("data=>restoreSnapshot(course,data)", revised)
-        other.reload()
+        other.goto(server.origin + "/?lang=en#zero/watch")
         expect(other.locator("#progress")).to_contain_text("6/6")
         expect(other.locator("#buy")).to_be_visible()
         expect(other.locator("#exam")).to_have_count(0)

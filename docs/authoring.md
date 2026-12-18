@@ -153,6 +153,21 @@ For longer quiz choices, supply `quiz.labels` as a map from every string in
 `quiz.options` to its `en` and `ru` text. Responses keep the same values in
 both languages. Changing the options requires a new assessment version.
 
+## Lesson order
+
+The optional top-level `navigation` field in `course.json` defaults to
+`"sequential"`. Completed steps stay available for review. The first
+unfinished step is the only new step a learner can start. The outline,
+lesson menus, previous and next links, and bookmarks use the same order.
+Opening a later step takes the learner to the first unfinished one.
+
+Set `"navigation": "free"` to allow jumping between steps in that course.
+This is independent of `access`, `open_modules` and `completion`. For
+example, set free navigation explicitly if learners may start with the
+final exam. The browser applies the order to its local progress, including
+imported marks. Only the service can grant access to paid materials.
+Restoring access on a different device does not import progress.
+
 ## Lighthouse observations
 
 Use a `samples` array for one to eight integer counts between zero and

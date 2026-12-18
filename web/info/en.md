@@ -14,7 +14,9 @@ Your instructor creates the course materials and teaches you through the lessons
 
 ## Continuing on another device
 
-Choose “Restore access” and enter your saved key. If you lose it, open “Access granted” on a device where you still have access and get a new key. To take your completed steps and drafts with you, save an encrypted copy of your progress.
+Choose “Restore access” and enter your saved key. If you lose it, open “Access granted” on a device where you still have access and get a new key. To take your completed steps and drafts with you, choose “Transfer progress” and save a file with a passphrase.
+
+The demo uses key-only access recovery. If you lose the key and all sessions end, you lose access. After clearing browser data, you need both the file and passphrase to recover your progress.
 
 ## Contact the provider
 

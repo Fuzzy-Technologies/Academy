@@ -121,7 +121,8 @@ def Create(port=8000, store=None, dist=DIST, merchant=None):
                          lambda key: (dist / "paid" / key).read_bytes(), server.origin)
 
     if provider.local:
-        Preview(server.app, server.app.db.path.parent)
+        if any(course["access"] == "paid" for course in server.app.courses.values()):
+            Preview(server.app, server.app.db.path.parent)
 
         if (dist / "paid/zero").is_dir() and find_spec("playwright") is not None:
             from .certificates import Certificates, PrinterReady, Supported

@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import expect, sync_playwright
 
-from academy.build import DIST, Read
+from academy.build import DIST, ROOT, Read
 from academy.maintenance import Export, Revoke
 from academy.serve import Create
 from academy.store import SQLite
@@ -81,10 +81,10 @@ def CheckSpacing(page, selector, count):
     return boxes
 
 
-def test_PartialExamSpacing(tmp_path):
+def test_PartialExamSpacing(tmp_path, free_navigation):
     """Pass the exam with both labs outstanding and check the catalog action on its own row."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         for lang in ("ru", "en"):
             page = browser.new_page(reduced_motion="reduce")
             page.goto(server.origin + f"/?lang={lang}#zero")
@@ -129,10 +129,10 @@ def test_PartialExamSpacing(tmp_path):
             page.close()
 
 
-def test_MobileRetryAndRead(tmp_path):
+def test_MobileRetryAndRead(tmp_path, free_navigation):
     """A phone-sized touch browser can answer, retry and download without Python."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
         page.goto(server.origin + "/?lang=ru")
         page.tap("[data-start]")
@@ -276,12 +276,18 @@ def test_UnaidedCourse(tmp_path):
         assert reprint.value.path().read_bytes() == pdf
         other = browser.new_page()
         other.goto(server.origin + "/?lang=en#zero/watch")
-        expect(other.locator("#buy")).to_be_visible()
-        other.click("#have")
+        expect(other.locator(".current")).to_have_attribute("data-step", "flash")
+        expect(other.locator("#buy, #exam")).to_have_count(0)
+        other.click("#recover")
         CheckSpacing(other, "#token, #restore button", 2)
         other.fill("#token", key)
         other.click("#restore button")
-        expect(other.locator("#exam")).to_be_visible()
+        expect(other.locator("#access-tools")).to_be_visible()
+        expect(other.locator("#progress")).to_contain_text("0/6")
+        other.check('[value="2"]')
+        other.click("#check")
+        NextLessons(other)
+        expect(other.locator("#edit")).to_be_visible()
         url = server.origin + "/api/zero/certificate"
         headers = {"Origin": server.origin}
         assert other.request.post(url, headers=headers, data={"lang": "en", "work": {}}).body() == pdf
@@ -440,6 +446,15 @@ def test_VisualMatrix(tmp_path):
                                           ("fractions", "05-fractions", "math"),
                                           ("drift", "06-drift", "#download"),
                                           ("watch", "07-exam", "#exam")):
+                    if step in ("drift", "watch"):
+                        # Show the course as a returning learner on both desktop and read-only phones.
+                        prior = "beacon" if step == "drift" else "drift"
+                        saved = dict(version=1, course="zero", done=[prior], drafts=[])
+                        assert page.evaluate("data => restoreSnapshot(course, data)", saved)
+                        page.reload()
+                        expect(page.locator(".current")).to_have_attribute(
+                            "data-step", "fractions" if step == "drift" else "drift")
+
                     page.click(f'[data-step="{step}"]')
                     expect(page.locator(".current")).to_have_attribute("data-step", step)
                     page.wait_for_selector(ready)
@@ -494,13 +509,13 @@ def test_EffectBoundaries(tmp_path):
         Path(page.video.path()).replace(output / "catalog.webm")
 
 
-def test_EmailAcrossDevices(tmp_path):
+def test_EmailAcrossDevices(tmp_path, paid_navigation):
     """Use a local synthetic mailbox, with no email or code in browser storage."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, paid_navigation) as (server, browser):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
         page.goto(server.origin + "/?lang=ru")
-        expect(page.locator(".demo")).to_have_text("Пожалуйста, не покупайте этот демо-курс.")
+        expect(page.locator(".demo")).to_have_count(0)
         page.click("[data-start]")
         page.click("#begin")
         page.click('[data-step="beacon"]')
@@ -561,7 +576,7 @@ def test_FreeCourseWithoutOrder(tmp_path):
     source, dist = tmp_path / "courses", tmp_path / "site"
     shutil.copytree(ROOT / "courses/zero", source / "open")
     path = source / "open/course.json"
-    Write(path, dict(Read(path), id="open", price="0.00", access="free"))
+    Write(path, dict(Read(path), id="open", navigation="free", price="0.00", access="free"))
     Build(source, dist, runtime=False)
 
     with Running(tmp_path, dist) as (server, browser):
@@ -596,7 +611,7 @@ def test_ExamOnlyCompletion(tmp_path):
     source, dist = tmp_path / "courses", tmp_path / "site"
     shutil.copytree(ROOT / "courses/zero", source / "open")
     path = source / "open/course.json"
-    Write(path, dict(Read(path), id="open", price="0.00", access="free", completion="exam"))
+    Write(path, dict(Read(path), id="open", navigation="free", price="0.00", access="free", completion="exam"))
     Build(source, dist, runtime=False)
 
     with Running(tmp_path, dist) as (server, browser):
@@ -727,21 +742,26 @@ def test_MathOnlyCourse(tmp_path):
         expect(page.locator("#progress")).to_have_text("Курс пройден · 1/1")
         assert not any("/api/" in url or "pyodide" in url or "pulse-" in url for url in calls)
         page.goto(server.origin + "/?lang=ru#zero/beacon")
+        expect(page.locator(".current")).to_have_attribute("data-step", "flash")
+        expect(page.locator("#buy, #edit")).to_have_count(0)
+        page.check('[value="2"]')
+        page.click("#check")
+        NextLessons(page)
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit")).to_have_count(0)
 
 
-def StaticRoot(tmp_path):
+def StaticRoot(tmp_path, source=ROOT / "courses", dist=DIST):
     """Serve the isolated demo as a loopback site without live checkout routes."""
 
     import shutil
 
     from academy.preview import Static
 
-    site = Static(demo=True, dist=tmp_path)
+    site = Static(demo=True, dist=tmp_path, source=source)
     root = tmp_path / "static"
     root.mkdir()
-    shutil.copyfile(DIST / "server.json", root / "server.json")
+    shutil.copyfile(dist / "server.json", root / "server.json")
     site.rename(root / "public")
 
     return root
@@ -881,10 +901,10 @@ def test_StaticCatalogStartupNavigation(tmp_path):
         assert statuses == ["POST"]
 
 
-def test_StaticShopAndTransfer(tmp_path):
+def test_StaticShopAndTransfer(tmp_path, free_source, free_navigation):
     """Use only the isolated static artifact across independent browser profiles."""
 
-    root = StaticRoot(tmp_path)
+    root = StaticRoot(tmp_path, free_source, free_navigation)
     password = "test example only"
     draft = "print('private draft')"
 
@@ -987,10 +1007,10 @@ def test_StaticShopAndTransfer(tmp_path):
         assert not Export(server.app.db)["orders"]
 
 
-def test_EncryptedTransferAfterRecovery(tmp_path):
+def test_EncryptedTransferAfterRecovery(tmp_path, paid_navigation):
     """Require the original grant and prevent an older browser from overwriting newer edits."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, paid_navigation) as (server, browser):
         first = browser.new_page()
         second = browser.new_page()
         password = "only a test phrase"
@@ -1037,7 +1057,7 @@ def test_IndependentLabAndMath(tmp_path):
     source, dist = tmp_path / "courses", tmp_path / "site"
     folder = source / "vectors"
     shutil.copytree(ROOT / "courses/zero", folder)
-    course = dict(Read(folder / "course.json"), id="vectors", access="free", price="0.00")
+    course = dict(Read(folder / "course.json"), id="vectors", navigation="free", access="free", price="0.00")
     course["steps"] = [course["steps"][0], course["steps"][3]]
     Write(folder / "course.json", course)
     book = Read(folder / "beacon.ipynb")
@@ -1232,7 +1252,9 @@ def test_InformationPages(tmp_path):
             expect(page.locator("html")).to_have_attribute("lang", other)
             page.click(".demo-link")
             page.click("#begin")
-            page.click('[data-step="beacon"]')
+            page.check('[value="2"]')
+            page.click("#check")
+            NextLessons(page)
             expect(page.locator(f'#body a[href="/offer-{other}.html"]')).to_be_visible()
             expect(page.locator(f'#body a[href="/refunds-{other}.html"]')).to_be_visible()
             page.close()
@@ -1406,7 +1428,9 @@ def test_CourseOverview(tmp_path):
         page.click("#catalog")
         expect(page.locator("[data-start]")).to_have_attribute("href", "#zero/silence")
         page.click('.article-preview-link[href="#zero"]')
-        page.click(".course-outline [data-step=beacon]")
+        expect(page.locator(".course-outline [data-step=beacon]")).to_have_attribute("aria-disabled", "true")
+        page.click(".course-outline [data-step=flash]")
+        NextLessons(page)
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit")).to_have_count(0)
         assert not Export(server.app.db)["orders"]
@@ -1452,10 +1476,10 @@ def test_CompletedCourseLayout(tmp_path):
         expect(page.locator(".current")).to_have_attribute("data-step", "flash")
 
 
-def test_SelfServiceKeyReplacement(tmp_path):
+def test_SelfServiceKeyReplacement(tmp_path, free_navigation):
     """Recover without a support request, a second purchase or an email address."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         first = browser.new_page(locale="en-US")
         second = browser.new_page(locale="ru-RU")
         first.goto(server.origin + "/?lang=en#zero/beacon")
@@ -1468,14 +1492,15 @@ def test_SelfServiceKeyReplacement(tmp_path):
         first.click("#saved")
         first.click("#recover")
         expect(first.locator("#rotate")).to_be_focused()
-        CheckSpacing(first, "#rotate, #bindEmail", 2)
+        expect(first.locator("#bindEmail, #unlink")).to_have_count(0)
         first.click("#rotate")
         new = first.inner_text("#key")
         assert new != old
         first.click("#saved")
         second.goto(server.origin + "/?lang=ru#zero/beacon")
         second.click("#have")
-        expect(second.locator("#modal")).to_contain_text("Почта не нужна")
+        expect(second.locator("#modal")).to_contain_text("Файл прогресса не заменяет ключ")
+        expect(second.locator("#email, #byEmail")).to_have_count(0)
         second.set_viewport_size({"width": 375, "height": 812})
         CheckSpacing(second, "#token, #restore button", 2)
         second.fill("#token", old)

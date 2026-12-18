@@ -13,6 +13,7 @@ import pyrage
 import pytest
 from test_contract import Client
 
+from academy.api import Progress
 from academy.backup import Assets, Digest, Main, Publish, ReadOnly, Seal, Snapshot, Verify, Versions
 from academy.build import DIST, ROOT
 from academy.cloud import YdbTx
@@ -27,8 +28,10 @@ def Pilot(tmp_path):
     client = Client(db)
     token = client.Buy()
     packet = base64.b64encode(b"\x01" + bytes(60)).decode()
-    assert client.Send("save", revision=0, packet=packet).status == 200
     order, = Export(client.api.db)["orders"]
+    # A legacy packet may predate the local-only demo policy.
+    data = dict(revision=0, packet=packet)
+    assert client.api.db.Run(lambda tx: Progress(tx, order["id"], "save", data)).status == 200
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     identity = pyrage.x25519.Identity.generate()
 

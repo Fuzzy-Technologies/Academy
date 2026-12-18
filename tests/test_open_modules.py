@@ -24,7 +24,7 @@ def Modules(tmp_path, access="paid"):
     course = Read(path)
     modules = ["initial", "advanced"]
     opened = modules if access == "free" else ["initial"]
-    course.update(access=access, modules=modules, open_modules=opened)
+    course.update(access=access, navigation="free", modules=modules, open_modules=opened)
 
     if access == "free":
         course["price"] = "0.00"

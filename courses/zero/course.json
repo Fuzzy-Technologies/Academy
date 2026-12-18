@@ -7,6 +7,7 @@
     "ru": "Python"
   },
   "completion": "all",
+  "navigation": "sequential",
   "price": "10.00",
   "title": {
     "en": "The Lighthouse Mix-Up",

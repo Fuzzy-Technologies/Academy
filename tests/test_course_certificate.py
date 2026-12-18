@@ -14,10 +14,10 @@ from academy.completion_view import DEMO_TEMPLATE, Paper
 WORK = dict(flash="2", silence="0", fractions="0.5", beacon=[0.5, 1], drift=[0.5, 0.5])
 
 
-def test_RequireAllSteps(tmp_path):
+def test_RequireAllSteps(tmp_path, free_navigation):
     """Reject incomplete evidence, a 3/4 exam and answers sent for a different order."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = browser.new_page(viewport={"width": 360, "height": 800})
         page.goto(server.origin + "/?lang=en#zero/watch")
         url = server.origin + "/api/zero/certificate"

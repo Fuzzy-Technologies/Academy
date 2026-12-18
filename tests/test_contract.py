@@ -359,7 +359,7 @@ def test_ThreePublicationModes(tmp_path):
         assert Read(dist / "public/catalog.json")[0]["access"] == "demo"
 
 
-def test_OptionalRecovery(tmp_path, monkeypatch):
+def test_OptionalRecovery(tmp_path, monkeypatch, paid_navigation):
     """Check possession, rate limiting, one-time use, unlink, restore and revocation."""
 
     from academy import recovery
@@ -373,7 +373,7 @@ def test_OptionalRecovery(tmp_path, monkeypatch):
     def Device(database=path):
         """Share a synthetic mailbox while keeping sessions separate."""
 
-        client = Client(database)
+        client = Client(database, paid_navigation)
         client.api.recovery = Recovery(b"z" * 32)
         client.api.deliver = sent.append
 
@@ -609,7 +609,7 @@ def test_NoChartInPrivateLesson(tmp_path):
     assert not (dist / "paid/zero/silence.svg").exists()
 
 
-def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
+def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch, paid_navigation):
     """Check grant isolation, malformed payloads, stale writes and the offline admin view."""
 
     import sys
@@ -617,7 +617,7 @@ def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
     from academy import admin
 
     path = tmp_path / "test.db"
-    client = Client(path)
+    client = Client(path, paid_navigation)
     packet = base64.b64encode(b"\x01" + b"x"*72).decode()
     assert client.Send("load").status == 403
     assert client.Send("save", revision=0, packet=packet).status == 403
@@ -631,7 +631,7 @@ def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
     assert json.loads(client.Send("save", revision=0, packet=packet).body) == {"revision": 1}
     assert json.loads(client.Send("save", revision=0, packet=packet).body) == {"conflict": True}
     assert json.loads(client.Send("load").body) == dict(revision=1, packet=packet)
-    other = Client(path)
+    other = Client(path, paid_navigation)
     other.Buy()
     assert json.loads(other.Send("load").body) == {"revision": 0}
     assert packet not in json.dumps(Export(client.api.db))

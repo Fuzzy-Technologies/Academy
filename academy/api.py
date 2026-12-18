@@ -212,6 +212,9 @@ class Academy:
 
                 raise Refused
 
+            if self.courses[slug]["access"] == "demo" and action in ("mail", "verify", "unlink", "save", "load"):
+                raise Refused
+
             if action == "mail" and not (deliver or self.deliver):
                 raise Refused
 
@@ -313,8 +316,10 @@ class Academy:
                 and order["amount"] != self.courses[slug]["price"]):
             state = "locked"
 
-        if action in ("mail", "verify") and self.recovery:
-            result = self.recovery.Challenge(tx, slug, self.merchant.Mode(), order, payload, action == "verify")
+        recovery = self.recovery if self.courses[slug]["access"] == "paid" else None
+
+        if action in ("mail", "verify") and recovery:
+            result = recovery.Challenge(tx, slug, self.merchant.Mode(), order, payload, action == "verify")
 
             if action == "mail":
                 return result
@@ -375,9 +380,9 @@ class Academy:
             return Json(accepted=True)
 
         if action == "status" and (not order or state != "paid" or "hash" in order):
-            return Json(status=state, simulator=self.merchant.local, email=bool(self.recovery),
-                        preview=bool(self.recovery and self.recovery.preview),
-                        linked=bool(order and order.get("email_tag")))
+            return Json(status=state, simulator=self.merchant.local, email=bool(recovery),
+                        preview=bool(recovery and recovery.preview),
+                        linked=bool(recovery and order and order.get("email_tag")))
 
         if not order or state != "paid":
             raise Refused
@@ -409,8 +414,8 @@ class Academy:
             tx.Put("r:" + order["hash"], order["id"])
             tx.Put("o:" + order["id"], order)
 
-            return Json(status="paid", key=token, email=bool(self.recovery),
-                        preview=bool(self.recovery and self.recovery.preview), linked=bool(order.get("email_tag")))
+            return Json(status="paid", key=token, email=bool(recovery),
+                        preview=bool(recovery and recovery.preview), linked=bool(recovery and order.get("email_tag")))
 
         if action == "files" or (action == "exam" and isinstance(payload.get("step"), str)
                                  and payload["step"] in self.exams[slug]):

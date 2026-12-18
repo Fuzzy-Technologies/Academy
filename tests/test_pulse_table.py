@@ -30,10 +30,10 @@ def test_ObservationLimits(tmp_path):
         assert not list((destination / "public").iterdir())
 
 
-def test_ObservationTable(tmp_path):
+def test_ObservationTable(tmp_path, free_navigation):
     """Keep the zero interval and the quiz available even when the local image fails."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         for width, lang in ((320, "ru"), (1366, "en")):
             page = browser.new_page(viewport={"width": width, "height": 810}, reduced_motion="reduce")
             requests = []
