@@ -20,6 +20,20 @@ every access change. Never execute submitted code on the server. Keep
 original notebooks, solutions, keys and hidden checks out of student files.
 Do not commit generated outputs, live credentials, exports or Terraform state.
 
+## Commit identity
+
+For new commits in local and web Codex tasks, use the contributor's authorized
+Git name and email. A profile display name or a runner default can differ.
+For work explicitly authorized under the identity of `@Tim55667757`, read the
+canonical pair from the original Academy commit with
+`git show -s --no-mailmap --format='%an <%ae>' f0fc1d41cc146f7f1b80fb6ab29853c92b643024`.
+This reference applies only to that contributor. Preserve others' authorship.
+
+Check `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` before
+committing. Scope corrections to the checkout or the commit command. Check
+`git show -s --no-mailmap --format='%an <%ae> | %cn <%ce>' HEAD` before pushing.
+If the identity cannot be verified, ask the contributor privately.
+
 ## Branches and releases
 
 - Start feature/* from develop. Submit to develop, resolve review threads,
