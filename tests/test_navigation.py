@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import shutil
 
 import pytest
@@ -185,3 +186,63 @@ def test_SequentialTransfer(tmp_path):
         expect(second.locator("#access-tools")).to_be_visible()
         assert len(Export(server.app.db)["orders"]) == 1
         assert not (tmp_path / "latest-code.txt").exists()
+
+
+@pytest.mark.windows_acceptance
+def test_ResumePartialLab(tmp_path):
+    """Keep a passed lab with earlier gaps, then open the second lab without repeating the first."""
+
+    with Running(tmp_path) as (server, browser):
+        context = browser.new_context(reduced_motion="reduce")
+        page = context.new_page()
+        home = server.origin + "/?lang=ru#zero/"
+        page.goto(home + "flash")
+        expect(page.locator("#check")).to_be_visible()
+        saved = dict(version=1, course="zero", done=["beacon"], drafts=[])
+        assert page.evaluate("data=>restoreSnapshot(course,data)", saved)
+        page.goto(home + "beacon")
+        page.click("#buy")
+        page.click("#pay")
+        page.click("#saved")
+        solution = page.input_value("#edit").replace("return sum(values)", "return sum(values) / len(values)")
+        page.fill("#edit", solution)
+        page.click("#run")
+        expect(page.locator("#output .ok")).to_contain_text("Обе проверки", timeout=30000)
+        expect(page.locator("#progress")).to_contain_text("1/6")
+        expect(page.locator("#output")).not_to_contain_text("Переходите к следующему шагу")
+        forward = page.locator("#lesson-nav .article-navigation__link--next")
+        expect(forward).to_have_attribute("href", "#zero/flash")
+        expect(forward).to_contain_text("Пропущенный шаг")
+        expect(page.locator("#lesson-nav [href='#zero/flash']")).to_have_count(1)
+        expect(page.locator(".syllabus [data-step=drift]")).to_have_attribute("aria-disabled", "true")
+        sibling = context.new_page()
+        sibling.goto(home + "drift")
+        expect(sibling.locator(".current")).to_have_attribute("data-step", "flash")
+        sibling.close()
+        page.click("#en")
+        expect(forward).to_contain_text("Missed step")
+        expect(page.locator("#edit")).to_have_value(solution)
+        page.click("#ru")
+        other = context.new_page()
+        other.goto(home + "beacon")
+        expect(other.locator("#edit")).to_have_value(solution)
+        forward.press("Enter")
+        expect(page.locator(".current")).to_have_attribute("data-step", "flash")
+
+        for step, answer, following in (("flash", "2", "silence"), ("silence", "0", "fractions"),
+                                        ("fractions", "0.5", "drift")):
+            expect(page.locator(".current")).to_have_attribute("data-step", step)
+            page.check(f'[value="{answer}"]')
+            page.click("#check")
+            expect(forward).to_have_attribute("href", "#zero/" + following)
+            expect(other.locator(".article-navigation__link--next")).to_have_attribute("href", "#zero/" + following)
+            forward.press("Enter")
+
+        expect(page.locator(".current")).to_have_attribute("data-step", "drift")
+        expect(page.locator("#progress")).to_contain_text("4/6")
+        expect(page.locator("#edit")).to_have_value(re.compile(r"// len"))
+        expect(other.locator(".syllabus [data-step=drift]")).to_have_attribute("href", "#zero/drift")
+        expect(other.locator("#progress")).to_contain_text("4/6")
+        expect(other.locator("#edit")).to_have_value(solution)
+        expect(other.locator("#lesson-nav")).not_to_contain_text("Пропущенный шаг")
+        assert len(Export(server.app.db)["orders"]) == 1

@@ -447,20 +447,32 @@ function lessonNavigation(c,s) {
   const nav = $('#lesson-nav');
   nav.hidden = preview && !openStep(c,s);
   if (nav.hidden) return;
-  const previous = c.steps.slice(0,index).reverse().find(item=>canVisit(c,item));
-  const next = c.steps.slice(index+1).find(item=>!preview || openStep(c,item));
+  // An older file can contain a passed lab with earlier steps still missing.
+  // Keep that pass and point to the first gap, even if it is behind this step.
+  const adjacent = c.steps.slice(index+1).find(item=>!preview || openStep(c,item));
+  const pending = c.navigation==='free' ? null : firstPending(c);
+  const resume = pending && done(c,s) && canVisit(c,pending) && pending!==adjacent;
+  const missed = resume && c.steps.indexOf(pending)<index;
+  const next = resume ? pending : adjacent;
+  const previous = c.steps.slice(0,index).reverse().find(item=>item!==next && canVisit(c,item));
   const home = c.overview ? courseHome(c) : '#catalog';
   const homeTitle = c.overview ? t('Course outline','Программа курса') : t('All courses','Все курсы');
   const item = (step,forward) => {
     const locked = step && !canVisit(c,step);
     const title = step ? tr(step.title) : homeTitle;
-    const label = forward ? t('Next →','Далее →') : t('← Back','← Назад');
+    const label = !forward ? t('← Back','← Назад') :
+      missed ? t('Missed step →','Пропущенный шаг →') :
+      resume ? t('Continue course →','Продолжить курс →') : t('Next →','Далее →');
     const target = step ? stepTarget(c,step) : `href="${home}"`;
     return `<a class="article-navigation__link${forward?' article-navigation__link--next':''}" ${target}>
       <span class="article-navigation__label">${label}</span><span>${title}</span>
       ${locked?`<small>${t('Complete this step first','Сначала пройдите шаг')} · ${tr(firstPending(c).title)}</small>`:''}</a>`;
   };
-  nav.innerHTML = item(previous,false)+item(next,true);
+  const hint = missed ? t(
+    'This step counts toward your progress. Complete the earlier steps you missed to unlock new ones.',
+    'Этот шаг уже зачтён. Чтобы открыть следующие, пройдите пропущенные шаги.') :
+    resume ? t('You have already completed the steps in between.','Промежуточные шаги вы уже прошли.') : '';
+  nav.innerHTML = (hint ? `<p class="small">${hint}</p>` : '')+item(previous,false)+item(next,true);
   if (preview && !next) nav.insertAdjacentHTML('beforeend',`<p class="small">${previewNote()}</p>`);
 }
 function lesson(s,data,image) {
@@ -791,7 +803,7 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
         if (!done(course,s) || hasCertificate(course)) mark(s,result.results);
         const note = complete(course) ? completionTitle() : spec.examples.length!==2 ?
           t('All checks passed.','Все проверки пройдены.') :
-          t('Both checks passed. Continue to the next step.','Обе проверки пройдены. Переходите к следующему шагу.');
+          t('Both checks passed. This lab is complete.','Обе проверки пройдены. Практикум зачтён.');
         feedback('passed',note,result.output);
       } else {
         const detail = result.failed ? `[${result.failed}] → ${result.actual}.` : result.error;
@@ -1092,6 +1104,12 @@ async function render({languageChange = false} = {}) {
 }
 addEventListener('unhandledrejection', () => {
   loadError(t('Could not load this step. Check your connection and reload.','Шаг не загрузился. Проверьте соединение и обновите страницу.'));
+});
+// Progress in another tab can change the next available step while the editor is open.
+addEventListener('storage',event => {
+  if (!current || !$('#progress') || event.storageArea!==academyStorage) return;
+  if (event.key===null || event.key==='exam-version-'+course.id ||
+      course.steps.some(s=>event.key===`done-${course.id}-${s.id}`)) updateProgress();
 });
 addEventListener('hashchange',render);
 render();
