@@ -835,6 +835,51 @@ function courseMetadata(selected,step,returning) {
     document.head.append(link);
   }
 }
+function practiceHelp(c,step,status) {
+  const unavailable = !step.text && c.access!=='free' && !c.open_modules?.includes(step.module) &&
+    status.status!=='paid';
+  const category = unavailable ? 'access' : step.kind;
+  const advice = {
+    lesson:t('Choose one answer and check it. Read the hint below the question, then change your answer and try again.',
+      'Выберите ответ и проверьте его. Прочитайте подсказку под вопросом и попробуйте ответить ещё раз.'),
+    lab:t('If Python stops, save your work with the notebook download. Run it on a computer. Editing during a check cancels that run.',
+      'Если Python остановился, скачайте ноутбук с вашим кодом. Запустите его на компьютере. Изменение кода прерывает проверку.'),
+    exam:t('Use the review links under your score. Return to this step to try again. Your other completed steps stay marked.',
+      'Откройте ссылки под результатом для повторения. Вернитесь к этому шагу для пересдачи. Пройденные шаги сохранятся.'),
+    access:status.status==='disabled' ?
+      t('Checkout is disabled. Choose a free lesson in the course outline.',
+        'Оплата отключена. Выберите открытый урок в программе курса.') :
+      t('If you already paid, check the existing order or restore access with your saved key. Do not place a second order.',
+        'Если уже оплатили, проверьте текущий заказ или восстановите доступ по сохранённому ключу. Не создавайте второй заказ.')
+  };
+  const report = document.documentElement.hasAttribute('data-practice-reports') &&
+    c.id==='zero' && c.access==='demo';
+  const help = $('#practice-help');
+  help.innerHTML = `<summary>${t('Help with this step','Помощь на этом шаге')}</summary><p>${advice[category]}</p>
+    ${category==='access' && !$('#recover').hidden ? simple(t('Use my key','Ввести ключ'),'help-key'):''}
+    ${report ? `<p class="small">${t('Still stuck? Only the demo course, revision, step and issue type go to this local counter.',
+      'Не помогло? Локальный счётчик получит только демо-курс, версию, шаг и тип проблемы.')}</p>
+      ${simple(t('Report this problem','Сообщить о проблеме'),'report-step')}<p role="status"></p>`:''}`;
+  if ($('#help-key')) $('#help-key').onclick = () => $('#recover').click();
+  if (!report) return;
+  const button = $('#report-step');
+  const outcome = help.querySelector('[role=status]');
+  button.onclick = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const result = await fetch('/api/practice-feedback',{
+        method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({course:c.id,revision:c.content_version,step:step.id,category})
+      });
+      if (result.status!==202) throw Error();
+      outcome.textContent = t('Problem recorded locally.','Проблема отмечена локально.');
+    } catch {
+      outcome.textContent = t('Report unavailable. You can continue learning.','Сообщение недоступно. Можно продолжать обучение.');
+    }
+  };
+}
 function loadError(text) {
   main.innerHTML = notice(text)+simple(t('Reload','Обновить'),'reload');
   $('#reload').onclick = () => location.reload();
@@ -970,6 +1015,7 @@ async function render({languageChange = false} = {}) {
       ${courseConditions(course)}${stepAccess(course,current)}</details>`:''}
     ${syllabus(course,current)}
     <div id="body"></div>
+    <details id="practice-help"></details>
     <div id="course-tools"></div>
     ${!standalone && status.status==='paid'?`<details id="access-tools"><summary>${t('Access granted','Доступ открыт')}</summary>
       <p class="small">${t('Replacing the key invalidates the previous one.','После замены старый ключ перестанет работать.')}</p>
@@ -980,6 +1026,7 @@ async function render({languageChange = false} = {}) {
         ${status.linked?simple(t('Unlink email','Отвязать почту'),'unlink'):''}
       </div></details>`:''}</article>`;
   updateProgress();
+  practiceHelp(course,current,status);
   courseTools(course,status,id);
   purchaseAction($('#rotate'),id,async () => {
     const original = purchaseView;
