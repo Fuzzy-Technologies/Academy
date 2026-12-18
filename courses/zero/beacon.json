@@ -19,12 +19,12 @@
     }
   ],
   "hint": {
-    "en": "Your function must return the mean for any non-empty list. Use sum(values) for the total and len(values) for the count. Divide with / to preserve fractions.",
-    "ru": "Функция должна вернуть среднее для любого непустого списка. sum(values) даёт сумму, len(values) — количество. Делите через /, чтобы сохранить дробную часть."
+    "en": "The call sum(values) adds up the flashes across all intervals. Divide the total by the number of intervals, given by len(values).",
+    "ru": "Сейчас sum(values) складывает вспышки за все интервалы. Разделите сумму на количество интервалов. Его вернёт len(values)."
   },
   "function": "Average",
   "display": {
     "en": "A · flashes per 2.5 s window",
-    "ru": "A · вспышки за окно в 2,5 с"
+    "ru": "A · вспышки за 2,5 с"
   }
 }

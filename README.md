@@ -13,13 +13,10 @@ are previews. No real courses are being produced or sold during this stage.
 
 ![A tower and a lightvessel at dusk](web/lumen.svg)
 
-Restore the labels on two synthetic night logs. Equal averages conceal
-different rhythms. Compare exact times, repair two Python functions and
-identify a lightvessel on fresh data. Allow about 15 minutes for independent
-work. Try the phone reveal in the third lesson or finish all six steps
-including both labs and a 4/4 exam.
-
-[Presenter card](docs/lighthouse.md) · [Шпаргалка ведущего](docs/lighthouse-ru.md)
+Two lights flash four times in twenty seconds. Find out how sailors tell
+them apart by comparing the pauses between flashes. Use Python to check
+your averages, then identify the lights on two new charts. Allow about
+15 minutes for all six steps.
 
 Use Python 3.13 or later. The first build downloads pinned, checksum-verified
 copies of the browser runtime, math and Markdown libraries, and fonts.
@@ -127,7 +124,15 @@ for up to 14 days. Fork runs omit this artifact. The video visits the catalog, o
 See the [author guide](docs/authoring.md), [operations](docs/operations.md)
 and [Russian quick start](docs/ru.md). No student or payment data is needed in CI.
 
-## Synthetic completion demo
+## Local demo certificate
+
+Install `playwright==1.56.0` and run `python -m playwright install chromium --only-shell`
+before starting the local simulator. Complete all three quizzes, both Python labs and
+the exam (4/4). Download the demo certificate from the result or the course overview.
+It uses the course language at completion. The simulator retains the print inputs
+and checksum only. Verification runs on the original local port.
+
+## Separate assessment experiment
 
 Follow the [local PDF walkthrough](docs/completion-document.md) to issue,
 download, verify, replace and revoke a Course 0 sample in the language of

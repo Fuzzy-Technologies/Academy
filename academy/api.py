@@ -147,6 +147,7 @@ class Academy:
         self.recovery = recovery
         self.deliver = deliver
         self.authorize_order = authorize_order
+        self.certificates = None
 
     def Handle(self, method, path, headers, raw=b"", deliver=None):
         """Accept form posts only for notifications, never for a browser session."""
@@ -233,7 +234,15 @@ class Academy:
                 step = payload["step"]
                 exam = json.loads(self.Material(slug, step + ".json").body)
 
-                return self.Assess(slug, step, exam, payload.get("answers"))
+                result = self.Assess(slug, step, exam, payload.get("answers"))
+
+                if self.certificates and slug == "zero" and step == "watch" and json.loads(result.body)["passed"]:
+                    self.certificates.Pass(reply)
+
+                return result
+
+            if action == "certificate" and self.certificates and slug == "zero":
+                return self.certificates.Download(reply, payload)
 
             return reply
 
@@ -372,6 +381,12 @@ class Academy:
 
         if not order or state != "paid":
             raise Refused
+
+        final = action == "exam" and payload.get("step") == "watch" and "watch" in self.exams[slug]
+
+        if self.certificates and slug == "zero" and (action == "certificate" or final):
+            # This private binding never crosses the HTTP boundary.
+            return Digest("demo-certificate:" + order["id"])
 
         if action in ("save", "load"):
             return Progress(tx, order["id"], action, payload)

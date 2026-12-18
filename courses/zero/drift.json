@@ -22,12 +22,12 @@
     }
   ],
   "hint": {
-    "en": "// rounds down, so 2 // 4 loses the fraction. Use / and count all four windows.",
-    "ru": "Оператор // округляет вниз, поэтому 2 // 4 даёт ноль. Используйте / и учтите все четыре окна."
+    "en": "The // operator rounds down, so 2 // 4 gives 0. Replace // with / and run the code again.",
+    "ru": "Оператор // округляет результат деления вниз. Поэтому 2 // 4 даёт 0. Замените // на / и запустите код ещё раз."
   },
   "function": "Average",
   "display": {
     "en": "B · flashes per 2.5 s window",
-    "ru": "B · вспышки за окно в 2,5 с"
+    "ru": "B · вспышки за 2,5 с"
   }
 }

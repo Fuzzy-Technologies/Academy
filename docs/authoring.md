@@ -112,8 +112,15 @@ earlier downloads. Use a new product ID for a different product.
 
 Every new source manifest requires `conditions`. Provide nonempty Russian
 and US English text for `goal`, `audience` and `prerequisites`. Set
-`document` to `"none"`. The local completion sample does not authorize
-issuing a document to a learner. Other document policies fail the build.
+`document` to `"none"`. The manifest makes no promise of hosted issuance.
+Other document policies fail the build. Only the local Course 0 simulator
+advertises its demo certificate through a response header on `/catalog.json`.
+The server checks the current order, three open answers, numeric results
+from both browser labs and the server-graded exam. It accepts no code.
+These checks exercise the demo flow and cannot prove authorship.
+Imported marks alone never qualify. Earlier learners can repeat missing
+checks without losing their marks or drafts. An existing issued certificate
+can be reprinted after restoring the same access and progress.
 Use the reviewed example in `courses/zero/course.json`. Earlier published
 baselines without these fields still work for upgrade checks.
 
@@ -152,7 +159,7 @@ timestamps, up to 12 each). The plot and keyboard-accessible table share
 half-open intervals. Use `timeline` in the exam JSON to keep new times
 with the prompts. The publisher draws the diagram and separates grading keys.
 
-[Course 0](lighthouse.md) keeps the original routes, grants, marks and
+Course 0 keeps the original routes, grants, marks and
 drafts. Its second edition tracks the new exam pass separately, preserves
 the first completion record and offers a one-line output update for old
 lab drafts. Pass the previous trusted manifest to retain original requirements

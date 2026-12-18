@@ -68,7 +68,7 @@ class Submission:
 
 
 LAB_TOLERANCE = Fraction(1, 1_000_000)
-LIGHTHOUSE = Policy("zero", 2, 2, 1, 80, (
+LIGHTHOUSE = Policy("zero", 3, 2, 1, 80, (
     Requirement("basics", 50, 20, 3),
     Requirement("signals", 50, 20, 3),
     Requirement("beacon", 100, 15, 3),
@@ -78,9 +78,9 @@ LIGHTHOUSE = Policy("zero", 2, 2, 1, 80, (
 TARGETS = {
     "basics": ("module", "Basics", "Основы"),
     "signals": ("module", "Signals", "Сигналы"),
-    "beacon": ("lab", "Check the total", "Проверка суммы"),
+    "beacon": ("lab", "Sum and mean in Python", "Сумма и среднее в Python"),
     "drift": ("lab", "The lost fraction", "Куда делась дробь?"),
-    "watch": ("final", "Opening night", "До открытия"),
+    "watch": ("final", "Which light is which?", "Какой маяк на графике?"),
 }
 
 

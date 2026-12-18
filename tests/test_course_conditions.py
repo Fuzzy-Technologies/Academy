@@ -56,7 +56,9 @@ def test_CourseLinks(tmp_path):
             page.on("request", lambda request: requests.append(request.url))
             page.goto(server.origin + "/?lang=ru#zero")
             expect(page.locator("html")).to_have_attribute("lang", "ru")
-            expect(page.locator(".course-conditions")).to_contain_text("документ не выдаётся")
+            expect(page.locator(".course-conditions dt").last).to_have_text("Сертификат")
+            expect(page.locator(".course-conditions dd").last).to_contain_text("4 из 4")
+            expect(page.locator(".course-conditions dd").last).to_contain_text("PDF с пометкой «Демо-курс»")
             expect(page.locator(".step-access.open")).to_have_count(3)
             expect(page.locator(".step-access:not(.open)")).to_have_count(3)
 

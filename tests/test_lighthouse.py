@@ -38,7 +38,7 @@ def test_LightTimes():
     course = Read(ROOT / "courses/zero/course.json")
     steps = {step["id"]: step for step in course["steps"]}
     assert list(steps) == ["flash", "silence", "fractions", "beacon", "drift", "watch"]
-    assert (course["id"], course["content_version"], course["assessment_version"]) == ("zero", 2, 2)
+    assert (course["id"], course["content_version"], course["assessment_version"]) == ("zero", 3, 2)
     assert (course["access"], course["price"], course["completion"]) == ("demo", "10.00", "all")
     assert sum(step["minutes"] for step in steps.values()) == 15
     logs = {"A": [1, 3, 11, 13], "B": [1, 6, 11, 16]}
@@ -121,7 +121,11 @@ def test_PhoneInvestigation(tmp_path):
             expect(page.locator("#feedback")).to_contain_text("Разделите")
             page.locator('[value="2"]').press("Space")
             page.locator("#check").press("Enter")
-            page.locator(".light-facts summary").press("Enter")
+            page.locator(".light-facts > summary").press("Enter")
+            expect(page.locator(".light-cards strong")).to_have_text(["Эддистон · Fl (2) 10s", "Гринвич · Fl 5s"])
+            expect(page.locator(".light-facts")).to_contain_text("время между вспышками")
+            page.locator(".light-facts details summary").press("Enter")
+            expect(page.locator(".light-facts a")).to_have_count(4)
             expect(page.locator(".light-facts")).to_contain_text("1882")
             page.reload()
             expect(page.locator("#progress")).to_contain_text("1/6")
@@ -133,7 +137,7 @@ def test_PhoneInvestigation(tmp_path):
                 page.locator(".reveal summary").press("Space")
                 expect(page.locator(".postcard")).to_be_visible()
                 expect(page.locator(".pulse-table td")).to_have_text(list("11001010"))
-                expect(page.locator(".light-labels b").last).to_have_text("B · Greenwich")
+                expect(page.locator(".light-labels b").last).to_have_text("B · Гринвич" if lang == "ru" else "B · Greenwich")
 
                 for _ in range(2):
                     page.click("#theme")

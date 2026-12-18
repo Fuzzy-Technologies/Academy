@@ -46,7 +46,7 @@ def test_ObservationTable(tmp_path):
             expect(table.get_by_role("table")).to_have_count(0)
             summary.focus()
             page.keyboard.press("Enter")
-            name = "Вспышки по окнам" if lang == "ru" else "Flashes per window"
+            name = "Число вспышек по интервалам" if lang == "ru" else "Flashes per interval"
             expect(table.get_by_role("table", name=name)).to_be_visible()
             expect(table.get_by_role("rowheader")).to_have_text(["A"])
             expect(table.get_by_role("cell")).to_have_text(["2", "0", "2", "0"])

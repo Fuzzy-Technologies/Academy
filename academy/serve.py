@@ -5,6 +5,7 @@ import os
 import secrets
 from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.util import find_spec
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -45,6 +46,10 @@ class Handler(BaseHTTPRequestHandler):
                 length = max(0, min(16385, int(headers.get("content-length", 0))))
                 reply = self.server.app.Handle(self.command, path, headers, self.rfile.read(length))
 
+            elif (self.command == "GET" and path.startswith("/verify/") and self.server.app.certificates
+                  and self.headers.get_all("Host") == [self.server.origin.removeprefix("http://")]):
+                reply = self.server.app.certificates.Status(self.path)
+
             elif path in ("/success", "/fail"):
                 reply = Reply(b"", status=303, headers={"Location": "/#" + path[1:]})
 
@@ -65,7 +70,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "public, max-age=86400" if path.startswith("/py-") else "no-store")
 
-        if path != "/runner.html":
+        if path == "/catalog.json" and self.server.app.certificates:
+            self.send_header("X-Academy-Demo-Certificate", "zero")
+
+        if path != "/runner.html" and "Content-Security-Policy" not in reply.headers:
             self.send_header("Content-Security-Policy", CSP)
 
         for key, value in reply.headers.items():
@@ -114,6 +122,12 @@ def Create(port=8000, store=None, dist=DIST, merchant=None):
 
     if provider.local:
         Preview(server.app, server.app.db.path.parent)
+
+        if (dist / "paid/zero").is_dir() and find_spec("playwright") is not None:
+            from .certificates import Certificates, PrinterReady, Supported
+
+            if Supported(server.app.courses.get("zero", {})) and PrinterReady():
+                server.app.certificates = Certificates(server.app)
 
     return server
 

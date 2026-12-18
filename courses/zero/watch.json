@@ -25,8 +25,8 @@
       "answer": "zero",
       "review": "silence",
       "text": {
-        "en": "Working sensor, no flashes. What do you log?",
-        "ru": "Датчик работал, вспышек нет. Что записать?"
+        "en": "The sensor was working throughout an interval and detected no flashes. What do you enter in the table?",
+        "ru": "Датчик работал весь интервал и не зарегистрировал ни одной вспышки. Что указать в таблице?"
       },
       "options": {
         "missing": {
@@ -49,8 +49,8 @@
       "answer": "2",
       "review": "beacon",
       "text": {
-        "en": "Mean flashes per 10 seconds on X?",
-        "ru": "Сколько в среднем вспышек за 10 секунд на X?"
+        "en": "How many flashes per ten seconds does X average?",
+        "ru": "Сколько вспышек в среднем приходится на 10 секунд в записи X?"
       }
     },
     {
@@ -59,8 +59,8 @@
       "answer": "0.5",
       "review": "fractions",
       "text": {
-        "en": "Mean flashes per 2.5 seconds on Y?",
-        "ru": "Сколько в среднем вспышек за 2,5 секунды на Y?"
+        "en": "How many flashes per 2.5 seconds does Y average?",
+        "ru": "Сколько вспышек в среднем приходится на 2,5 секунды в записи Y?"
       }
     },
     {
@@ -69,8 +69,8 @@
       "answer": "x",
       "review": "flash",
       "text": {
-        "en": "Which strip belongs to the Greenwich lightvessel?",
-        "ru": "Где плавучий маяк Greenwich?"
+        "en": "Which chart shows the flashes from the Greenwich lightvessel?",
+        "ru": "На каком графике показаны вспышки плавучего маяка «Гринвич»?"
       },
       "options": {
         "x": {
@@ -82,8 +82,8 @@
           "ru": "Y"
         },
         "both": {
-          "en": "Both",
-          "ru": "Обе ленты"
+          "en": "Both charts",
+          "ru": "На обоих графиках"
         }
       }
     }

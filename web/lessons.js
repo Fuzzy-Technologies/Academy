@@ -54,16 +54,16 @@ function lightLog(data,image,compact=false) {
     `<th scope="col">${number(i*width)}–${number((i+1)*width)}</th>`).join('');
   const body = rows.map(([key,v])=>`<tr><th scope="row">${escapeText(key)}</th>${
     bins(v,seconds,width).map(n=>`<td>${n}</td>`).join('')}</tr>`).join('');
-  const caption = t('Flashes per window in seconds · left edge included, right edge excluded',
-    'Вспышки по окнам в секундах · левая граница входит, правая нет');
-  const label = t('Illustrative times, in seconds','Учебные отметки времени в секундах');
+  const caption = t('Flashes per interval. A flash on a boundary counts toward the next interval.',
+    'Число вспышек по интервалам. Вспышку на границе относим к следующему интервалу.');
+  const label = t('Flash times in seconds for the example below','Моменты вспышек в секундах для учебного примера');
   const chart = `<img src="${escapeText(image)}" alt="${label}">`;
   return `<div class="light-log">
-    <div class="log-strip"><span>LUMEN / ${t('Log','Журнал')}</span><span>${t('Model','Модель')} · [0, ${seconds}) ${unit}</span></div>
+    <div class="log-strip"><span>${t('Flash times','Время вспышек')}</span><span>${t('Example','Пример')} · 0–${seconds} ${unit}</span></div>
     ${compact?chart:`<button class="article-lightbox-trigger" type="button" aria-label="${t('Enlarge','Увеличить')}">${chart}</button>`}
     <div class="stamps">${stamps}</div>
     <details class="pulse-table"${width===2.5?' open':''}>
-      <summary>${t('Flashes by window','Вспышки по окнам')} · ${number(width)} ${unit}</summary>
+      <summary>${t('Counts by interval','Число вспышек по интервалам')} · ${number(width)} ${unit}</summary>
       <table><caption>${caption}</caption>
         <thead><tr><th scope="col">${t('Log','№')}</th>${head}</tr></thead><tbody>${body}</tbody></table>
     </details></div>`;
@@ -73,46 +73,56 @@ function lightFacts(open=false) {
   const ref = (slug,body)=>`<a href="https://www.trinityhouse.co.uk/${slug}" target="_blank" rel="noopener noreferrer">${body} ↗</a>`;
   const light = 'lighthouses-and-lightvessels/';
   const cards = `<div class="light-cards">
-    <div><strong>${t('Eddystone','Эддистон')} · Fl (2) 10s</strong>
-      ${t('Two flashes per 10-second cycle.','Пара вспышек за цикл в 10 секунд.')}</div>
-    <div><strong>Greenwich · Fl 5s</strong>
-      ${t('One flash every 5 seconds.','Одна вспышка каждые 5 секунд.')}</div></div>`;
+    <div><strong>${t('Eddystone','Эддистон')} · <span>Fl (2) 10s</span></strong>
+      ${t('The tower flashes twice in quick succession. The pair repeats every ten seconds.',
+        'На башне огонь вспыхивает дважды с короткой паузой. Пара повторяется каждые десять секунд.')}</div>
+    <div><strong>${t('Greenwich','Гринвич')} · <span>Fl 5s</span></strong>
+      ${t('The light on the ship flashes once every five seconds.',
+        'На судне огонь вспыхивает равномерно, раз в пять секунд.')}</div></div>`;
   return `${open?cards:''}<details class="light-facts">
-    <summary>${t('Field guide · the two lights','Справка о двух маяках')}</summary>
+    <summary>${t('How do sailors tell the lights apart at night?', 'Как моряки различают маяки ночью?')}</summary>
+    <p>${t('At night you can see a light long before you can make out a tower or a ship. Sailors time the flashes and compare the rhythm with the one marked on a nautical chart. Fl means flashing.',
+      'Ночью с палубы уже виден огонь, хотя башню или судно ещё трудно разглядеть. Моряки засекают время между вспышками и сверяют ритм с обозначением на морской карте. Буквы Fl означают, что огонь даёт вспышки.')}</p>
     ${open?'':cards}
-    <p>${ref(light+'eddystone-lighthouse',t('Eddystone','Эддистон'))}
-    ${t('The tower built in 1882 was the fourth on these rocks.','Башня 1882 года стала четвёртым маяком на этих скалах.')}</p>
-    <p>${ref(light+'greenwich-lightvessel','Greenwich')}
-    ${t('This light is on a ship in the English Channel off Sussex.','Это судно в Ла-Манше у берегов Суссекса.')}</p>
-    <p>${ref('about-us/a-to-z-of-trinity-house/optics',t('Optics','Оптика'))}
-    ${t('At some lights the optics rotate. A passing beam looks like a flash.',
-      'На некоторых маяках оптика вращается. Когда луч проходит мимо наблюдателя, видна вспышка.')}</p>
-    <p>${t('Only these two exhibits are in play. Times, phase and spacing inside each pair are invented. The light patterns come from',
-      'Выбираем только из этих двух экспонатов. Секунды, фаза и интервал внутри пары придуманы. Характеристики огней приводит')}
-      ${ref('about-us/trinity-house-faq/why-are-lighthouses-different-colours-and-heights','Trinity House')}</p>
-    </details>`;
+    <p>${t('Look for a long pause after every second flash. That’s how you can pick out the tower in this pair of charts.',
+      'Чтобы найти Эддистон, посмотрите, на каком графике длинная пауза отделяет одну пару вспышек от другой.')}</p>
+    <p>${t('These flash patterns come from','Ритмы обоих маяков взяты из справочника')}
+      ${ref('about-us/trinity-house-faq/why-are-lighthouses-different-colours-and-heights','Trinity House')}.
+      ${t('We chose the exact times for this exercise.','Точное время вспышек мы подобрали для учебного примера.')}</p>
+    <details><summary>${t('More about the two lights and their optics', 'О маяках и их оптике')}</summary>
+      <p>${ref(light+'eddystone-lighthouse',t('Eddystone Lighthouse','Маяк Эддистон'))}
+        ${t('was built in 1882. It was the fourth lighthouse on these rocks.',
+          'построили в 1882 году. Это четвёртая башня на этих скалах.')}
+        ${ref(light+'greenwich-lightvessel',t('Greenwich','Плавучий маяк «Гринвич»'))}
+        ${t('is a ship stationed in the English Channel off Sussex.',
+          'стоит в Ла-Манше у побережья Суссекса.')}</p>
+      <p>${t('On some lighthouses,','На некоторых маяках')}
+        ${ref('about-us/a-to-z-of-trinity-house/optics',t('the optics rotate','вращается оптика'))}.
+        ${t('You see a brief flash each time the beam sweeps past you.',
+          'Когда луч проходит мимо наблюдателя, тот видит короткую вспышку.')}</p>
+    </details></details>`;
 }
 
 function postcard(tower,ship) {
   return `<div class="postcard">
-    <div class="log-strip">LUMEN · ${t('Island archive','Островной архив')} <span>№ 02</span></div>
+    <div class="log-strip">LUMEN · ${t('Maritime museum','Морской музей')} <span>№ 02</span></div>
     <img src="/lumen.svg" alt="${t('Left, a tower on rocks. Right, a red lightvessel.',
       'Слева башня на скалах, справа красный плавучий маяк.')}">
-    <div class="light-labels"><b>${escapeText(tower)} · ${t('Eddystone','Эддистон')}</b><b>${escapeText(ship)} · Greenwich</b></div>
-    <p>${t('Both lights average two flashes per ten seconds. Only one flashes in pairs.',
-      'Оба маяка дают в среднем две вспышки за десять секунд. Только на одной записи они идут парами.')}</p>
+    <div class="light-labels"><b>${escapeText(tower)} · ${t('Eddystone','Эддистон')}</b><b>${escapeText(ship)} · ${t('Greenwich','Гринвич')}</b></div>
+    <p>${t('Both lights average two flashes per ten seconds. Eddystone flashes in pairs and Greenwich flashes at regular five-second intervals.',
+      'В среднем оба маяка дают по две вспышки за десять секунд. Эддистон вспыхивает парами, а «Гринвич» — равномерно, раз в пять секунд.')}</p>
   </div>`;
 }
 
 function archiveNote(s) {
   if (s.id==='silence') return `<div class="light-cards">
-    <div><strong>0</strong>${t('Watched, no light','Наблюдали, света нет')}</div>
-    <div><strong>?</strong>${t('No recording','Нет записи')}</div></div>`;
+    <div><strong>0</strong>${t('The sensor was on and detected no flashes.','Датчик работал и не заметил ни одной вспышки.')}</div>
+    <div><strong>?</strong>${t('The sensor made no recording. The count is unknown.','Записи нет. Сколько было вспышек, неизвестно.')}</div></div>`;
   if (s.id==='fractions') return `<details class="reveal">
-    <summary>${t('Short tour · A and B','Разгадка A и B без Python')}</summary>
-    <p>${t('A flashes in pairs, two seconds apart. B keeps a steady five-second beat.',
-      'На A вспышки идут парами через две секунды. На B интервал всегда пять секунд.')}</p>
+    <summary>${t('Which chart belongs to each light?','Какой маяк показан на графике A, а какой на B?')}</summary>
+    <p>${t('On A the gaps are 2, 8 and 2 seconds. That long pause separates two pairs. On B every gap is 5 seconds.',
+      'На графике A паузы длятся 2, 8 и 2 секунды. Длинная пауза разделяет две пары вспышек. На графике B все три паузы длятся по 5 секунд.')}</p>
     ${postcard('A','B')}
-    <small>${t('Preview only. Labs and the exam use separate checks.','Только просмотр. Для зачёта пройдите практикумы и экзамен.')}</small></details>`;
+    <small>${t('Next you’ll check your calculations in Python. The exam uses new charts.','Дальше вы проверите расчёты на Python. На экзамене будут другие графики.')}</small></details>`;
   return '';
 }

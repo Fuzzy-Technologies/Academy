@@ -1,5 +1,6 @@
 """Real offline Chromium walkthrough, including Python/WebAssembly."""
 
+import hashlib
 import json
 import re
 import threading
@@ -252,6 +253,26 @@ def test_UnaidedCourse(tmp_path):
         expect(page.locator(".success")).to_contain_text("Курс пройден")
         expect(page.locator("#progress")).to_contain_text("6/6")
 
+        with page.expect_download() as downloaded:
+            page.locator("#print-certificate").press("Enter")
+
+        pdf = downloaded.value.path().read_bytes()
+        assert downloaded.value.suggested_filename == "academy-demo.pdf" and pdf.startswith(b"%PDF-")
+        path = page.locator("#certificate a").get_attribute("href")
+        assert (server.origin + path).encode() in pdf
+        status = page.request.get(server.origin + path)
+        assert status.status == 200 and 'lang="ru"' in status.text()
+        assert hashlib.sha256(pdf).hexdigest() in status.text()
+        assert key not in status.text() and key.encode() not in pdf
+        page.reload()
+        page.click("#en")
+        page.click(".eyebrow a")
+        expect(page.locator(".course-conditions")).to_contain_text("Certificate")
+
+        with page.expect_download() as reprint:
+            page.click("#print-certificate")
+
+        assert reprint.value.path().read_bytes() == pdf
         other = browser.new_page()
         other.goto(server.origin + "/?lang=en#zero/watch")
         expect(other.locator("#buy")).to_be_visible()
@@ -260,6 +281,9 @@ def test_UnaidedCourse(tmp_path):
         other.fill("#token", key)
         other.click("#restore button")
         expect(other.locator("#exam")).to_be_visible()
+        url = server.origin + "/api/zero/certificate"
+        headers = {"Origin": server.origin}
+        assert other.request.post(url, headers=headers, data={"lang": "en", "work": {}}).body() == pdf
         other.click('[data-step="beacon"]')
         expect(other.locator("#edit")).to_have_value(initial)
         other.click("#ru")
@@ -269,6 +293,8 @@ def test_UnaidedCourse(tmp_path):
         db.Run(lambda tx: Revoke(tx, invoice))
         other.reload()
         expect(other.locator("#body")).to_contain_text("Доступ отозван")
+        expect(other.locator("#print-certificate")).to_have_count(0)
+        assert page.request.post(url, headers=headers, data={"lang": "ru", "work": {}}).status == 403
         assert page.request.get(server.origin + "/api/zero/files/beacon-en.ipynb").status == 403
 
 
@@ -473,8 +499,7 @@ def test_EmailAcrossDevices(tmp_path):
     with Running(tmp_path) as (server, browser):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
         page.goto(server.origin + "/?lang=ru")
-        expect(page.locator(".demo")).to_contain_text("Это демо-проект для знакомства с механикой курсов и отладки.")
-        expect(page.locator(".demo")).to_contain_text("Не покупайте его")
+        expect(page.locator(".demo")).to_have_text("Пожалуйста, не покупайте этот демо-курс.")
         page.click("[data-start]")
         page.click("#begin")
         page.click('[data-step="beacon"]')
@@ -1435,7 +1460,7 @@ def test_SelfServiceKeyReplacement(tmp_path):
         first.goto(server.origin + "/?lang=en#zero/beacon")
         icon = first.request.get(server.origin + "/favicon.ico")
         assert icon.status == 200 and icon.headers["content-type"].startswith("image/x-icon")
-        expect(first.locator(".demo")).to_contain_text("Explore how courses work in this demo")
+        expect(first.locator(".demo")).to_contain_text("Please don’t buy this demo course.")
         first.click("#buy")
         first.click("#pay")
         old = first.inner_text("#key")

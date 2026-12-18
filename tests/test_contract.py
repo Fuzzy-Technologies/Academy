@@ -125,9 +125,10 @@ def test_CourseScopeAndNewEdition(tmp_path):
     assert device.Send("files/beacon-ru.html").status == 200
     assert key.encode() not in path.read_bytes()
     book = source / "zero/beacon.ipynb"
-    book.write_text(book.read_text(encoding="utf-8").replace("The archive", "An updated archive"), encoding="utf-8")
+    updated = book.read_text(encoding="utf-8").replace("The list flashes", "The updated list flashes")
+    book.write_text(updated, encoding="utf-8")
     Build(source, dist, runtime=False)
-    assert b"An updated" in device.Send(FILE).body
+    assert b"The updated list flashes" in device.Send(FILE).body
     rotated = json.loads(device.Send("rotate").body)["key"]
     old_index = "r:" + hashlib.sha256(key.encode()).hexdigest()
     assert device.api.db.Run(lambda tx: tx.Get(old_index)) is None
@@ -691,7 +692,10 @@ def test_DocumentEditions(tmp_path):
                 assert not re.search(r"ChatGPT|private preview|draft terms|test server|sales are closed|Academy pilot|"
                                      r"демоверси|пилот[а-я]* Академии|проект условий|тестовый сервер|приём платежей закрыт",
                                      markup, re.I)
-                assert not re.search(r"\d{12}|\]\([a-z]+\)", markup)
+                # A verified CSS digest can itself contain a run of twelve digits.
+                asset = f'<link rel="stylesheet" href="/{stylesheet}">'
+                assert markup.count(asset) == 1
+                assert not re.search(r"\d{12}|\]\([a-z]+\)", markup.replace(asset, "", 1))
                 assert 'rel="icon" type="image/x-icon" href="/favicon.ico"' in markup
                 assert f'href="/{stylesheet}"' in markup
                 assert '<script defer src="/shell.js"></script>' in markup

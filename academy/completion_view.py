@@ -8,6 +8,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 TEMPLATE = 1
+DEMO_TEMPLATE = 2
 PRINT_DATE = re.compile(rb"/(CreationDate|ModDate) \(D:([0-9]{14})")
 WEB = Path(__file__).resolve().parents[1] / "web"
 COMMON = """
@@ -164,7 +165,7 @@ def Paper(record: dict, url: str) -> str:
     if template == 0:
         return LegacyPaper(record, url)
 
-    if template != TEMPLATE or lang not in ("en", "ru"):
+    if template not in (TEMPLATE, DEMO_TEMPLATE) or lang not in ("en", "ru"):
         raise ValueError("Expected the course language at completion")
 
     holder = record.get("holder")
@@ -179,8 +180,17 @@ def Paper(record: dict, url: str) -> str:
 
     heading = Text(lang, "COURSE COMPLETION", "ПРОХОЖДЕНИЕ КУРСА")
     verify = Text(lang, "Verify this sample", "Проверить образец")
-    return Page(PAPER, f"""<div class="hero">{Masthead(lang)}
-<img class="coast" alt="" src="{Image('coast.svg')}">
+    image = "coast.svg"
+    styles = PAPER
+
+    if template == DEMO_TEMPLATE:
+        heading = Text(lang, "DEMO COURSE CERTIFICATE", "СЕРТИФИКАТ О ПРОХОЖДЕНИИ ДЕМО-КУРСА")
+        verify = Text(lang, "Verify this demo certificate", "Проверить демо-сертификат")
+        image = "lumen.svg"
+        styles += ".coast{width:44%;bottom:8mm;right:9mm}.course{width:49%}"
+
+    return Page(styles, f"""<div class="hero">{Masthead(lang)}
+<img class="coast" alt="" src="{Image(image)}">
 <div class="course"><p>{heading}</p><h1>{escape(record['title'])}</h1>{overlay}</div></div>
 {Details(record)}
 <section><h2>{verify}</h2><a href="{url}">{url}</a></section>""", lang)

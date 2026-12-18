@@ -109,6 +109,7 @@ function courseTools(c,status,view) {
     }
     academyStorage.removeItem('first-completion-'+c.id);
     academyStorage.removeItem('exam-version-'+c.id);
+    academyStorage.removeItem(workKey(c));
     if (simulator) academyStorage.removeItem('demo-order');
     if (location.hash===route(c,c.steps[0])) render();
     else location.hash=route(c,c.steps[0]);
