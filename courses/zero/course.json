@@ -22,8 +22,8 @@
     "ru": "Как моряки отличают один маяк от другого, если оба вспыхивают по четыре раза за 20 секунд? Чтобы разобраться, сравним паузы между вспышками и проверим расчёты на Python. Это демо-курс для знакомства с механиками платформы Fuzzy Technologies Academy."
   },
   "overview": {
-    "en": "The maritime museum on Lumen Island is preparing an exhibition on navigation at night. The staff recorded the flash times of two lights but mixed up the chart labels. Can you tell which chart shows Eddystone Lighthouse on the rocks and which shows the light aboard the Greenwich lightvessel?",
-    "ru": "В морском музее острова Люмен готовят выставку о том, как моряки ориентируются ночью. Сотрудники записали время вспышек двух маяков, но перепутали подписи к графикам. Помогите им определить, где показан огонь башни Эддистон на скалах, а где — плавучего маяка «Гринвич»."
+    "en": "Imagine you’re putting together an exhibition at the maritime museum on the fictional island of Lumen. You have two charts of flash times. One shows Eddystone Lighthouse on the rocks, the other the light aboard the Greenwich lightvessel. Someone mixed up the labels. How would you check which chart belongs to the ship?",
+    "ru": "Представьте, что вы готовите выставку в морском музее вымышленного острова Люмен. В архиве нашлись два графика. На одном датчик отмечал вспышки маяка Эддистон, который стоит на скалах, на другом — огни плавучего маяка «Гринвич». Подписи перепутали. Как проверить, где башня, а где судно?"
   },
   "conditions": {
     "goal": {
@@ -54,8 +54,8 @@
         "ru": "Как часто вспыхивает каждый маяк?"
       },
       "text": {
-        "en": "Each dot marks **the moment the sensor picked up a flash**. Each light flashed four times in 20 seconds. Split each chart into two ten-second intervals.",
-        "ru": "Каждая точка на графике показывает, **когда датчик заметил вспышку**. За 20 секунд каждый маяк вспыхнул четыре раза. Разделим каждую запись на два равных интервала по 10 секунд."
+        "en": "Both labels say “four flashes in 20 seconds”. Would a ten-second average help? Each dot marks **one flash**. Look at A first. There are two dots before the ten-second mark and two after it. Now check B.",
+        "ru": "В обеих подписях указано «четыре вспышки за 20 секунд». Поможет ли пересчёт на десять секунд? Каждая точка отмечает **момент вспышки**. Разберём запись A. До отметки 10 секунд видны две точки, после неё ещё две. Теперь проверьте B."
       },
       "samples": {
         "seconds": 20,
@@ -94,8 +94,22 @@
           "ru": "Разделите 4 вспышки на число интервалов. В 20 секундах два интервала по 10 секунд."
         },
         "why": {
-          "en": "That’s right. Both lights average two flashes per ten seconds. But after the second flash, A goes dark for eight seconds and B for only five.",
-          "ru": "Верно, в среднем у обоих маяков по две вспышки за 10 секунд. А теперь посмотрите, сколько времени прошло между второй и третьей вспышками. На графике A пауза длится восемь секунд, на графике B — пять."
+          "en": "Both lights average two flashes per ten seconds. Now compare the gaps. From the second flash to the third, A takes 11 − 3 = 8 seconds and B takes 11 − 6 = 5. Why does A go quiet for so long?",
+          "ru": "Верно, у обоих маяков в среднем по две вспышки за 10 секунд. А теперь сравните паузы. В записи A от второй вспышки до третьей прошло 11 − 3 = 8 секунд, в B всего 11 − 6 = 5. Почему на графике A так долго нет точек?"
+        },
+        "feedback": {
+          "1": {
+            "en": "One flash would be the average for five seconds. Share the total across ten-second intervals instead. How many fit in the recording?",
+            "ru": "Одна вспышка приходится в среднем на пять секунд. Для подписи нужен интервал вдвое длиннее. Сколько таких интервалов в записи?"
+          },
+          "4": {
+            "en": "All 4 flashes span the full 20 seconds. Split the chart at ten seconds and count the dots on each side.",
+            "ru": "Все 4 вспышки попали в запись длиной 20 секунд. Разделите эту запись на две части по 10 секунд и пересчитайте точки в каждой."
+          },
+          "8": {
+            "en": "Eight counts the flashes in both rows together. Each light needs its own label. Start with row A.",
+            "ru": "Восемь вспышек получится, если сложить обе записи. Подпись нужна каждому маяку отдельно. Начните со строки A."
+          }
         }
       }
     },
@@ -112,8 +126,8 @@
         "ru": "Ноль или пропуск в данных?"
       },
       "text": {
-        "en": "On chart A the second flash came at 3 seconds and the next at 11 seconds. There are no marks in between. The log confirms that **the sensor was working from 5 to 10 seconds**.",
-        "ru": "На графике A вторая вспышка пришлась на третью секунду, а следующая — на одиннадцатую. Между ними нет ни одной отметки. Из журнала мы знаем, что **с пятой по десятую секунду датчик работал исправно**."
+        "en": "The gap in A runs from second 3 to second 11. Could the sensor have failed? The log says **the sensor was working from second 5 to second 10**. What can we conclude about those five seconds?",
+        "ru": "Между вспышками на 3-й и 11-й секундах в записи A пусто. А вдруг датчик отключился? Проверим журнал. **С 5-й до 10-й секунды датчик работал исправно.** Что теперь можно сказать об этом отрезке?"
       },
       "samples": {
         "seconds": 20,
@@ -146,8 +160,8 @@
           "ru": "Считайте только точки между отметками 5 и 10 секунд. Прежде чем поставить знак вопроса, проверьте по журналу, работал ли датчик."
         },
         "why": {
-          "en": "The sensor recorded zero flashes. This interval counts when we calculate the mean. If the sensor had been off, the number of flashes would be unknown.",
-          "ru": "Датчик зарегистрировал ноль вспышек, поэтому этот интервал тоже входит в расчёт среднего. Если бы датчик отключился, мы бы не знали, сколько раз вспыхнул маяк."
+          "en": "Enter zero. We saw two flashes in the first five seconds and none in the next five, so the mean is (2 + 0) / 2 = 1. If the sensor had failed halfway through, only the first count would be known.",
+          "ru": "Записываем ноль. За первые пять секунд было две вспышки, за следующие пять ни одной. В среднем получаем (2 + 0) / 2 = 1. Если бы датчик отключился на второй половине, мы знали бы число вспышек только за первую."
         },
         "labels": {
           "1": {
@@ -165,6 +179,20 @@
           "2": {
             "en": "2 — the count for the first ten seconds",
             "ru": "2 — число вспышек за первые десять секунд"
+          }
+        },
+        "feedback": {
+          "1": {
+            "en": "One flash per five seconds is the average across the whole chart. Find the actual dots between 5 and 10 for this entry.",
+            "ru": "Одна вспышка за пять секунд получается в среднем по всей записи. Здесь нужна конкретная строка журнала. Найдите точки между отметками 5 и 10."
+          },
+          "?": {
+            "en": "A question mark would fit a sensor outage. Check the sensor log. A gap between flashes alone does not establish that the recording stopped.",
+            "ru": "Знак вопроса пригодился бы при сбое датчика. Проверьте запись о его работе. Пауза в сигнале сама по себе ещё не означает, что данные потеряны."
+          },
+          "2": {
+            "en": "The dots at 1 and 3 seconds both belong to the previous row. Where does the interval in question start?",
+            "ru": "Эти две точки стоят на отметках 1 и 3 секунды. Обе относятся к предыдущей строке таблицы. С какой секунды начинается нужная строка?"
           }
         }
       }
@@ -214,16 +242,30 @@
           "ru": "В записи B две вспышки. Разделите это число на все четыре интервала, включая два без вспышек."
         },
         "why": {
-          "en": "Both averages are 0.5. Yet the wait for the second flash was two seconds on A and five on B. You can’t tell how long you waited from the average.",
-          "ru": "В обоих случаях получилось 0,5. При этом в записи A между вспышками прошло две секунды, а в B — пять. Среднее не показывает, как долго пришлось ждать второй вспышки."
+          "en": "For B we get (1 + 0 + 1 + 0) / 4 = 0.5. The second flash arrived at second 3 in A and second 6 in B. Both means are the same, so keep the original times to label the charts.",
+          "ru": "В записи B получаем (1 + 0 + 1 + 0) / 4 = 0,5. В A вторая вспышка была на 3-й секунде, в B на 6-й. Среднее совпало, хотя ждать пришлось разное время. Для подписи к графику пригодятся исходные отметки."
+        },
+        "feedback": {
+          "0": {
+            "en": "The last interval is empty. Which intervals contain the flashes at 1 and 6 seconds?",
+            "ru": "В последнем интервале действительно пусто. А в каких интервалах оказались вспышки на 1-й и 6-й секундах?"
+          },
+          "1": {
+            "en": "Two intervals have one flash each. The sensor also ran in the other two. How many intervals belong in the denominator?",
+            "ru": "По одной вспышке пришлось на два интервала. В двух других датчик тоже работал. Как они повлияют на число интервалов в знаменателе?"
+          },
+          "2": {
+            "en": "Two is the total over ten seconds. How many 2.5-second intervals fit on this chart?",
+            "ru": "Вы посчитали обе вспышки за десять секунд. Здесь один интервал длится 2,5 секунды. Сколько таких интервалов покрывает график?"
+          }
         }
       }
     },
     {
       "id": "beacon",
       "summary": {
-        "en": "We’ll fix a Python function that adds up the flashes and check whether it calculates the mean correctly for both lights.",
-        "ru": "Исправим функцию на Python, которая выдаёт сумму вместо среднего, и проверим её на данных обоих маяков."
+        "en": "We calculated 0.5 flashes per interval, yet the program prints 2. Find out what it counted and test your fix on lists of different lengths.",
+        "ru": "На бумаге у нас получилось 0,5 вспышки за интервал, а программа выводит 2. Выясним, что именно она посчитала, и проверим исправление на записях разной длины."
       },
       "kind": "lab",
       "minutes": 4,
@@ -235,8 +277,8 @@
     {
       "id": "drift",
       "summary": {
-        "en": "We’ll compare two ways to divide numbers in Python and find out why a working program can lose the fractional part of a result.",
-        "ru": "Сравним два способа деления в Python и выясним, почему программа может потерять дробную часть результата, даже если выполняется без ошибок."
+        "en": "A colleague tried the new version on [2, 0] and got the right mean. Why does the same function report zero for both lights?",
+        "ru": "Коллега проверил новую версию на списке [2, 0]. Среднее получилось верным. Почему на данных маяков та же функция выдаёт ноль?"
       },
       "kind": "lab",
       "minutes": 3,
@@ -248,8 +290,8 @@
     {
       "id": "watch",
       "summary": {
-        "en": "You’ll check two new charts, calculate the averages and use the gaps between flashes to identify the lightvessel.",
-        "ru": "Теперь вы сами определите, где плавучий маяк. На двух новых графиках сравните среднее число вспышек и паузы между ними."
+        "en": "The museum has two more recordings. The timer started at a different point in the cycle. Check the averages and decide which chart goes beside the model ship.",
+        "ru": "В музей прислали ещё две записи. Отсчёт начинается в другой момент, а подписи снова нужно проверить. Рассчитайте средние и решите, какой график отдать к макету судна."
       },
       "kind": "exam",
       "minutes": 3,
@@ -260,6 +302,6 @@
     }
   ],
   "access": "demo",
-  "content_version": 4,
+  "content_version": 5,
   "assessment_version": 3
 }

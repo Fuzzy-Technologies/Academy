@@ -226,6 +226,41 @@ def test_PublisherRefusesUnknownFields(tmp_path):
     assert not (tmp_path / "dist").exists()
 
 
+@pytest.mark.parametrize("defect", ["missing", "correct", "untranslated", "empty", "wrong_type", "duplicate"])
+def test_QuizFeedback(tmp_path, defect):
+    """Require one distinct bilingual explanation per wrong answer when feedback is supplied."""
+
+    source = tmp_path / "sources"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/course.json"
+    course = Read(path)
+    quiz = course["steps"][0]["quiz"]
+    feedback = quiz["feedback"]
+
+    if defect == "missing":
+        del feedback["1"]
+
+    elif defect == "correct":
+        feedback[quiz["correct"]] = quiz["why"]
+
+    elif defect == "untranslated":
+        del feedback["4"]["en"]
+
+    elif defect == "wrong_type":
+        feedback["4"] = None
+
+    elif defect == "duplicate":
+        feedback["4"]["ru"] = feedback["1"]["ru"]
+
+    else:
+        feedback["1"]["en"] = " "
+
+    Write(path, course)
+
+    with pytest.raises(ValueError):
+        Build(source, tmp_path / "dist", runtime=False)
+
+
 @pytest.mark.parametrize("defect", ["missing", "extra", "untranslated", "empty", "wrong_type", "duplicate"])
 def test_QuizLabels(tmp_path, defect):
     """Reject ambiguous or incomplete bilingual option labels."""

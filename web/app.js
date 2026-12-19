@@ -494,7 +494,13 @@ function lesson(s,data,image) {
     const answer = new FormData(event.target).get(q.id);
     const correct = answer === q.correct;
     if (correct) mark(s,answer);
-    $('#feedback').innerHTML = correct ? notice(tr(q.why),true) : notice(tr(q.hint));
+    const feedback = $('#feedback');
+    if (correct) feedback.innerHTML = notice(tr(q.why),true);
+    else if (q.feedback && Object.hasOwn(q.feedback,answer)) {
+      feedback.innerHTML = notice(tr(q.feedback[answer]))+
+        `<details class="quiz-help"><summary>${t('Show a hint','Показать подсказку')}</summary>
+          <p>${tr(q.hint)}</p></details>`;
+    } else feedback.innerHTML = notice(tr(q.hint));
     $('#feedback').scrollIntoView({block:'nearest'});
   };
 }
@@ -868,7 +874,9 @@ async function exam(s,base,id) {
         // Use the learner's confirmed match. No final mapping is shipped in the public script.
         const vessel = archive && answers.vessel.toUpperCase();
         const tower = archive && Object.keys(spec.timeline.records).find(k=>k!==vessel);
-        const reward = archive ? `<h2>${t('The curator can label both charts now','Теперь куратор знает, как подписать оба графика')}</h2>${postcard(tower,vessel)}` : '';
+        const reward = archive ? `<h2>${t('The curator can label both charts now','Теперь куратор знает, как подписать оба графика')}</h2>${postcard(tower,vessel)}
+          <p>${t('Try the same check on a bus timetable. Two routes each have four arrivals in 20 minutes. Would you expect the same wait? Compare the longest gaps between arrivals.',
+            'А если сравнить два автобусных маршрута? На каждом за 20 минут пришло четыре автобуса. Чтобы понять, где вам грозит долгая пересадка, сравните самые длинные паузы между рейсами.')}</p>` : '';
         $('#body').innerHTML = `<div class="success"><div class="seal">✓</div>
           <h1>${title}</h1><h3>${tr(course.title)}</h3><p>${summary}</p>${reward}${next}
           <a class="btn" href="#catalog">${t('Back to catalog','В каталог')}</a></div>`;

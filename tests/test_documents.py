@@ -99,7 +99,7 @@ def test_AtomicReplacementAndRestore(tmp_path):
         assert issued["sha256"] == Digest(previous)
         assert issued["course_lang"] == "en"
         assert issued["title"] == course["title"]["en"]
-        assert issued["revision"] == 1 and (issued["assessment_version"], issued["content_version"]) == (3, 4)
+        assert issued["revision"] == 1 and (issued["assessment_version"], issued["content_version"]) == (3, 5)
 
         for invalid in ("", "other"):
             with pytest.raises(ValueError):

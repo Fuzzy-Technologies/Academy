@@ -38,7 +38,7 @@ def Supported(course: dict) -> bool:
 
     return (course.get("id") == "zero" and course.get("access") == "demo" and course.get("cover") == "lumen"
             and course.get("completion") == "all" and not course.get("open_modules")
-            and course.get("content_version") == 4 and course.get("assessment_version") == 3
+            and course.get("content_version") == 5 and course.get("assessment_version") == 3
             and tuple(step["id"] for step in course["steps"]) == STEPS
             and [step["kind"] for step in course["steps"]] == ["lesson"] * 3 + ["lab"] * 2 + ["exam"])
 

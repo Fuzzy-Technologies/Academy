@@ -441,7 +441,8 @@ def BuildCourse(folder, target, quarto):
             step.setdefault("formula", "")
             Select(step, base + " text samples formula quiz")
             quiz = step["quiz"]
-            Select(quiz, "id options correct question hint why" + (" labels" if "labels" in quiz else ""))
+            optional = "".join(f" {field}" for field in ("labels", "feedback") if field in quiz)
+            Select(quiz, "id options correct question hint why" + optional)
             quiz_id = CheckId(step["quiz"]["id"])
 
             if quiz_id in questions:
@@ -483,6 +484,24 @@ def BuildCourse(folder, target, quarto):
                 for lang in ("en", "ru"):
                     if len({label[lang].strip() for label in labels.values()}) != len(labels):
                         raise ValueError("Duplicate option label")
+
+            if "feedback" in quiz:
+                feedback = quiz["feedback"]
+                wrong = set(quiz["options"]) - {quiz["correct"]}
+
+                if (not isinstance(feedback, dict) or set(feedback) != wrong
+                        or len(wrong) + 1 != len(quiz["options"])):
+                    raise ValueError("Expected feedback for each incorrect option only")
+
+                for message in feedback.values():
+                    if not isinstance(message, dict):
+                        raise ValueError("Invalid option feedback")
+
+                    Select(message, "en ru")
+
+                for lang in ("en", "ru"):
+                    if len({message[lang].strip() for message in feedback.values()}) != len(wrong):
+                        raise ValueError("Duplicate option feedback")
 
             for field in ("hint", "why", "question"):
                 Select(step["quiz"][field], "en ru")

@@ -1,5 +1,8 @@
 # Adding a course
 
+Start with the [lesson design and acceptance guide](lesson-design.md).
+Plan the final independent task before drafting the introduction.
+
 The authoring unit is a folder under `courses/` for public course sources.
 Write course content in Russian first. Adapt every field, example and hint for
 US English in the same commit. Keep engineering documentation in English.

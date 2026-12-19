@@ -9,7 +9,7 @@ function versionedExam(c,s) {
 // Revision 3 adds quiz distractors. The watch exam, correct choices and lab
 // checks are identical to revision 2. Keep the actual edition of each pass.
 function acceptsPreviousWork(c) {
-  return c.id==='zero' && c.cover==='lumen' && c.content_version===4 && c.assessment_version===3;
+  return c.id==='zero' && c.cover==='lumen' && [4,5].includes(c.content_version) && c.assessment_version===3;
 }
 function currentPass(c,edition) {
   return edition===c.assessment_version || (edition===2 && acceptsPreviousWork(c));

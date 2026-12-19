@@ -45,7 +45,7 @@ def test_LightTimes():
     course = Read(ROOT / "courses/zero/course.json")
     steps = {step["id"]: step for step in course["steps"]}
     assert list(steps) == ["flash", "silence", "fractions", "beacon", "drift", "watch"]
-    assert (course["id"], course["content_version"], course["assessment_version"]) == ("zero", 4, 3)
+    assert (course["id"], course["content_version"], course["assessment_version"]) == ("zero", 5, 3)
     assert (course["access"], course["price"], course["completion"]) == ("demo", "10.00", "all")
     assert sum(step["minutes"] for step in steps.values()) == 15
     assert all(len(set(steps[key]["quiz"]["options"])) == 4 for key in ("flash", "silence", "fractions"))
@@ -113,6 +113,48 @@ def test_ExamEdition(tmp_path):
     for fraction in ("0,5", "0.5"):
         result = client.Send("exam", step="watch", answers=dict(answers, window=fraction))
         assert json.loads(result.body) == dict(score=4, total=4, threshold=4, review=[], passed=True)
+
+
+@pytest.mark.windows_acceptance
+def test_ChoiceFeedback(tmp_path):
+    """Show only the selected explanation after submission and keep further help optional."""
+
+    steps = Read(ROOT / "courses/zero/course.json")["steps"]
+
+    with Running(tmp_path) as (server, browser):
+        for lang, width in (("ru", 360), ("en", 1366)):
+            page = browser.new_page(viewport={"width": width, "height": 800}, reduced_motion="reduce")
+            page.goto(server.origin + "/?lang=" + lang + "#zero/flash")
+
+            for index, step in enumerate(steps[:3]):
+                quiz = step["quiz"]
+                feedback = page.locator("#feedback")
+                expect(page.locator(".current")).to_have_attribute("data-step", step["id"])
+                expect(feedback).to_be_empty()
+                expect(page.locator("#body")).not_to_contain_text(quiz["why"][lang])
+
+                for answer, explanation in quiz["feedback"].items():
+                    page.check(f'#quiz input[value="{answer}"]')
+                    page.click("#check")
+                    expect(feedback.locator(".notice")).to_have_text(explanation[lang])
+                    expect(feedback).not_to_contain_text(quiz["why"][lang])
+                    expect(page.locator("#progress")).to_contain_text(f"{index}/6")
+                    hint = feedback.locator("details p")
+                    expect(hint).to_be_hidden()
+                    feedback.locator("summary").press("Enter")
+                    expect(hint).to_be_visible()
+                    expect(hint).to_have_text(quiz["hint"][lang])
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+                page.check(f'#quiz input[value="{quiz["correct"]}"]')
+                page.click("#check")
+                expect(feedback.locator(".ok")).to_have_text(quiz["why"][lang])
+                expect(feedback.locator("details")).to_have_count(0)
+                expect(page.locator("#progress")).to_contain_text(f"{index + 1}/6")
+                page.click("#lesson-nav .article-navigation__link--next")
+
+            expect(page.locator("#buy")).to_be_visible()
+            page.context.close()
 
 
 @pytest.mark.windows_acceptance
