@@ -9,15 +9,14 @@ are previews. No real courses are being produced or sold during this stage.
 
 [Русский гид](docs/ru.md) · [Course 0 progress](https://github.com/Fuzzy-Technologies/Academy/issues/1) · [Development workflow](DEVELOPMENT_PROTOCOL.md)
 
-## Try the lighthouse signal
+## Try The Lighthouse Mix-Up
 
-![The lighthouse signal. Course 0 with three lessons, two Python labs and an exam. The demo has no charge.](docs/lighthouse-card.png)
+![A tower and a lightvessel at dusk](web/lumen.svg)
 
-Decode a message from a lighthouse keeper. Count flashes, handle missing
-observations, repair two Python functions and select the correct radio channel.
-The six steps take about 23 minutes. Try a wrong answer to see the hint, then
-retry. The final exam requires four correct answers and both labs still count
-toward completion.
+Two lights flash four times in twenty seconds. Find out how sailors tell
+them apart by comparing the pauses between flashes. Use Python to check
+your averages, then identify the lights on two new charts. Allow about
+15 minutes for all six steps.
 
 Use Python 3.13 or later. The first build downloads pinned, checksum-verified
 copies of the browser runtime, math and Markdown libraries, and fonts.
@@ -39,23 +38,27 @@ The local simulator lets you decline a test order and try again. Confirming
 the simulated RUB 10 order unlocks both labs and the exam. No money changes
 hands. A real provider notification is a separate integration test.
 
-## Return without an account
+Steps open in order by default. A bookmark to a later step takes you to
+the first unfinished one. You can revisit completed steps at any time.
+Authors can [allow free navigation](docs/authoring.md#lesson-order) per course.
 
-- **On this device** the browser keeps completed steps and drafts by default.
-  An active session opens the same course automatically.
-- **On another device** open the same course, choose **Restore access** and
-  enter your recovery key. Save it in a password manager. If the original
-  session is still active, use **Access granted → Replace key** there.
-  Replacing a key invalidates the old one.
-- **Email is optional.** Only a previously verified recovery address can
-  receive a new code. In the local simulator use `learner@example.test` and
-  read the code in `.local/latest-code.txt`. No email leaves the machine.
-  Without a key, an active session or a verified address, access cannot be
-  recovered automatically.
-- **Progress is separate.** Move steps and drafts using an encrypted file.
-  On the server edition, a learner with access can also opt into saving an
-  encrypted snapshot. The passphrase stays on the device. A copy cannot
-  unlock the course or certify completion.
+## Return to a course without an account
+
+- **Access**. Free courses need no key. For paid courses and the demo,
+  save the key after checkout. On another device choose
+  **Restore access** and enter the key. If a session is still active, use
+  **Access granted → Replace key** there. This invalidates the old key.
+  If you lose the key and all sessions expire, you cannot recover access.
+- **Progress**. This browser keeps your completed steps and drafts. Use
+  **Transfer progress → Save file** and keep both the `.academy` file and
+  its passphrase. Use **Open file** on the other device. Clearing browser
+  data without this file and passphrase loses all progress and drafts.
+  Importing progress cannot unlock a course or certify completion.
+
+All courses use local progress files. There is no email recovery, mail
+delivery service or server sync. If you have an older version with a server
+copy, open it there and save a local file before switching. Replace any
+missing key while a session is still active.
 
 ## How the pilot runs
 
@@ -125,7 +128,15 @@ for up to 14 days. Fork runs omit this artifact. The video visits the catalog, o
 See the [author guide](docs/authoring.md), [operations](docs/operations.md)
 and [Russian quick start](docs/ru.md). No student or payment data is needed in CI.
 
-## Synthetic completion demo
+## Local demo certificate
+
+Install `playwright==1.56.0` and run `python -m playwright install chromium --only-shell`
+before starting the local simulator. Complete all three quizzes, both Python labs and
+the exam (4/4). Download the demo certificate from the result or the course overview.
+It uses the course language at completion. The simulator retains the print inputs
+and checksum only. Verification runs on the original local port.
+
+## Separate assessment experiment
 
 Follow the [local PDF walkthrough](docs/completion-document.md) to issue,
 download, verify, replace and revoke a Course 0 sample in the language of

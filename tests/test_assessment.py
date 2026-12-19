@@ -58,7 +58,7 @@ def test_SeedMatrix():
             assert len(english["options"]) == len(russian["options"]) == 3
 
     assert len(seen) == 8
-    assert service.Replay(service.Start("final", "watch", 13, granted=True)).order == (("shift", 1), ("blackout", 1))
+    assert service.Replay(service.Start("final", "watch", 13, granted=True)).order == (("ten", 1), ("window", 1))
 
 
 def test_ExplicitAccess():
@@ -69,8 +69,8 @@ def test_ExplicitAccess():
     service = Assessments(bank)
     attempt = service.Start("module", "basics", 0)
     answers = Correct(service, attempt)
-    assert answers.keys() == {"units", "blackout"}
-    assert service.Grade(attempt, answers) == dict(course_id="zero", assessment_version=1, attempt_id=attempt,
+    assert answers.keys() == {"sensor", "ten"}
+    assert service.Grade(attempt, answers) == dict(course_id="zero", assessment_version=3, attempt_id=attempt,
                                                   kind="module", target="basics", scored=2, total=2)
     assert service.Start("module", "signals", 0, granted=True)
 
@@ -99,8 +99,8 @@ def test_PracticeAndGrades():
     service = Lighthouse()
     practice = service.Start("practice", "basics", 0)
     answers = Correct(service, practice)
-    assert answers.keys() == {"even", "dark"}
-    incorrect = {key: (choice + 1) % 3 for key, choice in answers.items()}
+    assert answers.keys() == {"rate", "gap"}
+    incorrect = {key: (choice + 1) % 4 for key, choice in answers.items()}
     assert not any(service.Practice(practice, incorrect).values())
     assert all(service.Practice(practice, answers).values())
 
@@ -116,13 +116,13 @@ def test_PracticeAndGrades():
     invalid = [{}, answers, list(expected), expected | {"extra": 0}]
 
     for value in (True, -1, 3, 0.0, "0", None):
-        invalid.append(expected | {"units": value})
+        invalid.append(expected | {"sensor": value})
 
     for response in invalid:
         with pytest.raises(ValueError):
             service.Grade(graded, response)
 
-    changed = expected | {"units": (expected["units"] + 1) % 3}
+    changed = expected | {"sensor": (expected["sensor"] + 1) % 3}
     result = service.Grade(graded, changed)
     assert result["scored"] == 1
     assert result == service.Grade(graded, dict(reversed(list(changed.items()))))
@@ -140,7 +140,7 @@ def test_ConcurrentSubmission():
     service = Lighthouse()
     attempt = service.Start("module", "basics", 37)
     answers = Correct(service, attempt)
-    alternative = answers | {"units": (answers["units"] + 1) % 3}
+    alternative = answers | {"sensor": (answers["sensor"] + 1) % 3}
     barrier = Barrier(2, timeout=10)
 
     def Submit(response):
@@ -170,7 +170,7 @@ def test_InvalidPublication():
 
     for invalid in (
         lambda q: q.update(answer=True),
-        lambda q: q.update(answer=3),
+        lambda q: q.update(answer=4),
         lambda q: q.update(answer=-1),
         lambda q: q.update(version=0),
         lambda q: q.pop("version"),
@@ -184,8 +184,8 @@ def test_InvalidPublication():
         with pytest.raises(ValueError):
             Assessments(bank)
 
-    for fields in ({"pool": ["units"]}, {"pool": ["units", "units"]}, {"pool": ["units", "shift"]},
-                   {"pool": ["units", "even"]}, {"pool": ["unknown", "units"]}, {"test_count": False},
+    for fields in ({"pool": ["sensor"]}, {"pool": ["sensor", "sensor"]}, {"pool": ["sensor", "window"]},
+                   {"pool": ["sensor", "rate"]}, {"pool": ["unknown", "sensor"]}, {"test_count": False},
                    {"test_count": 0}, {"final_count": 3}, {"open": "false"}, {"practice": None}):
         bank = LighthouseBank()
         bank["modules"]["basics"].update(fields)
@@ -218,17 +218,17 @@ def test_PracticeBoundary():
 
     bank = LighthouseBank()
     service = Assessments(bank)
-    bank["assessment_version"] = 2
+    bank["assessment_version"] = 4
     bank["modules"]["signals"]["practice"] = []
-    bank["questions"] = [q for q in bank["questions"] if q["id"] != "channel"]
+    bank["questions"] = [q for q in bank["questions"] if q["id"] != "windows"]
     service.Publish(bank)
 
     with pytest.raises(ValueError):
         service.Start("practice", "signals", 8, granted=True)
 
     next_bank = LighthouseBank()
-    next_bank["assessment_version"] = 3
-    next_bank["modules"]["signals"].update(practice=["shift"], pool=["radio", "channel"])
+    next_bank["assessment_version"] = 5
+    next_bank["modules"]["signals"].update(practice=["window"], pool=["vessel", "windows"])
 
     with pytest.raises(ValueError):
         service.Publish(next_bank)
@@ -242,7 +242,7 @@ def test_RetainedRevision():
     attempt = service.Start("module", "basics", 7)
     view = service.Present(attempt, "ru")
     answers = Correct(service, attempt)
-    item = next(item for item in bank["questions"] if item["id"] == "units")
+    item = next(item for item in bank["questions"] if item["id"] == "sensor")
     item["options"].insert(0, item["options"].pop())
     item["answer"] = (item["answer"] + 1) % len(item["options"])
     item["prompt"]["ru"] += " (2)"
@@ -250,7 +250,7 @@ def test_RetainedRevision():
     with pytest.raises(ValueError):
         service.Publish(bank)
 
-    bank["assessment_version"] = 2
+    bank["assessment_version"] = 4
 
     with pytest.raises(ValueError):
         service.Publish(bank)
@@ -266,17 +266,17 @@ def test_RetainedRevision():
     assert len(service.Present(attempt, "ru")["questions"]) == 2
     updated = service.Start("final", "watch", 7, granted=True)
     order = service.Replay(updated).order
-    assert len(order) == 3 and ("units", 2) in order
+    assert len(order) == 3 and ("sensor", 2) in order
 
     with pytest.raises(ValueError):
-        service.Publish(bank | {"assessment_version": 3, "course_id": "advanced"})
+        service.Publish(bank | {"assessment_version": 5, "course_id": "advanced"})
 
     service._attempts[updated] = replace(service.Replay(updated), order=order[::-1])
 
     with pytest.raises(ValueError):
         service.Present(updated, "en")
 
-    service._banks.pop(1)
+    service._banks.pop(3)
 
     with pytest.raises(ValueError):
         service.Present(attempt, "en")

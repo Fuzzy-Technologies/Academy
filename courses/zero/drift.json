@@ -1,33 +1,33 @@
 {
   "examples": [
     {
-      "expected": 3.5,
       "samples": [
+        1,
         0,
-        3,
-        5,
-        6
-      ]
+        1,
+        0
+      ],
+      "expected": 0.5
     },
     {
       "samples": [
+        0,
         1,
-        3,
-        7,
-        9,
-        10,
-        3
+        1,
+        0,
+        0,
+        1
       ],
-      "expected": 5.5
+      "expected": 0.5
     }
   ],
   "hint": {
-    "en": "The // operator rounds down. Use division that preserves the fractional part. Count every interval, including the zero.",
-    "ru": "Оператор // округляет результат вниз. Выберите деление, которое сохраняет дробную часть. Учтите все промежутки, включая нулевой."
+    "en": "The // operator rounds down, so 2 // 4 gives 0. Replace // with / and run the code again.",
+    "ru": "Оператор // округляет результат деления вниз. Поэтому 2 // 4 даёт 0. Замените // на / и запустите код ещё раз."
   },
   "function": "Average",
   "display": {
-    "en": "Recorded flashes",
-    "ru": "Запись вспышек"
+    "en": "Chart B. Flash counts in successive 2.5-second intervals",
+    "ru": "График B. Число вспышек в каждом интервале по 2,5 секунды"
   }
 }

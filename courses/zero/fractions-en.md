@@ -1,11 +1,7 @@
-The lighthouse flashes three times in the first burst and four times in the second. **How can we get half a flash?**
-
-Add the flashes and divide by the number of bursts.
+We know why quiet intervals count. What happens if we split the **first ten seconds** into four intervals of $2.5$ seconds? In A the flashes at 1 and 3 seconds fall in different intervals. Both remaining intervals count as zero.
 
 $$
-\bar{x}=\frac{3+4}{2}=\frac{7}{2}=3.5
+\bar{x}_A=\frac{1+1+0+0}{4}=0.5
 $$
 
-Each flash is whole. The fraction describes the **average number of flashes per burst**.
-
-The keeper and the crew agreed to double the mean to find the radio channel. Here $2\cdot 3.5=7$, so the crew tunes in to channel 7.
+That fraction means one flash for every two intervals on average. Now look at B. Which interval contains the flash at 6 seconds?

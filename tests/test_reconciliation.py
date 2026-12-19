@@ -130,10 +130,10 @@ def test_ConflictingLedger(tmp_path):
 
 
 @pytest.mark.windows_acceptance
-def test_PollingBudget(tmp_path, monkeypatch):
+def test_PollingBudget(tmp_path, monkeypatch, free_navigation):
     """Bound polling across language switches and resume the same grant manually after the last pause."""
 
-    with TestStage(tmp_path, monkeypatch) as (server, browser, provider, invitation):
+    with TestStage(tmp_path, monkeypatch, free_navigation) as (server, browser, provider, invitation):
         page = browser.new_page(reduced_motion="reduce")
         page.clock.install()
         origin = server.origin
@@ -199,10 +199,10 @@ def test_PollingBudget(tmp_path, monkeypatch):
 
 @pytest.mark.windows_acceptance
 @pytest.mark.parametrize("fault", ["denied", "lost", "invalid"])
-def test_UncertainOrder(tmp_path, monkeypatch, fault):
+def test_UncertainOrder(tmp_path, monkeypatch, fault, free_navigation):
     """Keep the original order and never submit a doubtful form or repeat an uncertain POST."""
 
-    with TestStage(tmp_path, monkeypatch) as (server, browser, provider, invitation):
+    with TestStage(tmp_path, monkeypatch, free_navigation) as (server, browser, provider, invitation):
         origin = server.origin
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True)
         orders, outside, errors = [], [], []

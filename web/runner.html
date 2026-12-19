@@ -18,14 +18,16 @@ self.onmessage = async ({data,ports:[report]}) => {
     report.postMessage({state:'running'});
     py.runPython(code);
     const check = py.globals.get(entry);
+    const results = [];
     for (const test of tests) {
       const actual = check(py.toPy(test.samples));
       if (typeof actual !== 'number' || Math.abs(actual - test.expected) > 1e-8 || !Number.isFinite(actual)) {
         report.postMessage({state:'failed', output, failed: test.samples, actual: String(actual).slice(0,100)});
         return;
       }
+      results.push(actual);
     }
-    report.postMessage({state:'passed', output});
+    report.postMessage({state:'passed', output, results});
   } catch (e) {
     report.postMessage({state:'failed',error:String(e).split('\n').slice(-4).join('\n').slice(-500),output});
   }

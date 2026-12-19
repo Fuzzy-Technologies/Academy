@@ -8,7 +8,7 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "web"
 PAGES = ("about", "offer", "refunds", "privacy", "cookies", "disclaimer")
-EDITION = "2026-12-14"
+EDITION = "2026-12-19"
 
 
 def Load(locale):
@@ -99,7 +99,7 @@ def AboutContacts(locale, provider):
 
 
 def ConsentUrl(locale):
-    """Keep the former standalone URL and the form pointing to one policy section."""
+    """Keep old bookmarks pointing to the current access and transfer instructions."""
 
     return f"/privacy-{locale}.html#email-consent"
 
@@ -172,7 +172,7 @@ def Information(public, static=False, provider_path=None):
         end = bottom.replace(footer, Footer(locale, items))
         section = "Об Академии" if ru else "Academy information"
         back = "Все курсы" if ru else "All courses"
-        date = "14 декабря 2026 г." if ru else "14 December 2026"
+        date = "19 декабря 2026 г." if ru else "19 December 2026"
         home = f"/?lang={locale}#catalog"
 
         label, heading, terms = items["consent"]

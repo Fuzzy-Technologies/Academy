@@ -14,7 +14,9 @@ Your instructor creates the course materials and teaches you through the lessons
 
 ## Continuing on another device
 
-Choose “Restore access” and enter your saved key. If you lose it, open “Access granted” on a device where you still have access and get a new key. To take your completed steps and drafts with you, save an encrypted copy of your progress.
+Choose “Restore access” and enter your saved key. If you lose it, open “Access granted” on a device where you still have access and get a new key. To take your completed steps and drafts with you, choose “Transfer progress” and save a file with a passphrase.
+
+Free courses need no key. Save your key for each paid course and the demo. If you lose the key and all sessions end, you lose access. After clearing browser data, you need both the file and passphrase to recover your progress.
 
 ## Contact the provider
 
@@ -40,9 +42,9 @@ The total is shown in Russian rubles (RUB). Robokassa handles a single payment o
 
 ## Opening your course on another device
 
-The paid sections open once payment is confirmed. Save your recovery key in a password manager. On another device, open the same course, choose “Restore access” and enter the key. You do not need an account or an email address. If you have already verified a recovery email, you can also request a one-time code.
+The paid sections open once payment is confirmed. Save your recovery key in a password manager. On another device, open the same course, choose “Restore access” and enter the key. You do not need an account or an email address. If you lose the key and all your sessions end, you cannot restore access.
 
-Your progress and drafts stay in your browser by default. To move them, save an encrypted copy and load it on the new device. Your access key and the passphrase for that copy serve different purposes.
+Your progress and drafts stay in your browser. To move them, save an encrypted file and open it on the new device. Your access key and the passphrase for that copy serve different purposes.
 
 If confirmation is delayed, keep your receipt and check the status of the existing order. Do not pay again. You retain your right to access the course or seek a remedy if the service is delayed or unavailable.
 
@@ -58,7 +60,7 @@ You may cancel at any time. The provider may deduct only the actual, documented 
 
 ## Privacy and confidentiality
 
-Both parties must protect access keys, transaction details and private correspondence. Our [privacy policy](privacy) explains what information we use and why. A purchase does not enroll you in marketing or link an email address for recovery.
+Both parties must protect access keys, transaction details and private correspondence. Our [privacy policy](privacy) explains what information we use and why. A purchase does not enroll you in marketing.
 
 ## If something goes wrong
 
@@ -80,7 +82,7 @@ Check the course title, curriculum, price in rubles, start date and access perio
 
 ## If you cannot open the course
 
-Check the existing order and keep your receipt. Do not pay again. If payment was confirmed, open the course and choose “Restore access.” Enter your key or request a code at an email address you verified in advance. If you still have access elsewhere, you can replace a lost key there.
+Check the existing order and keep your receipt. Do not pay again. If payment was confirmed, open the course and choose “Restore access.” Enter your access key. If you still have access elsewhere, you can replace a lost key there.
 
 ## How to cancel
 
@@ -108,27 +110,27 @@ You can choose your language. On a first visit we use a country code supplied by
 
 Your language, theme, completed steps, Python drafts and unfinished answers support features you choose to use. See [retention and browser controls](cookies). Python runs on your device. Do not enter personal information, passwords or work secrets in exercises.
 
-By default, progress and drafts stay in your browser. You can save an encrypted file to move them to another device. Only you know the passphrase.
+Progress and drafts stay in your browser. You can save an encrypted file to move them to another device. Only you know the passphrase.
 
 ## Payments, course access and grading
 
 To provide and restore access, the server processes order and course identifiers, amount, payment status, session expiry and protected key references. These activities fulfil user requests and, where a contract exists, deliver the agreed service. Mandatory transaction records follow statutory requirements. The Academy does not receive card numbers or CVCs.
 
-You can restore access with your recovery key. If you lose it, you can get a new one on a device where the course is still open. You can also use a one-time code sent to an email address you verified in advance. Linking an address is optional and requires [separate consent](consent). An address entered for a payment receipt is not automatically linked to the course.
+On another device, [restore access with your key and transfer progress from your file](consent). We do not use the email address provided for a payment receipt to restore access.
 
-When you submit an exam, the server checks your answers and updates counts of attempts, passes and errors by question. It keeps no individual answer history. The result provides learning feedback. At your request, the server can keep the latest encrypted copy of completed steps and drafts. The passphrase stays on your device.
+When you submit an exam, the server checks your answers and updates counts of attempts, passes and errors by question. It keeps no individual answer history. The result provides learning feedback.
 
 ## Legal grounds and retention
 
 Depending on the purpose, we rely on your consent, steps to enter into or fulfill a contract, legal obligations or a legitimate interest in protecting the service while respecting your rights.
 
-We check exercises and restore access automatically. You can use a key without giving us your email address. Access to server records is limited by role. HTTPS protects data in transit, and one-time codes expire.
+We check exercises and restore access automatically. You can use a key without giving us your email address. Access to server records is limited by role. HTTPS protects data in transit.
 
-Access records are needed for the duration of access. We store an encrypted copy of your work only if you choose to save one on the server. Once the purpose ends or consent is withdrawn, data must be deleted or anonymized within the applicable time limit unless another lawful reason requires retention, such as accounting or legal claims. An expired code or session can no longer be used. Expiration alone does not erase the record.
+Access records are needed for the duration of access. Once the purpose ends or consent is withdrawn, data must be deleted or anonymized within the applicable time limit unless another lawful reason requires retention, such as accounting or legal claims. An expired session can no longer be used. Expiration alone does not erase the record.
 
 ## Recipients and locations
 
-We use Yandex Cloud services in Russia for order and access records and for sending recovery codes. Robokassa processes payments. Each service receives the information it needs for its task.
+We use Yandex Cloud services in Russia for order and access records. Robokassa processes payments. Each service receives the information it needs for its task.
 
 We store full-size public shop images in Kazakhstan. When you select “Open original,” your browser sends your IP address and technical request information directly to the storage service. The link contains no order details, access keys or course results.
 
@@ -136,7 +138,7 @@ We store full-size public shop images in Kazakhstan. When you select “Open ori
 
 You can ask for information and a copy of your data, correction, restriction, cessation of processing or erasure where applicable. You may withdraw consent without affecting prior lawful processing. Where the GDPR applies, you may also have rights to object, restrict processing or request data portability.
 
-[Contact the service provider](contact). Identify the course and describe your request. Never send a password, one-time code or access key. We may need to confirm your identity to protect your data. You may contact Roskomnadzor, your competent data protection authority or a court.
+[Contact the service provider](contact). Identify the course and describe your request. Never send a passphrase or access key. We may need to confirm your identity to protect your data. You may contact Roskomnadzor, your competent data protection authority or a court.
 
 # cookies | Cookies | Cookies and browser storage
 
@@ -144,7 +146,7 @@ Cookies accompany website requests. Browser storage keeps data on your device. T
 
 ## On your device
 
-When you choose a language or theme, dismiss the notice, complete a step or edit a Python draft, localStorage remembers that action until you reset it or remove site data. It can also keep track of unlocked practice steps and the version number of a saved copy.
+When you choose a language or theme, dismiss the notice, complete a step or edit a Python draft, localStorage remembers that action until you reset it or remove site data. It can also keep track of unlocked practice steps.
 
 Unsubmitted exam answers and temporary checkout navigation use sessionStorage, which is normally cleared when you close the tab. A successful exam clears the answer form.
 
@@ -156,23 +158,23 @@ The access cookie lasts up to 30 days. Keep your recovery key separately. If you
 
 ## Your controls
 
-“Start over” clears local results and drafts for that course. You can delete or block site data in your browser settings. This does not erase downloaded files, orders or a server copy. Blocking storage may cause settings to disappear on reload.
+“Start over” clears local results and drafts for that course. You can delete or block site data in your browser settings. This does not erase downloaded files or orders. Blocking storage may cause settings to disappear on reload.
 
 “Got it” dismisses the notice. It does not enable analytics, advertising or email campaigns. See the [privacy policy](privacy) for purposes and rights.
 
-# consent | Recovery email | Consent to use email for course access recovery
+# consent | Recovery | Restoring access and transferring progress
 
-This consent only covers linking your email address to a specific course. To link it, check the box in the form and verify your address with the code we send you. Reading this page or paying for the course does not grant consent.
+## Course access
 
-## What I agree to
+Free courses need no key. For paid courses and the demo, choose “Restore access” and enter the key you saved after checkout. The Academy does not use email for recovery.
 
-I ask the service provider listed under [About us](contact) to use my email only to confirm the link and recover access to my selected course. The provider may receive the address, send and verify a one-time code, link a protected identifier to my order and remove that link. This consent does not cover advertising.
+If you lose your key while a session is still active, choose “Access granted” → “Replace key” on that device. The old key stops working immediately. Without a key or active session, you cannot restore access.
 
-We send your address and code to Yandex Cloud’s email service to deliver the message. A one-time code is valid for 10 minutes. The server records the consent version and confirmation time. The order record does not store my email in plain text.
+## Progress and drafts
 
-## Duration and withdrawal
+Choose “Transfer progress” at the bottom of a lesson, set a passphrase and save the file. On the other device, open the same course, choose “Transfer progress”, enter the passphrase and open the file. It does not contain your access key.
 
-Consent lasts until I unlink the address, withdraw consent or lose access, whichever comes first. I may decline and keep only my key. To withdraw, open “Access granted” and select “Unlink email” or contact the provider. Save the key before unlinking. Withdrawing consent does not remove access already paid for.
+The Academy keeps no server copy of your progress. If you clear browser data without keeping both the file and passphrase, you will lose all your progress and drafts. We cannot recover a lost passphrase.
 
 # disclaimer | Disclaimer | Scope and limitations
 

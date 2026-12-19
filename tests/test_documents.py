@@ -57,7 +57,7 @@ def test_EligibilityAndChoice(tmp_path):
 
         with patch.object(documents, "COURSE", path):
             for change in (dict(access="free"), dict(access="paid"), dict(id="other"),
-                           dict(content_version=2), dict(assessment_version=2)):
+                           dict(content_version=1), dict(assessment_version=1)):
                 path.write_text(json.dumps(course | change), encoding="utf-8")
 
                 with pytest.raises(ValueError):
@@ -99,7 +99,7 @@ def test_AtomicReplacementAndRestore(tmp_path):
         assert issued["sha256"] == Digest(previous)
         assert issued["course_lang"] == "en"
         assert issued["title"] == course["title"]["en"]
-        assert issued["revision"] == issued["assessment_version"] == issued["content_version"] == 1
+        assert issued["revision"] == 1 and (issued["assessment_version"], issued["content_version"]) == (3, 5)
 
         for invalid in ("", "other"):
             with pytest.raises(ValueError):
@@ -325,7 +325,7 @@ def test_LocalCommands(tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.windows_acceptance
-@pytest.mark.parametrize("lang,other,title", [("ru", "en", "Сигнал маяка"), ("en", "ru", "The lighthouse signal")])
+@pytest.mark.parametrize("lang,other,title", [("ru", "en", "Дело о двух маяках"), ("en", "ru", "The Lighthouse Mix-Up")])
 def test_FreshVerifier(lang, other, title):
     """Download identical files, then use an independent script-free phone to check each link."""
 

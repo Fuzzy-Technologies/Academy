@@ -21,14 +21,16 @@ from academy.maintenance import Export, Revoke
 
 @pytest.fixture(name="pilot")
 def Pilot(tmp_path):
-    """Issue a synthetic grant and an opt-in opaque progress packet."""
+    """Issue a synthetic grant and seed an old opaque progress packet."""
 
     db = tmp_path / "pilot.db"
     client = Client(db)
     token = client.Buy()
     packet = base64.b64encode(b"\x01" + bytes(60)).decode()
-    assert client.Send("save", revision=0, packet=packet).status == 200
     order, = Export(client.api.db)["orders"]
+    # A legacy packet may predate local-only progress.
+    data = dict(revision=1, packet=packet)
+    client.api.db.Run(lambda tx: tx.Put("progress:" + order["id"], data))
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     identity = pyrage.x25519.Identity.generate()
 

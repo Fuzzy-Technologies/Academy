@@ -125,9 +125,10 @@ def test_CourseScopeAndNewEdition(tmp_path):
     assert device.Send("files/beacon-ru.html").status == 200
     assert key.encode() not in path.read_bytes()
     book = source / "zero/beacon.ipynb"
-    book.write_text(book.read_text(encoding="utf-8").replace("A second", "An updated"), encoding="utf-8")
+    updated = book.read_text(encoding="utf-8").replace("The list flashes", "The updated list flashes")
+    book.write_text(updated, encoding="utf-8")
     Build(source, dist, runtime=False)
-    assert b"An updated" in device.Send(FILE).body
+    assert b"The updated list flashes" in device.Send(FILE).body
     rotated = json.loads(device.Send("rotate").body)["key"]
     old_index = "r:" + hashlib.sha256(key.encode()).hexdigest()
     assert device.api.db.Run(lambda tx: tx.Get(old_index)) is None
@@ -204,10 +205,10 @@ def test_AllowlistAndExam(tmp_path):
     client.Buy()
     assert client.Send("files/beacon.ipynb").status == 403
     assert client.Send("files/server.json").status == 403
-    assert client.Send("exam", step="watch", answers={"units": "count", "shift": "NaN", "blackout": "3", "radio": "9"}).status == 403
-    result = client.Send("exam", step="watch", answers={"units": "peak", "shift": "0", "blackout": "0", "radio": "0"})
+    assert client.Send("exam", step="watch", answers={"sensor": "zero", "ten": "NaN", "window": "0.5", "vessel": "x"}).status == 403
+    result = client.Send("exam", step="watch", answers={"sensor": "missing", "ten": "0", "window": "0", "vessel": "y"})
     assert set(json.loads(result.body)) == {"score", "threshold", "total", "review", "passed"}
-    assert b"count" not in result.body and b"6.5" not in result.body
+    assert b"zero" not in result.body and b"0.5" not in result.body
     assert "answers" not in json.dumps(Export(client.api.db))
 
 
@@ -223,6 +224,75 @@ def test_PublisherRefusesUnknownFields(tmp_path):
         Build(source, tmp_path / "dist", runtime=False)
 
     assert not (tmp_path / "dist").exists()
+
+
+@pytest.mark.parametrize("defect", ["missing", "correct", "untranslated", "empty", "wrong_type", "duplicate"])
+def test_QuizFeedback(tmp_path, defect):
+    """Require one distinct bilingual explanation per wrong answer when feedback is supplied."""
+
+    source = tmp_path / "sources"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/course.json"
+    course = Read(path)
+    quiz = course["steps"][0]["quiz"]
+    feedback = quiz["feedback"]
+
+    if defect == "missing":
+        del feedback["1"]
+
+    elif defect == "correct":
+        feedback[quiz["correct"]] = quiz["why"]
+
+    elif defect == "untranslated":
+        del feedback["4"]["en"]
+
+    elif defect == "wrong_type":
+        feedback["4"] = None
+
+    elif defect == "duplicate":
+        feedback["4"]["ru"] = feedback["1"]["ru"]
+
+    else:
+        feedback["1"]["en"] = " "
+
+    Write(path, course)
+
+    with pytest.raises(ValueError):
+        Build(source, tmp_path / "dist", runtime=False)
+
+
+@pytest.mark.parametrize("defect", ["missing", "extra", "untranslated", "empty", "wrong_type", "duplicate"])
+def test_QuizLabels(tmp_path, defect):
+    """Reject ambiguous or incomplete bilingual option labels."""
+
+    source = tmp_path / "sources"
+    shutil.copytree(ROOT / "courses", source)
+    path = source / "zero/course.json"
+    course = Read(path)
+    labels = course["steps"][1]["quiz"]["labels"]
+
+    if defect == "missing":
+        del labels["0"]
+
+    elif defect == "extra":
+        labels["3"] = labels["1"]
+
+    elif defect == "untranslated":
+        del labels["1"]["ru"]
+
+    elif defect == "wrong_type":
+        labels["1"] = None
+
+    elif defect == "duplicate":
+        labels["1"]["ru"] = labels["0"]["ru"]
+
+    else:
+        labels["1"]["en"] = " "
+
+    Write(path, course)
+
+    with pytest.raises(ValueError):
+        Build(source, tmp_path / "dist", runtime=False)
 
 
 def test_OverviewMetadata(tmp_path):
@@ -292,13 +362,13 @@ def test_ThreePublicationModes(tmp_path):
 
     client = Client(tmp_path / "tiers.db", dist)
     client.api.read = lambda _: pytest.fail("Free and locked requests must not touch the private mount")
-    answers = dict(units="count", shift="6.5", blackout="3", radio="9")
+    answers = dict(sensor="zero", ten="2", window="0.5", vessel="x")
     assert json.loads(client.Send("exam", "free", step="watch", answers=answers).body)["passed"]
     assert client.Send("exam", "paid", step="watch", answers=answers).status == 403
     assert client.Send("files/silence.json", "paid").status == 403
     assert client.Send("files/silence.svg", "paid").status == 403
 
-    for action in ("order", "simulate", "rotate", "recover", "mail", "verify", FILE):
+    for action in ("order", "simulate", "rotate", "recover", "mail", "verify", "unlink", "save", "load", FILE):
         assert client.Send(action, "free").status == 403
 
     assert not Export(client.api.db)["orders"]
@@ -322,95 +392,6 @@ def test_ThreePublicationModes(tmp_path):
             Build(source, dist, runtime=False)
 
         assert Read(dist / "public/catalog.json")[0]["access"] == "demo"
-
-
-def test_OptionalRecovery(tmp_path, monkeypatch):
-    """Check possession, rate limiting, one-time use, unlink, restore and revocation."""
-
-    from academy import recovery
-    from academy.recovery import Recovery
-
-    now = [2_000_000_000]
-    monkeypatch.setattr(recovery.time, "time", lambda: now[0])
-    path = tmp_path / "mail.db"
-    sent = []
-
-    def Device(database=path):
-        """Share a synthetic mailbox while keeping sessions separate."""
-
-        client = Client(database)
-        client.api.recovery = Recovery(b"z" * 32)
-        client.api.deliver = sent.append
-
-        return client
-
-    owner, other = Device(), Device()
-    address = "reader@example.test"
-    bind = dict(purpose="bind", email=address, lang="ru")
-    restore = dict(bind, purpose="restore")
-
-    assert Client(path).Send("mail", **bind).status == 403
-    assert other.Send("mail", **bind).status == 403
-    key = owner.Buy()
-    assert owner.Send("mail", **bind).status == 403
-    assert owner.Send("mail", **bind, consent="expired").status == 403
-    assert not sent
-    bind["consent"] = recovery.CONSENT
-    assert owner.Send("mail", **bind).status == 200
-    assert owner.Send("mail", **bind).status == 200 and len(sent) == 1
-    assert sent[0].address == address and sent[0].lang == "ru" and sent[0].bind
-    code = sent[0].code
-    unknown = other.Send("mail", **restore)
-    assert len(sent) == 1 and unknown.status == 200
-    assert other.Send("verify", **bind, code=code).status == 403
-    assert other.Send("verify", **restore, code=code).status == 403
-    assert owner.Send("verify", **bind, code="a"*24).status == 403
-    assert owner.Send("verify", **bind, code=code).status == 200
-    assert Export(owner.api.db)["orders"][0]["email_consent"] == dict(version=recovery.CONSENT, confirmed=now[0])
-    assert owner.Send("verify", **bind, code=code).status == 403
-    assert other.Send("mail", **restore).body == unknown.body
-    first = sent[-1].code
-    assert len(sent) == 2 and not sent[-1].bind
-    assert other.Send(FILE).status == 403
-    assert other.Send("verify", **restore, code=code).status == 403
-    now[0] += 601
-    assert other.Send("verify", **restore, code=first).status == 403
-    other.Send("mail", **restore)
-    second = sent[-1].code
-    assert other.Send("verify", **restore, code=second).status == 200
-    assert other.Send(FILE).status == 200
-    assert Device().Send("verify", **restore, code=second).status == 403
-    assert Device().Send("recover", key=key).status == 200
-    snapshot = Export(owner.api.db)
-    invoice = snapshot["orders"][0]["id"]
-    ledger = {invoice: snapshot["orders"][0]}
-
-    for sensitive in (address, first, second, code):
-        assert sensitive.encode() not in path.read_bytes() and sensitive not in json.dumps(snapshot)
-
-    clean = Device(tmp_path / "clean.db")
-    clean.api.db.Run(lambda tx: Restore(tx, snapshot, ledger))
-    clean.Send("mail", **restore)
-    assert clean.Send("verify", **restore, code=sent[-1].code).status == 200
-    assert clean.Send(FILE).status == 200
-    now[0] += 70
-    other.Send("mail", **restore)
-    owner.Send("unlink")
-    assert Device().Send("verify", **restore, code=sent[-1].code).status == 403
-    assert "email_tag" not in Export(owner.api.db)["orders"][0]
-    assert "email_consent" not in Export(owner.api.db)["orders"][0]
-
-    with pytest.raises(ValueError):
-        Device(tmp_path / "old.db").api.db.Run(
-            lambda tx: Restore(tx, snapshot, {invoice: Export(owner.api.db)["orders"][0]}))
-
-    now[0] += 70
-    owner.Send("mail", **bind)
-    owner.Send("verify", **bind, code=sent[-1].code)
-    other.Send("mail", **restore)
-    owner.api.db.Run(lambda tx: Revoke(tx, invoice))
-    assert Device().Send("verify", **restore, code=sent[-1].code).status == 403
-    assert other.Send(FILE).status == 403
 
 
 def test_DemoPriceChange(tmp_path):
@@ -574,35 +555,28 @@ def test_NoChartInPrivateLesson(tmp_path):
     assert not (dist / "paid/zero/silence.svg").exists()
 
 
-def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
-    """Check grant isolation, malformed payloads, stale writes and the offline admin view."""
+def test_LocalProgressAndAggregateReport(tmp_path, monkeypatch, paid_navigation):
+    """Check the offline admin view and reject server snapshots even with a paid grant."""
 
     import sys
 
     from academy import admin
 
     path = tmp_path / "test.db"
-    client = Client(path)
+    client = Client(path, paid_navigation)
     packet = base64.b64encode(b"\x01" + b"x"*72).decode()
     assert client.Send("load").status == 403
     assert client.Send("save", revision=0, packet=packet).status == 403
     key = client.Buy()
     invoice = Export(client.api.db)["orders"][0]["id"]
 
-    for bad in ("not-base64", "AQ==", "AA"*100, "AQAA"*4000):
-        assert client.Send("save", revision=0, packet=bad).status == 403
-
-    assert client.Send("save", revision=False, packet=packet).status == 403
-    assert json.loads(client.Send("save", revision=0, packet=packet).body) == {"revision": 1}
-    assert json.loads(client.Send("save", revision=0, packet=packet).body) == {"conflict": True}
-    assert json.loads(client.Send("load").body) == dict(revision=1, packet=packet)
-    other = Client(path)
-    other.Buy()
-    assert json.loads(other.Send("load").body) == {"revision": 0}
+    assert client.Send("save", revision=0, packet=packet).status == 403
+    assert client.Send("load").status == 403
+    assert client.api.db.Run(lambda tx: tx.Get("progress:" + invoice)) is None
     assert packet not in json.dumps(Export(client.api.db))
-    answers = dict(units="count", shift="6.5", blackout="3", radio="9")
+    answers = dict(sensor="zero", ten="2", window="0.5", vessel="x")
     assert client.Send("exam", step="watch", answers={}).status == 403
-    assert client.Send("exam", step="watch", answers=dict(answers, units="peak")).status == 200
+    assert client.Send("exam", step="watch", answers=dict(answers, sensor="missing")).status == 200
     assert client.Send("exam", step="watch", answers=answers).status == 200
     client.api.db.Run(lambda tx: Revoke(tx, invoice))
     assert client.Send("load").status == 403
@@ -615,7 +589,7 @@ def test_PrivateSnapshotsAndAggregateReport(tmp_path, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["admin", "--db", str(path), "--lang", locale])
         admin.Main()
         html = (tmp_path / f".local/dashboard-{locale}.html").read_text(encoding="utf-8")
-        assert "1 / 2 · 50.0%" in html and "units · 1" in html
+        assert "1 / 2 · 50.0%" in html and "sensor · 1" in html
         assert all(text not in html for text in (packet, invoice, key, "<script", "peak", "6.5"))
 
     assert before == path.read_bytes()
@@ -632,6 +606,7 @@ def test_StaticPublicationBoundary(tmp_path):
     assert (site / "Fuzzy-Technologies-Academy.png").read_bytes().startswith(b"\x89PNG")
     assert Read(site / "shop.json") == Read(DIST / "public/shop.json")
     assert not list(site.rglob("*zero*"))
+    assert not (site / "lumen.svg").exists()
     assert "auth.robokassa" not in (site / "index.html").read_text(encoding="utf-8")
 
     for name in ("practice", "preview.js", "server.json", "paid", "admin.py", "dashboard-ru.html", "check.json"):
@@ -665,9 +640,8 @@ def test_DocumentEditions(tmp_path):
 
     from academy.information import EDITION, PAGES
     from academy.preview import Static
-    from academy.recovery import CONSENT
 
-    assert EDITION == CONSENT and EDITION in (ROOT / "web/app.js").read_text(encoding="utf-8")
+    assert EDITION == "2026-12-19"
     demo = Static(demo=True, dist=tmp_path)
     public = DIST / "public"
 
@@ -686,11 +660,15 @@ def test_DocumentEditions(tmp_path):
             for name in PAGES:
                 markup = (folder / f"{name}-{lang}.html").read_text(encoding="utf-8")
                 assert f'<html lang="{lang}"' in markup
+                assert f'<time datetime="{EDITION}">' in markup
                 assert not any(token in markup for token in ("[server]", "[static]", "/app.js", "/api/", "mailto:"))
                 assert not re.search(r"ChatGPT|private preview|draft terms|test server|sales are closed|Academy pilot|"
                                      r"демоверси|пилот[а-я]* Академии|проект условий|тестовый сервер|приём платежей закрыт",
                                      markup, re.I)
-                assert not re.search(r"\d{12}|\]\([a-z]+\)", markup)
+                # A verified CSS digest can itself contain a run of twelve digits.
+                asset = f'<link rel="stylesheet" href="/{stylesheet}">'
+                assert markup.count(asset) == 1
+                assert not re.search(r"\d{12}|\]\([a-z]+\)", markup.replace(asset, "", 1))
                 assert 'rel="icon" type="image/x-icon" href="/favicon.ico"' in markup
                 assert f'href="/{stylesheet}"' in markup
                 assert '<script defer src="/shell.js"></script>' in markup
@@ -715,9 +693,13 @@ def test_DocumentEditions(tmp_path):
                 assert "Civil Code" not in offer and "provided for convenience" not in offer
                 assert "Do not pay again" in offer and "Russian rubles" in offer
                 assert "without giving us your email" in policy
+                assert "keeps no server copy" in policy and "one-time code" not in policy
+                assert "verified a recovery email" not in offer
 
             else:
                 assert "Для восстановления по ключу почта не нужна" in policy
+                assert "не сохраняет копию прогресса" in policy and "одноразовый код" not in policy
+                assert "подтвердить адрес почты" not in offer
 
             assert policy.count('<section id="email-consent"') == 1
             assert f'href="/privacy-{lang}.html#email-consent"' in policy

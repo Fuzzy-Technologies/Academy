@@ -30,36 +30,35 @@ The GitHub repository hosts the code and CI. It does not host the commercial ser
   The API receives structured exam answers, returns score, threshold and
   review topics, and stores aggregate counters for attempts, passes and
   misses per question. There is no individual score log. Code runs inside
-  an isolated browser worker. A learner may explicitly save encrypted drafts
-  and progress to a file or to a confirmed order. The server stores one opaque
-  versioned snapshot per order. The passphrase stays on the client. A snapshot
-  cannot grant access. Order exports omit snapshots and aggregate counters.
-- Purchase records include invoice, course, amount, mode, state, recovery digest and session
-  links with expiry. For opt-in email recovery also store a course- and
-  mode-scoped HMAC of the verified address, a digest of a random 96-bit
-  challenge and rate counters. Rights are derived from the order's current state.
+  an isolated browser worker. Learners can export their completed steps
+  and drafts to an encrypted local file. The file and its passphrase stay
+  on the device. Importing the file never grants access.
+- Purchase records include invoice, course, amount, mode, state, recovery
+  digest and sessions with expiry. Rights follow the current order state.
   HTTPS cookies are host-only, HttpOnly, SameSite=Lax and Secure. The loopback
   development cookie works over local HTTP. Tokens have 32 random bytes.
   Copy the key once. An active session can replace it. Rotation and
-  revocation remove the old key index and pending codes. Unlinking email
-  removes the address lookup and outstanding recovery code.
+  revocation remove the old key index and invalidate any old challenges.
+  Without the key or a live session, access cannot be recovered.
+- Before upgrading an older installation, have learners use the previous
+  client to download any desired encrypted progress and replace missing
+  keys. The new API cannot read or write those packets or recover by email.
+  Existing data is not purged by this change. Remove the obsolete
+  `recovery_sender` input from local configuration before planning.
 - A valid recovery key can open five new sessions in a 60-second window.
   The counter stays with the purchase across key rotation. Revocation
   clears it and invalidates access. Incorrect keys never consume its
   allowance or create records. Existing sessions keep working. No IP
-  address or device fingerprint is needed. A mail code expires after ten
-  minutes or five incorrect entries. Sending is limited to one code per
-  minute per address and challenge, with a pilot ceiling of 30 per hour.
-  A verified binding permits an immediate recovery test.
+  address or device fingerprint is needed.
 - Sessions expire after 30 days even when the database is idle. Access
   checks enforce expiry independently of cleanup. Course status reads
   reclaim up to 32 temporary records per request across key ranges for
-  sessions, codes and rate limits. A full pass pauses for one minute
+  sessions, legacy challenges and rate limits. A full pass pauses for one minute
   before the next one starts. For idle databases, run
   `python -m academy.maintenance cleanup` against the local pilot or add
   `--ydb` before `cleanup` on an authorized isolated database. Each page
   commits separately. These operations leave orders, recovery keys,
-  verified bindings and progress intact. There is no background job.
+  legacy bindings and historical packets intact. There is no background job.
   Review traffic controls and monitoring before any live use.
 - This isolated test disables both gateway and function logging. It does
   not create a [Cloud Logging group](https://yandex.cloud/ru/docs/logging/migration-to-monium)
@@ -141,8 +140,8 @@ validating the stage. Packaging writes `build/gateway.json` next to the two
 function packages, outside both content trees. It lists exact HTTP methods and paths.
 Only the synthetic Course 0 has checkout routes. Free courses retain status
 and exam submission. Restricted files use individual GET routes through the
-function. The local simulator stays on loopback. Terraform omits the three
-mail operations when the sender is disabled. The public object check
+function. The local simulator stays on loopback. The gateway excludes mail and
+server progress operations, including when given a stale route list. The public object check
 rejects reserved API and practice paths, private build metadata, the
 preview script and filenames present anywhere in the paid tree. Keep
 the delivery inventory check as well. A filename check cannot detect
@@ -328,7 +327,8 @@ a paginated, point-in-time export before scaling.
    current ledger indexed by invoice. Reconcile authenticated merchant
    events and the internal order, key rotation and revocation records.
    Each entry needs `course`, `mode`, `amount`, `status` and the current
-   `hash` and `email_tag` when applicable. Never restore an obsolete binding. Map refunds to `revoked`. The provider does
+   `hash` when applicable. Reconcile `email_tag` only for historical records.
+   Map refunds to `revoked`. The provider does
    not know the recovery hash. Never infer it from a receipt. Resolve
    missing orders or changed keys using newer protected records. An old
    snapshot alone cannot establish that no refunds occurred.

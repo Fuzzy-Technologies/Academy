@@ -49,10 +49,10 @@ def OpenLab(server, browser, lang):
     return page
 
 
-def test_LabCheckStates(tmp_path):
+def test_LabCheckStates(tmp_path, free_navigation):
     """Hold startup, reject duplicate clicks, then check a failed and a successful worker run."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = OpenLab(server, browser, "en")
         status = page.locator("#output").get_by_role("status")
         expect(status).to_have_attribute("aria-atomic", "true")
@@ -94,10 +94,10 @@ def test_LabCheckStates(tmp_path):
 
 
 @pytest.mark.parametrize("chunk", [False, True])
-def test_LabStartupTimeout(tmp_path, chunk):
+def test_LabStartupTimeout(tmp_path, chunk, free_navigation):
     """Cancel a stalled manifest or chunk before retrying the same exercise."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = OpenLab(server, browser, "en")
         page.clock.install()
         script = Read(DIST / "public" / "runtime.json")["pyodide.js"][0]
@@ -122,10 +122,10 @@ def test_LabStartupTimeout(tmp_path, chunk):
         assert page.evaluate("changes") == ["Completed · 1/6"]
 
 
-def test_LabInterrupted(tmp_path):
+def test_LabInterrupted(tmp_path, free_navigation):
     """Interrupt the real worker at its running event, including an edit undone before the result."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = OpenLab(server, browser, "ru")
         page.click("#theme")
         code = page.input_value("#edit").replace("return sum(values)", "return sum(values) / len(values)")
@@ -161,10 +161,10 @@ def test_LabInterrupted(tmp_path):
         expect(page.locator("iframe, #output .ok")).to_have_count(0)
 
 
-def test_LabStartupFailure(tmp_path):
+def test_LabStartupFailure(tmp_path, free_navigation):
     """A missing runtime leaves the notebook readable and downloadable at phone width."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = OpenLab(server, browser, "ru")
         page.route("**/runtime.json", lambda route: route.abort())
         page.click("#run")

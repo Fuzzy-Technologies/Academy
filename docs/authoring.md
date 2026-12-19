@@ -1,5 +1,8 @@
 # Adding a course
 
+Start with the [lesson design and acceptance guide](lesson-design.md).
+Plan the final independent task before drafting the introduction.
+
 The authoring unit is a folder under `courses/` for public course sources.
 Write course content in Russian first. Adapt every field, example and hint for
 US English in the same commit. Keep engineering documentation in English.
@@ -112,8 +115,15 @@ earlier downloads. Use a new product ID for a different product.
 
 Every new source manifest requires `conditions`. Provide nonempty Russian
 and US English text for `goal`, `audience` and `prerequisites`. Set
-`document` to `"none"`. The local completion sample does not authorize
-issuing a document to a learner. Other document policies fail the build.
+`document` to `"none"`. The manifest makes no promise of hosted issuance.
+Other document policies fail the build. Only the local Course 0 simulator
+advertises its demo certificate through a response header on `/catalog.json`.
+The server checks the current order, three open answers, numeric results
+from both browser labs and the server-graded exam. It accepts no code.
+These checks exercise the demo flow and cannot prove authorship.
+Imported marks alone never qualify. Earlier learners can repeat missing
+checks without losing their marks or drafts. An existing issued certificate
+can be reprinted after restoring the same access and progress.
 Use the reviewed example in `courses/zero/course.json`. Earlier published
 baselines without these fields still work for upgrade checks.
 
@@ -137,17 +147,50 @@ Visibility is not a security control.
 Add a bilingual `overview` field to show an introductory page at `#<course-id>`.
 The card title and cover open this page. The main action resumes unfinished work
 after a learner completes a step. Existing `#<course-id>/<step-id>` links still work.
-Each step may include a bilingual `summary`. These fields and the exam pass mark
+Each step may include a bilingual `summary`. It introduces the step both in
+the outline and under the lesson title. These fields and the exam pass mark
 are public. Keep solutions and private material out of them. The overview uses
 the course order and durations and never counts as a completed step.
 
+For longer quiz choices, supply `quiz.labels` as a map from every string in
+`quiz.options` to its `en` and `ru` text. Responses keep the same values in
+both languages. Changing the options requires a new assessment version.
+
+## Lesson order
+
+The optional top-level `navigation` field in `course.json` defaults to
+`"sequential"`. Completed steps stay available for review. The first
+unfinished step is the only new step a learner can start. The outline,
+lesson menus, previous and next links, and bookmarks use the same order.
+Opening a later step takes the learner to the first unfinished one.
+
+Set `"navigation": "free"` to allow jumping between steps in that course.
+This is independent of `access`, `open_modules` and `completion`. For
+example, set free navigation explicitly if learners may start with the
+final exam. The browser applies the order to its local progress, including
+imported marks. Only the service can grant access to paid materials.
+Restoring access on a different device does not import progress.
+
 ## Lighthouse observations
 
-The lighthouse lessons use a chart and a keyboard-accessible observation
-table generated from the same `samples` array. Use one to eight integer
-counts between zero and twelve, in order. A zero is an observed interval.
-Omit `samples` for a lesson without the chart or table. Both views work
-with the same quiz, hint and explanation. The table needs no media request.
+Use a `samples` array for one to eight integer counts between zero and
+twelve. A zero is an observed interval. Omit the field for no chart.
+A count plot cannot show exact time. For a timed lesson supply a
+`samples` object with `seconds` (10 or 20), `window` (2.5, 5 or 10) and
+`records` (one or two single uppercase labels mapped to sorted, distinct
+timestamps, up to 12 each). The plot and keyboard-accessible table share
+half-open intervals. Use `timeline` in the exam JSON to keep new times
+with the prompts. The publisher draws the diagram and separates grading keys.
+
+Course 0 keeps the original routes, grants, marks and
+drafts. Its second edition tracks the new exam pass separately, preserves
+the first completion record and offers a one-line output update for old
+lab drafts. Pass the previous trusted manifest to retain original requirements
+on a clean rebuild. Assessment revision 3 expands the quiz choices while
+retaining the same exam, correct answers and lab checks. Revision 2 passes
+keep their original version in progress transfers. A saved mark never
+grants access. First-time certificate issuance requires a current server
+pass. Reprinting an issued certificate keeps the original versions.
 
 ## Completion
 
@@ -242,8 +285,9 @@ Personal publication details must stay outside the source tree, tests and CI.
 The browser checks an explicit language choice first, then a saved preference.
 An optional country hint in the first-party navigation response takes priority
 over device language and time zone. The static fallback is approximate.
-The application does not send an IP lookup to a third party. Storage notice
-dismissal is independent from optional, versioned recovery email consent.
-The `consent` text is a separate section of each privacy policy. Link to
-`/privacy-ru.html#email-consent` or `/privacy-en.html#email-consent` from the
-optional recovery form. The old consent URLs forward to those sections.
+The application does not send an IP lookup to a third party. The storage
+notice controls only its own visibility. Every course uses the same local
+file format for progress and drafts. No course can request email recovery
+or server storage. Keep the legacy `/consent-*.html` URLs and the
+`#email-consent` fragment pointing to the key and progress instructions
+so that old bookmarks still work without JavaScript.

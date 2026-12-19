@@ -286,6 +286,7 @@
   const overlay = zoom.querySelector('.digital-glitch-overlay');
   const large = zoom.querySelector('img');
   const original = zoom.querySelector('#original');
+  const caption = zoom.querySelector('#zoom-caption');
   for (let n=0; n<6; n++) {
     const fragment = document.createElement('i');
     fragment.className = 'digital-glitch-fragment';
@@ -327,12 +328,20 @@
     const active = gate;
     large.src = image.src;
     large.alt = image.alt;
+    caption.textContent = image.closest('.course-figure')?.querySelector('figcaption')?.textContent || '';
+    caption.hidden = !caption.textContent;
     original.hidden = !image.dataset.original;
     if (!original.hidden) {
       original.href = image.dataset.original;
       original.textContent = document.documentElement.lang === 'ru' ? 'Открыть оригинал ↗' : 'Open original ↗';
     }
-    zoom.setAttribute('aria-label',image.alt);
+    if (caption.hidden) {
+      zoom.removeAttribute('aria-describedby');
+      zoom.setAttribute('aria-label',image.alt);
+    } else {
+      zoom.setAttribute('aria-label',document.documentElement.lang === 'ru' ? 'Иллюстрация' : 'Illustration');
+      zoom.setAttribute('aria-describedby',caption.id);
+    }
     zoom.showModal();
     zoom.classList.add('is-open');
     document.documentElement.classList.add('article-lightbox-open');
@@ -355,7 +364,7 @@
   }
 
   zoom.addEventListener('click', e => {
-    if (e.target !== large && e.target !== original) zoom.close();
+    if (e.target !== large && e.target !== original && e.target !== caption) zoom.close();
   });
   zoom.onclose = () => {
     if (zoom.open) return;
@@ -365,6 +374,8 @@
     large.removeAttribute('src');
     original.removeAttribute('href');
     original.hidden = true;
+    caption.hidden = true;
+    caption.textContent = '';
   };
   document.addEventListener('click',event => {
     const trigger = event.target.closest('.article-lightbox-trigger');

@@ -50,13 +50,17 @@ def Static(demo=False, dist=DIST, source=ROOT / "courses", provider_path=None):
             watch = Read(stage / "paid/zero/watch.json")
             Write(practice / "watch.json", watch)
             keys = Read(stage / "server.json")["exams"]["zero"]["watch"]
-            Write(practice / "check.json", dict(threshold=watch["threshold"], examples=keys))
+            choices = [item["id"] for item in watch["questions"] if item["kind"] == "choice"]
+            Write(practice / "check.json", dict(threshold=watch["threshold"], examples=keys, choices=choices))
 
         else:
             for course in items:
                 if course["access"] == "demo":
                     for step in course["steps"]:
                         (site / f"pulse-{course['id']}-{step['id']}.svg").unlink(missing_ok=True)
+
+        if not any(course["cover"] == "lumen" for course in courses):
+            (site / "lumen.svg").unlink(missing_ok=True)
 
         Write(site / "catalog.json", courses)
         shutil.copyfile(ROOT / "web/Fuzzy-Technologies-Academy.png", site / "Fuzzy-Technologies-Academy.png")

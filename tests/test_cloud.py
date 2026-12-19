@@ -68,7 +68,7 @@ def test_StageRoutes(tmp_path):
     routes = Read(DIST / "gateway.json")
     expected = {"/api/result": ["post"], "/success": ["get", "post"], "/fail": ["get", "post"]}
 
-    for action in ("status", "order", "recover", "rotate", "load", "save", "mail", "verify", "unlink", "exam"):
+    for action in ("status", "order", "recover", "rotate", "exam"):
         expected["/api/zero/" + action] = ["post"]
 
     for file in (DIST / "paid/zero").iterdir():
@@ -89,37 +89,15 @@ def test_StageRoutes(tmp_path):
         StageRoutes([{"id": "zero", "access": "demo", "price": "10.00"}], tmp_path)
 
 
-def test_PostboxAdapter(monkeypatch):
-    """Test the outgoing request contract with an in-memory stand-in for Postbox."""
+@pytest.mark.parametrize("action", ["mail", "verify", "unlink", "save", "load"])
+def test_RetiredRoutes(stage, action, monkeypatch):
+    """Ignore obsolete configuration even on a previously configured checkout."""
 
-    import sys
-    from types import SimpleNamespace
-
-    from academy.recovery import Message
-
-    sent = []
-
-    def Post(url, **options):
-        """Capture the outgoing envelope without sending email."""
-
-        sent.append((url, options))
-
-        return SimpleNamespace(status_code=200)
-
-    monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(post=Post))
-    monkeypatch.setenv("ACADEMY_SENDER", "academy@example.test")
-
-    for lang in ("ru", "en"):
-        cloud.Postbox(Message("test@example.test", "abc", lang, lang == "ru"),
-                      SimpleNamespace(token={"access_token": lang}))
-        url, request = sent[-1]
-        assert url == "https://postbox.cloud.yandex.net/v2/email/outbound-emails"
-        assert request["headers"] == {"X-YaCloud-SubjectToken": lang}
-        assert request["allow_redirects"] is False
-        assert request["json"]["Destination"] == {"ToAddresses": ["test@example.test"]}
-        message = request["json"]["Content"]["Simple"]
-        assert message["Body"]["Text"]["Data"].startswith("abc\n")
-        assert ("Подтвердите" if lang == "ru" else "Recover") in message["Subject"]["Data"]
+    monkeypatch.setenv("ACADEMY_SENDER", "test@example.invalid")
+    resource = dict(stage, path=f"/api/zero/{action}")
+    response = cloud.Handler(resource, None)
+    assert response["statusCode"] == 403
+    assert base64.b64decode(response["body"]) == b"{}"
 
 
 def test_TransactionBoundaries():

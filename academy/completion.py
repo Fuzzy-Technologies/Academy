@@ -68,7 +68,7 @@ class Submission:
 
 
 LAB_TOLERANCE = Fraction(1, 1_000_000)
-LIGHTHOUSE = Policy("zero", 1, 1, 1, 80, (
+LIGHTHOUSE = Policy("zero", 5, 3, 1, 80, (
     Requirement("basics", 50, 20, 3),
     Requirement("signals", 50, 20, 3),
     Requirement("beacon", 100, 15, 3),
@@ -78,9 +78,9 @@ LIGHTHOUSE = Policy("zero", 1, 1, 1, 80, (
 TARGETS = {
     "basics": ("module", "Basics", "Основы"),
     "signals": ("module", "Signals", "Сигналы"),
-    "beacon": ("lab", "A function for the beacon", "Функция для маяка"),
-    "drift": ("lab", "A lost fraction", "Куда делась дробь?"),
-    "watch": ("final", "Your night watch", "Ночная вахта"),
+    "beacon": ("lab", "Sum and mean in Python", "Сумма и среднее в Python"),
+    "drift": ("lab", "The lost fraction", "Куда делась дробь?"),
+    "watch": ("final", "Which light is which?", "Какой маяк на графике?"),
 }
 
 
@@ -88,8 +88,8 @@ def CheckPolicy(policy: Policy) -> None:
     """Keep the synthetic assessment edition fixed and validate the entire policy before publication."""
 
     if (type(policy) is not Policy or policy.course_id != "zero" or type(policy.required) is not tuple
-            or type(policy.content_version) is not int or policy.content_version != 1
-            or type(policy.assessment_version) is not int or policy.assessment_version != 1
+            or type(policy.content_version) is not int or policy.content_version != LIGHTHOUSE.content_version
+            or type(policy.assessment_version) is not int or policy.assessment_version != LIGHTHOUSE.assessment_version
             or type(policy.revision) is not int or policy.revision < 1
             or type(policy.threshold) is not int or not 1 <= policy.threshold <= 100):
         raise ValueError("Invalid pilot policy")

@@ -82,10 +82,10 @@ def PrintSample(details: dict, token: str) -> bytes:
     return pdf
 
 
-class Samples:
+class Registry:
     """Keep immutable print inputs and a digest, never an individual PDF."""
 
-    def __init__(self, database: sqlite3.Connection, service: Completion, origin: str):
+    def __init__(self, database: sqlite3.Connection, origin: str):
         """Use a private synthetic database and a loopback verifier on a fixed port."""
 
         if not re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}", origin) or int(origin.rsplit(":", 1)[1]) > 65535:
@@ -96,39 +96,14 @@ class Samples:
 
         self._db = database
         self._lock = RLock()
-        self._service = service
         self._origin = origin
         Prepare(database)
 
-    def Issue(self, subject: str, decision_id: str, *, requested: bool = False,
-              holder: str | None = None) -> str:
-        """Require an explicit request and a replayed eligible decision for first issuance."""
+    def RegisterVerified(self, subject: str, decision_id: str, course: dict, lang: str, revision: int,
+                         template: int, previous: str | None = None, holder: str | None = None) -> tuple[str, bytes]:
+        """Commit a verified issuance and return the first print without a second render."""
 
-        return self.Create(subject, decision_id, requested, None, holder)
-
-    def Replace(self, subject: str, decision_id: str, token: str, *, requested: bool = False,
-                holder: str | None = None) -> str:
-        """Retire the current sample only when the replacement can be committed."""
-
-        if not isinstance(token, str) or not token:
-            raise ValueError("Expected the original record")
-
-        return self.Create(subject, decision_id, requested, token, holder)
-
-    def Create(self, subject: str, decision_id: str, requested: bool, previous: str | None,
-               holder: str | None) -> str:
-        """Use only the synthetic demonstration product. There is no optional purchase path."""
-
-        if requested is not True:
-            raise ValueError("Explicit choice required")
-
-        decision = self._service.Replay(subject, decision_id)
-        course = json.loads(COURSE.read_bytes())
-
-        if (not decision.eligible or decision.course_id != "zero" or course["id"] != decision.course_id
-                or course["access"] != "demo" or course.get("content_version", 1) != decision.content_version
-                or course.get("assessment_version", 1) != decision.assessment_version):
-            raise ValueError("No matching eligible demo record")
+        CheckSubject(subject)
 
         with self._lock, self._db:
             self._db.execute("BEGIN IMMEDIATE")
@@ -142,17 +117,18 @@ class Samples:
 
             token = secrets.token_urlsafe(32)
             now = datetime.now(UTC)
-            details = dict(course_lang=decision.course_lang, title=course["title"][decision.course_lang],
-                           issued=now.date().isoformat(), content_version=decision.content_version,
-                           assessment_version=decision.assessment_version, revision=decision.revision,
-                           template=TEMPLATE, origin=self._origin, dates=[now.strftime("%Y%m%d%H%M%S")] * 2,
+            details = dict(course_lang=lang, title=course["title"][lang],
+                           issued=now.date().isoformat(), content_version=course["content_version"],
+                           assessment_version=course["assessment_version"], revision=revision,
+                           template=template, origin=self._origin, dates=[now.strftime("%Y%m%d%H%M%S")] * 2,
                            holder=holder)
             payload = json.dumps(details)
-            digest = Digest(PrintSample(details, token))
+            pdf = PrintSample(details, token)
+            digest = Digest(pdf)
             checksum = Checksum(token, subject, decision_id, payload, digest)
             self._db.execute("INSERT INTO samples VALUES (?, ?, ?, ?, ?, ?, 'active')",
                              (token, subject, decision_id, payload, digest, checksum))
-            return token
+            return token, pdf
 
     def Retire(self, subject: str, token: str, state: str) -> None:
         """Require the active record to belong to the authenticated synthetic subject."""
@@ -214,6 +190,50 @@ class Samples:
 
         with self._lock:
             return Lookup(self._db, token)
+
+
+class Samples(Registry):
+    """Issue only against a replayed decision from the separate assessment pilot."""
+
+    def __init__(self, database: sqlite3.Connection, service: Completion, origin: str):
+        """Keep the original assessment service as the sole authority for this pilot."""
+
+        super().__init__(database, origin)
+        self._service = service
+
+    def Issue(self, subject: str, decision_id: str, *, requested: bool = False,
+              holder: str | None = None) -> str:
+        """Require an explicit request and a replayed eligible decision for first issuance."""
+
+        return self.Create(subject, decision_id, requested, None, holder)
+
+    def Replace(self, subject: str, decision_id: str, token: str, *, requested: bool = False,
+                holder: str | None = None) -> str:
+        """Retire the current sample only when the replacement can be committed."""
+
+        if not isinstance(token, str) or not token:
+            raise ValueError("Expected the original record")
+
+        return self.Create(subject, decision_id, requested, token, holder)
+
+    def Create(self, subject: str, decision_id: str, requested: bool, previous: str | None,
+               holder: str | None) -> str:
+        """Use only the synthetic demonstration product. There is no optional purchase path."""
+
+        if requested is not True:
+            raise ValueError("Explicit choice required")
+
+        decision = self._service.Replay(subject, decision_id)
+        course = json.loads(COURSE.read_bytes())
+
+        if (not decision.eligible or decision.course_id != "zero" or course["id"] != decision.course_id
+                or course["access"] != "demo" or course.get("content_version", 1) != decision.content_version
+                or course.get("assessment_version", 1) != decision.assessment_version):
+            raise ValueError("No matching eligible demo record")
+
+        token, _ = self.RegisterVerified(subject, decision_id, course, decision.course_lang, decision.revision,
+                                         TEMPLATE, previous, holder)
+        return token
 
 
 def Read(database: sqlite3.Connection, token: str, subject: str | None = None) -> tuple[str, str] | None:

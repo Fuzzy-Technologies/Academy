@@ -39,14 +39,14 @@ def CheckSandbox(frame, probe):
     frame.wait_for_function("window.blockedDirective === 'connect-src'", timeout=3000)
 
 
-def test_RunnerIsolation(tmp_path):
+def test_RunnerIsolation(tmp_path, free_navigation):
     """Keep the parent session, network and entitlements separate from local Python results."""
 
     public = DIST / "public"
     manifest = Read(public / "runtime.json")
     sizes = {name: sum((public / part).stat().st_size for part in parts) for name, parts in manifest.items()}
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = browser.new_page(reduced_motion="reduce")
         probe = server.origin + "/isolation-test"
         notebook = server.origin + "/api/zero/files/beacon-en.ipynb"

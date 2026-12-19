@@ -18,15 +18,15 @@ from fuzzyroutines import (
 
 # Keep the two teaching modules. Give final observations a separate branch in the study only.
 MODULES: dict[str, dict[str, tuple[str, ...]]] = {
-    "basics": {"flash": ("even",), "silence": ("dark",)},
-    "signals": {"fractions": ("channel",), "beacon": ("beacon-1", "beacon-2"), "drift": ("drift-1", "drift-2")},
-    "final": {"watch": ("units", "shift", "blackout", "radio")},
+    "basics": {"flash": ("rate",), "silence": ("gap",)},
+    "signals": {"fractions": ("windows",), "beacon": ("beacon-1", "beacon-2"), "drift": ("drift-1", "drift-2")},
+    "final": {"watch": ("sensor", "ten", "window", "vessel")},
 }
 EXERCISES = tuple(item for lessons in MODULES.values() for items in lessons.values() for item in items)
 SCENARIOS: dict[str, tuple[int, dict[str, tuple[int, ...]]]] = {
     "balanced": (80, {}),
     "uneven": (100, {"drift-2": (0,)}),
-    "retry": (90, {"even": (10, 90, 30)}),
+    "retry": (90, {"rate": (10, 90, 30)}),
     "missing": (100, {"drift-2": ()}),
     "tie": (75, {}),
 }

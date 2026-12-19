@@ -24,14 +24,18 @@ def Modules(tmp_path, access="paid"):
     course = Read(path)
     modules = ["initial", "advanced"]
     opened = modules if access == "free" else ["initial"]
-    course.update(access=access, modules=modules, open_modules=opened)
+    course.update(access=access, navigation="free", modules=modules, open_modules=opened)
 
     if access == "free":
         course["price"] = "0.00"
 
     flash, silence, fractions, beacon, drift, watch = course["steps"]
     quiz = dict(watch, id="checkpoint", title=dict(en="Module test", ru="Тест модуля"))
-    question = dict(Read(folder / "watch.json")["questions"][0], id="first")
+    # Keep the checkpoint independent of the order of the later lessons.
+    question = dict(id="first", kind="choice", review="flash", answer="count",
+                    text=dict(en="Divide the total by what?", ru="На что делить сумму?"),
+                    options=dict(count=dict(en="Window count", ru="Число окон"),
+                                 peak=dict(en="Peak value", ru="Максимум")))
     Write(folder / "checkpoint.json", dict(threshold=1, questions=[question]))
     course["steps"] = [flash, silence, beacon, quiz, fractions, drift, watch]
 

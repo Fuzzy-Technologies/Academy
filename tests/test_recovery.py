@@ -14,7 +14,7 @@ from academy.api import TTL
 from academy.cloud import YdbTx
 from academy.maintenance import Export, Revoke
 from academy.payments import Digest
-from academy.recovery import CODE_TTL, CONSENT, COOLDOWN, KEY_GRANTS, MAX_ERRORS, PAGE_SIZE, Cleanup, Recovery
+from academy.recovery import CODE_TTL, COOLDOWN, KEY_GRANTS, PAGE_SIZE, Cleanup
 from academy.store import SQLite
 
 
@@ -35,7 +35,7 @@ def test_KeyOnlyAccess(tmp_path, clock):
     owner, second, unrelated = (Client(path) for _ in range(3))
     key = owner.Buy()
     other_key = unrelated.Buy()
-    assert owner.api.recovery is None
+    assert json.loads(owner.Send("status").body) == {"status": "paid", "simulator": True}
     original = owner.headers["cookie"].split("=", 1)[1]
     db = owner.api.db
     invoice = db.Run(lambda tx: tx.Get("r:" + Digest(key)))
@@ -65,7 +65,7 @@ def test_KeyOnlyAccess(tmp_path, clock):
     clock[0] += 1
     assert second.Send("recover", key=key).status == 200
     assert second.Send(FILE).status == 200
-    assert json.loads(second.Send("load").body) == {"revision": 0}
+    assert second.Send("load").status == 403
     replacement = json.loads(second.Send("rotate").body)["key"]
     assert db.Run(lambda tx: tx.Get("grant:" + invoice))["count"] == 1
     assert Client(path).Send("recover", key=key).status == 403
@@ -113,69 +113,6 @@ def test_RotationPreservesWindow(tmp_path, clock):
         assert session.Send(FILE).status == 403
 
     assert Client(path).Send("recover", key=replacement).status == 403
-
-
-def test_CodeFailuresCommit(tmp_path, clock):
-    """A rejected verification commits only its attempt, never a new credential."""
-
-    path = tmp_path / "mail.db"
-    owner, other = Client(path), Client(path)
-    sent = []
-
-    for client in (owner, other):
-        client.api.recovery = Recovery(b"z" * 32, preview=True)
-        client.api.deliver = sent.append
-
-    key = owner.Buy()
-    db = owner.api.db
-    invoice = db.Run(lambda tx: tx.Get("r:" + Digest(key)))
-    bind = dict(purpose="bind", email="student@example.test", consent=CONSENT)
-    restore = dict(purpose="restore", email=bind["email"])
-
-    for client, request in ((owner, bind), (other, restore)):
-        assert client.Send("mail", **request).status == 200
-        code = sent[-1].code
-        wrong = ("0" if code[0] != "0" else "1") + code[1:]
-        record = request["purpose"] + ":" + invoice
-
-        for _ in range(MAX_ERRORS):
-            denied = client.Send("verify", **request, code=wrong)
-            assert denied.status == 403 and denied.body == b"{}" and not denied.headers
-
-        assert db.Run(lambda tx: tx.Get(record)) == {"sent": clock[0]}
-        assert client.Send("verify", **request, code=code).status == 403
-        client.Send("mail", **request)
-        assert sent[-1].code == code
-        clock[0] += COOLDOWN
-        client.Send("mail", **request)
-        fresh = sent[-1].code
-        assert fresh != code
-        assert client.Send("verify", **request, code=fresh).status == 200
-        assert db.Run(lambda tx: tx.Get(record)) is None
-        assert client.Send("verify", **request, code=fresh).status == 403
-
-    assert other.Send(FILE).status == 200
-    clock[0] += COOLDOWN
-    other.Send("mail", **restore)
-    clock[0] += CODE_TTL
-    assert other.Send("verify", **restore, code=sent[-1].code).status == 403
-    assert db.Run(lambda tx: tx.Get("restore:" + invoice)) is None
-
-    for revoke in (False, True):
-        other.Send("mail", **restore)
-        assert db.Run(lambda tx: tx.Get("restore:" + invoice))
-
-        if revoke:
-            db.Run(lambda tx: Revoke(tx, invoice))
-
-        else:
-            assert owner.Send("rotate").status == 200
-
-        assert db.Run(lambda tx: tx.Get("restore:" + invoice)) is None
-        assert other.Send("verify", **restore, code=sent[-1].code).status == 403
-        clock[0] += COOLDOWN
-
-    assert other.Send(FILE).status == 403
 
 
 def test_ExpiryCleanup(tmp_path, clock, monkeypatch):

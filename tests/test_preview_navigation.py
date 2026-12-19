@@ -23,22 +23,20 @@ def test_PreviewNavigation(tmp_path):
             note = "Оплата отключена" if lang == "ru" else "Checkout is disabled"
             review = "Повторить бесплатные шаги" if lang == "ru" else "Review free steps"
             page.goto(home + "/beacon")
-            expect(page.locator("#body")).to_contain_text(note)
+            expect(page.locator(".current")).to_have_attribute("data-step", "flash")
             expect(page.locator("#buy, #pay, #edit, #recover:visible")).to_have_count(0)
-            expect(page.locator("#body .btn")).to_have_attribute("href", "#zero/flash")
-            page.locator("#body .btn").press("Enter")
 
-            for step, answer in (("flash", "5"), ("silence", "2"), ("fractions", "5")):
+            for step, answer in (("flash", "2"), ("silence", "0"), ("fractions", "0.5")):
                 expect(page.locator(".current")).to_have_attribute("data-step", step)
                 page.locator(f'#quiz input[value="{answer}"]').press("Space")
                 page.locator("#check").press("Enter")
                 expect(page.locator("#feedback .ok")).to_be_visible()
 
                 if step == "fractions":
-                    expect(page.locator("#feedback")).to_contain_text(note)
-                    expect(page.locator("#feedback a")).to_have_attribute("href", "#zero")
+                    expect(page.locator("#lesson-nav")).to_contain_text(note)
+                    expect(page.locator("#lesson-nav .article-navigation__link--next[href]")).to_have_attribute("href", "#zero")
 
-                page.locator("#feedback a").press("Enter")
+                page.locator("#lesson-nav .article-navigation__link--next[href]").press("Enter")
 
             expect(page.locator("#begin")).to_have_text(review)
             expect(page.locator("#begin")).to_have_attribute("href", "#zero/flash")
@@ -52,6 +50,12 @@ def test_PreviewNavigation(tmp_path):
                 page.screenshot(path=tmp_path / f"preview-{width}-{theme}.png", full_page=True, animations="disabled")
                 page.click("#theme")
 
+            page.goto(home + "/beacon")
+            expect(page.locator("#body")).to_contain_text(note)
+            expect(page.locator("#buy, #pay, #edit, #recover:visible")).to_have_count(0)
+            expect(page.locator("#body .btn")).to_have_attribute("href", "#zero")
+            page.locator("#body .btn").press("Enter")
+            expect(page.locator("#begin")).to_have_text(review)
             page.click("#catalog")
             expect(page.locator("[data-start]")).to_contain_text(review)
             expect(page.locator("[data-start]")).to_have_attribute("href", "#zero/flash")

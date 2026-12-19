@@ -20,7 +20,7 @@ CHECKOUT = "https://auth.robokassa.ru/Merchant/Index.aspx"
 
 
 @contextmanager
-def TestStage(tmp_path, monkeypatch):
+def TestStage(tmp_path, monkeypatch, dist):
     """Use the one-order contract and a separate, cookie-free notification client."""
 
     invitation = "a" * 64
@@ -29,7 +29,7 @@ def TestStage(tmp_path, monkeypatch):
     monkeypatch.setenv("ACADEMY_ORDER_START", start)
     monkeypatch.setenv("ACADEMY_ORDER_DIGEST", hashlib.sha256(invitation.encode()).hexdigest())
 
-    with Create(port=0, store=SQLite(tmp_path / "test.db"), merchant=merchant) as server, sync_playwright() as pw:
+    with Create(port=0, dist=dist, store=SQLite(tmp_path / "test.db"), merchant=merchant) as server, sync_playwright() as pw:
         server.app.authorize_order = AuthorizeOrder
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -126,10 +126,10 @@ def DeliverAfterNavigation(page, origin, destination, replacements):
     ("en", "success", "other"), ("en", "success", "other-render"),
     ("ru", "success", "other-order"), ("ru", "success", "lesson-order"),
 ])
-def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination):
+def test_ProviderJourney(tmp_path, monkeypatch, locale, landing, destination, free_navigation):
     """Only a signed server notification unlocks the original order, even after an uncertain return."""
 
-    with TestStage(tmp_path, monkeypatch) as (server, browser, provider, invitation):
+    with TestStage(tmp_path, monkeypatch, free_navigation) as (server, browser, provider, invitation):
         origin = server.origin
         course = origin + f"/?lang={locale}#zero/beacon"
         notebook = origin + f"/api/zero/files/beacon-{locale}.ipynb"

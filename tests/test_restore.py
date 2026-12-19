@@ -49,7 +49,11 @@ def Case(tmp_path):
 
     for index, owner in enumerate((first, second)):
         packet = base64.b64encode(b"\x01" + bytes([index]) * 60).decode()
-        assert owner.Send("save", revision=0, packet=packet).status == 200
+        # Simulate records created before progress moved entirely to the browser.
+        digest = Digest((previous, revoked)[index].encode())
+        invoice = owner.api.db.Run(lambda tx: tx.Get("r:" + digest))
+        data = dict(revision=1, packet=packet)
+        owner.api.db.Run(lambda tx: tx.Put("progress:" + invoice, data))
 
     store = first.api.db
     selected = {row["id"]: 1 for row in Export(store)["orders"]}
@@ -117,7 +121,8 @@ def test_RestorePilot(case):
 
     assert fresh.Send("recover", key=case.current).status == 200
     assert fresh.Send(FILE).body == case.files["objects/paid/zero/beacon-en.ipynb"]
-    assert json.loads(fresh.Send("load").body) == case.snapshot["progress"][case.invoice]
+    assert rows["progress:" + case.invoice] == case.snapshot["progress"][case.invoice]
+    assert fresh.Send("load").status == 403
 
 
 @pytest.mark.parametrize("reason", [

@@ -1,6 +1,5 @@
 """One course entitlement per purchase, with no learner profile or score log."""
 
-import base64
 import json
 import re
 import secrets
@@ -103,37 +102,10 @@ def RecordExam(tx, course, step, passed, missed):
     tx.Put(key, stats)
 
 
-def Progress(tx, invoice, action, payload):
-    """Store an opaque client-encrypted packet with optimistic concurrency."""
-
-    key = "progress:" + invoice
-    current = tx.Get(key) or {"revision": 0}
-
-    if action == "load" and not payload:
-        return Json(**current)
-
-    if (action != "save" or set(payload) != {"revision", "packet"}
-            or type(payload["revision"]) is not int or not isinstance(payload["packet"], str)):
-        raise Refused
-
-    packet = base64.b64decode(payload["packet"], validate=True)
-
-    if not 46 <= len(packet) <= 11500 or packet[0] != 1:
-        raise Refused
-
-    if current["revision"] != payload["revision"]:
-        return Json(conflict=True)
-
-    revision = current["revision"] + 1
-    tx.Put(key, {"revision": revision, "packet": payload["packet"]})
-
-    return Json(revision=revision)
-
-
 class Academy:
     """Apply identical access rules in the local server and Cloud Functions."""
 
-    def __init__(self, store, config, merchant, read, origin, recovery=None, deliver=None, authorize_order=None):
+    def __init__(self, store, config, merchant, read, origin, *, authorize_order=None):
         """Inject the database, trusted manifest, payment adapter and private reader."""
 
         self.db = store
@@ -144,11 +116,10 @@ class Academy:
         self.read = read
         self.origin = origin
         self.secure = origin.startswith("https://")
-        self.recovery = recovery
-        self.deliver = deliver
         self.authorize_order = authorize_order
+        self.certificates = None
 
-    def Handle(self, method, path, headers, raw=b"", deliver=None):
+    def Handle(self, method, path, headers, raw=b""):
         """Accept form posts only for notifications, never for a browser session."""
 
         try:
@@ -211,20 +182,13 @@ class Academy:
 
                 raise Refused
 
-            if action == "mail" and not (deliver or self.deliver):
+            if action not in ("status", "order", "recover", "rotate", "files", "exam", "simulate", "certificate"):
                 raise Refused
 
             if action == "order" and self.authorize_order:
                 self.authorize_order(slug, self.courses[slug], headers)
 
             reply = self.db.Run(lambda tx: self.Act(tx, slug, name, sid, action, payload))
-
-            if action == "mail":
-                # External delivery must never be repeated by a YDB transaction retry.
-                if reply:
-                    (deliver or self.deliver)(reply)
-
-                return Json(accepted=True)
 
             if action == "files":
                 return self.Material(slug, file)
@@ -233,7 +197,15 @@ class Academy:
                 step = payload["step"]
                 exam = json.loads(self.Material(slug, step + ".json").body)
 
-                return self.Assess(slug, step, exam, payload.get("answers"))
+                result = self.Assess(slug, step, exam, payload.get("answers"))
+
+                if self.certificates and slug == "zero" and step == "watch" and json.loads(result.body)["passed"]:
+                    self.certificates.Pass(reply)
+
+                return result
+
+            if action == "certificate" and self.certificates and slug == "zero":
+                return self.certificates.Download(reply, payload)
 
             return reply
 
@@ -304,21 +276,6 @@ class Academy:
                 and order["amount"] != self.courses[slug]["price"]):
             state = "locked"
 
-        if action in ("mail", "verify") and self.recovery:
-            result = self.recovery.Challenge(tx, slug, self.merchant.Mode(), order, payload, action == "verify")
-
-            if action == "mail":
-                return result
-
-            if result is None:
-                # A normal denial commits the failed attempt or expired-code deletion.
-                return Reply(b"{}", status=403)
-
-            if payload["purpose"] == "bind":
-                return Json(linked=True)
-
-            return Session(tx, name, result, Json(status="paid"), self.secure)
-
         if action == "recover" and order:
             if not AllowGrant(tx, order["id"]):
                 raise Refused
@@ -366,23 +323,16 @@ class Academy:
             return Json(accepted=True)
 
         if action == "status" and (not order or state != "paid" or "hash" in order):
-            return Json(status=state, simulator=self.merchant.local, email=bool(self.recovery),
-                        preview=bool(self.recovery and self.recovery.preview),
-                        linked=bool(order and order.get("email_tag")))
+            return Json(status=state, simulator=self.merchant.local)
 
         if not order or state != "paid":
             raise Refused
 
-        if action in ("save", "load"):
-            return Progress(tx, order["id"], action, payload)
+        final = action == "exam" and payload.get("step") == "watch" and "watch" in self.exams[slug]
 
-        if action == "unlink" and order.get("email_tag"):
-            order.pop("email_consent", None)
-            tx.Put("e:" + order.pop("email_tag"), None)
-            tx.Put("restore:" + order["id"], None)
-            tx.Put("o:" + order["id"], order)
-
-            return Json(linked=False)
+        if self.certificates and slug == "zero" and (action == "certificate" or final):
+            # This private binding never crosses the HTTP boundary.
+            return Digest("demo-certificate:" + order["id"])
 
         if action in ("status", "rotate"):
             if old_digest := order.get("hash"):
@@ -394,8 +344,7 @@ class Academy:
             tx.Put("r:" + order["hash"], order["id"])
             tx.Put("o:" + order["id"], order)
 
-            return Json(status="paid", key=token, email=bool(self.recovery),
-                        preview=bool(self.recovery and self.recovery.preview), linked=bool(order.get("email_tag")))
+            return Json(status="paid", key=token)
 
         if action == "files" or (action == "exam" and isinstance(payload.get("step"), str)
                                  and payload["step"] in self.exams[slug]):

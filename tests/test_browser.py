@@ -1,5 +1,6 @@
 """Real offline Chromium walkthrough, including Python/WebAssembly."""
 
+import hashlib
 import json
 import re
 import threading
@@ -9,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import expect, sync_playwright
 
-from academy.build import DIST, Read
+from academy.build import DIST, ROOT, Read
 from academy.maintenance import Export, Revoke
 from academy.serve import Create
 from academy.store import SQLite
@@ -34,12 +35,12 @@ def Running(tmp_path, dist=DIST):
 
 
 def NextLessons(page, touch=False):
-    """Continue through both new lessons by following feedback links."""
+    """Continue through both new lessons by following the lesson navigation."""
 
     press = page.tap if touch else page.click
 
-    for expected, answer in (("silence", "2"), ("fractions", "5")):
-        press("#feedback a")
+    for expected, answer in (("silence", "0"), ("fractions", "0.5")):
+        press("#lesson-nav .article-navigation__link--next[href]")
         expect(page.locator(".current")).to_have_attribute("data-step", expected)
         expect(page.locator('math[display="block"]')).to_be_visible()
         if expected == "fractions":
@@ -48,7 +49,16 @@ def NextLessons(page, touch=False):
         press(f'[value="{answer}"]')
         press("#check")
 
-    press("#feedback a")
+    press("#lesson-nav .article-navigation__link--next[href]")
+
+
+def SolveExam(page, fraction):
+    """Match the regular flash train and report both means in the selected notation."""
+
+    page.check('[name="sensor"][value="zero"]')
+    page.fill('[name="ten"]', "2")
+    page.fill('[name="window"]', fraction)
+    page.check('[name="vessel"][value="x"]')
 
 
 def CheckSpacing(page, selector, count):
@@ -71,10 +81,10 @@ def CheckSpacing(page, selector, count):
     return boxes
 
 
-def test_PartialExamSpacing(tmp_path):
+def test_PartialExamSpacing(tmp_path, free_navigation):
     """Pass the exam with both labs outstanding and check the catalog action on its own row."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         for lang in ("ru", "en"):
             page = browser.new_page(reduced_motion="reduce")
             page.goto(server.origin + f"/?lang={lang}#zero")
@@ -84,10 +94,7 @@ def test_PartialExamSpacing(tmp_path):
             page.click("#buy")
             page.click("#pay")
             page.click("#saved")
-            page.check('[value="count"]')
-
-            for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
-                page.fill(f'[name="{name}"]', value)
+            SolveExam(page, "0.5")
 
             page.click("#submit")
             expect(page.locator(".success h1")).to_have_text("Экзамен сдан" if lang == "ru" else "Exam passed")
@@ -122,18 +129,18 @@ def test_PartialExamSpacing(tmp_path):
             page.close()
 
 
-def test_MobileRetryAndRead(tmp_path):
+def test_MobileRetryAndRead(tmp_path, free_navigation):
     """A phone-sized touch browser can answer, retry and download without Python."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
         page.goto(server.origin + "/?lang=ru")
         page.tap("[data-start]")
         page.tap("#begin")
-        page.tap('[value="15"]')
+        page.tap('[value="4"]')
         page.tap("#check")
-        expect(page.locator("#feedback")).to_contain_text("15")
-        page.tap('[value="5"]')
+        expect(page.locator("#feedback")).to_contain_text("4")
+        page.tap('[value="2"]')
         page.tap("#check")
         expect(page.locator("#feedback")).to_contain_text("Верно")
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -155,10 +162,7 @@ def test_MobileRetryAndRead(tmp_path):
 
         assert download.value.suggested_filename == "beacon-ru.ipynb"
         page.tap('[data-step="watch"]')
-        page.check('[value="count"]')
-
-        for name, value in (("shift", "6,5"), ("radio", "9"), ("blackout", "3")):
-            page.fill(f'[name="{name}"]', value)
+        SolveExam(page, "0,5")
 
         page.tap("#submit")
         expect(page.locator(".success h1")).to_have_text("Экзамен сдан")
@@ -184,10 +188,10 @@ def test_UnaidedCourse(tmp_path):
         assert page.request.get(server.origin + "/paid/zero/beacon-en.html").status == 404
         page.click("[data-start]")
         page.click("#begin")
-        page.click('[value="3"]')
+        page.click('[value="1"]')
         page.click("#check")
         expect(page.locator("#feedback")).to_contain_text("Share")
-        page.click('[value="5"]')
+        page.click('[value="2"]')
         page.click("#check")
         NextLessons(page)
         expect(page.locator("#buy")).to_have_text("Test purchase · 10 ₽")
@@ -198,7 +202,7 @@ def test_UnaidedCourse(tmp_path):
         page.fill("#edit", "from js import globalThis\nprint('has DOM', hasattr(globalThis, 'document'))\n" +
                   page.input_value("#edit"))
         page.click("#run")
-        expect(page.locator("#output")).to_contain_text("28", timeout=30000)
+        expect(page.locator("#output")).to_contain_text("A 2 B 2", timeout=30000)
         expect(page.locator("#output")).to_contain_text("has DOM False")
         expect(page.locator("#output")).to_contain_text("len(values)")
         initial = page.input_value("#edit").split("\n", 2)[2]
@@ -210,7 +214,7 @@ def test_UnaidedCourse(tmp_path):
         expect(page.locator("#edit")).to_have_value(solution)
         page.click("#run")
         expect(page.locator("#output .ok")).to_contain_text("Обе проверки", timeout=30000)
-        expect(page.locator("#output pre")).to_contain_text("7.0")
+        expect(page.locator("#output pre")).to_contain_text("A 0.5 B 0.5")
 
         with page.expect_download() as download:
             page.click("#download")
@@ -221,45 +225,72 @@ def test_UnaidedCourse(tmp_path):
         assert all(key not in url and url.startswith(server.origin) for url in requests if url.startswith("http"))
         assert page.evaluate("document.cookie") == ""
         assert page.locator("iframe").count() == 0
-        page.click('[data-step="drift"]')
+        page.locator("#lesson-nav .article-navigation__link--next").press("Enter")
         expect(page.locator(".current")).to_have_attribute("data-step", "drift")
+        expect(page.locator("#lesson-nav [aria-disabled=true]")).to_have_count(1)
         expect(page.locator("#edit")).to_have_value(re.compile(r"// len"))
         page.click("#run")
-        expect(page.locator("#output pre")).to_contain_text("6", timeout=30000)
+        expect(page.locator("#output pre")).to_contain_text("A 0 B 0", timeout=30000)
         expect(page.locator("#output")).to_contain_text("округляет")
         page.fill("#edit", page.input_value("#edit").replace("//", "/"))
         page.click("#run")
         expect(page.locator("#output .ok")).to_contain_text("Обе проверки", timeout=30000)
-        expect(page.locator("#output pre")).to_contain_text("7.0")
-        page.click('[data-step="watch"]')
-        page.check('[value="peak"]')
-        page.fill('[name="shift"]', "26")
-        page.fill('[name="blackout"]', "6")
-        page.fill('[name="radio"]', "8")
+        expect(page.locator("#output pre")).to_contain_text("A 0.5 B 0.5")
+        page.locator("#lesson-nav .article-navigation__link--next").press("Enter")
+        page.check('[value="missing"]')
+        page.fill('[name="ten"]', "26")
+        page.fill('[name="window"]', "6")
+        page.check('[value="y"]')
         page.click("#en")
-        expect(page.locator('[name="shift"]')).to_have_value("26")
-        expect(page.locator('[value="peak"]')).to_be_checked()
+        expect(page.locator('[name="ten"]')).to_have_value("26")
+        expect(page.locator('[value="missing"]')).to_be_checked()
         page.click("#ru")
         expect(page.locator("#submit")).to_have_text("Сдать экзамен")
         page.click("#submit")
         expect(page.locator("#score")).to_contain_text("0 / 4")
         expect(page.locator("#score a")).to_have_count(4)
-        page.check('[value="count"]')
-        page.fill('[name="shift"]', "6,5")
-        page.fill('[name="blackout"]', "3")
-        page.fill('[name="radio"]', "9")
+        SolveExam(page, "0,5")
         page.click("#submit")
         expect(page.locator(".success")).to_contain_text("Курс пройден")
         expect(page.locator("#progress")).to_contain_text("6/6")
 
+        with page.expect_download() as downloaded:
+            page.locator("#print-certificate").press("Enter")
+
+        pdf = downloaded.value.path().read_bytes()
+        assert downloaded.value.suggested_filename == "academy-demo.pdf" and pdf.startswith(b"%PDF-")
+        path = page.locator("#certificate a").get_attribute("href")
+        assert (server.origin + path).encode() in pdf
+        status = page.request.get(server.origin + path)
+        assert status.status == 200 and 'lang="ru"' in status.text()
+        assert hashlib.sha256(pdf).hexdigest() in status.text()
+        assert key not in status.text() and key.encode() not in pdf
+        page.reload()
+        page.click("#en")
+        page.click(".eyebrow a")
+        expect(page.locator(".course-conditions")).to_contain_text("Certificate")
+
+        with page.expect_download() as reprint:
+            page.click("#print-certificate")
+
+        assert reprint.value.path().read_bytes() == pdf
         other = browser.new_page()
         other.goto(server.origin + "/?lang=en#zero/watch")
-        expect(other.locator("#buy")).to_be_visible()
-        other.click("#have")
+        expect(other.locator(".current")).to_have_attribute("data-step", "flash")
+        expect(other.locator("#buy, #exam")).to_have_count(0)
+        other.click("#recover")
         CheckSpacing(other, "#token, #restore button", 2)
         other.fill("#token", key)
         other.click("#restore button")
-        expect(other.locator("#exam")).to_be_visible()
+        expect(other.locator("#access-tools")).to_be_visible()
+        expect(other.locator("#progress")).to_contain_text("0/6")
+        other.check('[value="2"]')
+        other.click("#check")
+        NextLessons(other)
+        expect(other.locator("#edit")).to_be_visible()
+        url = server.origin + "/api/zero/certificate"
+        headers = {"Origin": server.origin}
+        assert other.request.post(url, headers=headers, data={"lang": "en", "work": {}}).body() == pdf
         other.click('[data-step="beacon"]')
         expect(other.locator("#edit")).to_have_value(initial)
         other.click("#ru")
@@ -269,6 +300,8 @@ def test_UnaidedCourse(tmp_path):
         db.Run(lambda tx: Revoke(tx, invoice))
         other.reload()
         expect(other.locator("#body")).to_contain_text("Доступ отозван")
+        expect(other.locator("#print-certificate")).to_have_count(0)
+        assert page.request.post(url, headers=headers, data={"lang": "ru", "work": {}}).status == 403
         assert page.request.get(server.origin + "/api/zero/files/beacon-en.ipynb").status == 403
 
 
@@ -389,9 +422,9 @@ def test_VisualMatrix(tmp_path):
                 expect(page.locator("#zoom")).to_be_visible()
                 assert page.locator(".is-corrupting").count() == 0
                 page.keyboard.press("Escape")
-                page.check('[value="5"]')
+                page.check('[value="2"]')
                 page.click("#check")
-                expect(page.locator("#feedback a")).to_be_visible()
+                expect(page.locator("#lesson-nav .article-navigation__link--next[href]")).to_be_visible()
                 BothThemes("02-lesson")
                 NextLessons(page)
                 page.click("#buy")
@@ -405,7 +438,7 @@ def test_VisualMatrix(tmp_path):
 
                 else:
                     page.click("#run")
-                    expect(page.locator("#output pre")).to_contain_text("28", timeout=30000)
+                    expect(page.locator("#output pre")).to_contain_text("A 2 B 2", timeout=30000)
 
                 BothThemes("03-lab")
 
@@ -413,6 +446,15 @@ def test_VisualMatrix(tmp_path):
                                           ("fractions", "05-fractions", "math"),
                                           ("drift", "06-drift", "#download"),
                                           ("watch", "07-exam", "#exam")):
+                    if step in ("drift", "watch"):
+                        # Show the course as a returning learner on both desktop and read-only phones.
+                        prior = "beacon" if step == "drift" else "drift"
+                        saved = dict(version=1, course="zero", done=[prior], drafts=[])
+                        assert page.evaluate("data => restoreSnapshot(course, data)", saved)
+                        page.reload()
+                        expect(page.locator(".current")).to_have_attribute(
+                            "data-step", "fractions" if step == "drift" else "drift")
+
                     page.click(f'[data-step="{step}"]')
                     expect(page.locator(".current")).to_have_attribute("data-step", step)
                     page.wait_for_selector(ready)
@@ -451,10 +493,10 @@ def test_EffectBoundaries(tmp_path):
         assert page.locator("main .is-corrupting").count() == 0
         expect(page.locator(".is-corrupting")).to_have_count(0, timeout=1800)
         page.keyboard.press("Escape")
-        page.check('[value="3"]')
+        page.check('[value="1"]')
         page.click("#check")
         page.wait_for_timeout(1000)
-        page.check('[value="5"]')
+        page.check('[value="2"]')
         page.click("#check")
         page.wait_for_timeout(1100)
         assert page.locator(".text-glitch-target, .is-corrupting").count() == 0
@@ -467,62 +509,31 @@ def test_EffectBoundaries(tmp_path):
         Path(page.video.path()).replace(output / "catalog.webm")
 
 
-def test_EmailAcrossDevices(tmp_path):
-    """Use a local synthetic mailbox, with no email or code in browser storage."""
+def test_PaidCourseKeyOnly(tmp_path, paid_navigation):
+    """Offer key recovery only, even after the learner pays and changes languages."""
 
-    with Running(tmp_path) as (server, browser):
-        page = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
-        page.goto(server.origin + "/?lang=ru")
-        expect(page.locator(".demo")).to_contain_text("Это демо-проект для знакомства с механикой курсов и отладки.")
-        expect(page.locator(".demo")).to_contain_text("Не покупайте его")
-        page.click("[data-start]")
-        page.click("#begin")
-        page.click('[data-step="beacon"]')
-        page.click("#buy")
-        page.click("#pay")
-        page.click("#bindNow")
-        expect(page.locator("#modal")).to_contain_text("только для восстановления")
-        with page.expect_popup() as popup:
-            page.click('#emailForm a[href="/privacy-ru.html#email-consent"]')
-        policy = popup.value
-        expect(policy.locator("#email-consent h2")).to_be_in_viewport()
-        policy.click('.language-switch a[lang="en"]')
-        expect(policy).to_have_url(server.origin + "/privacy-en.html#email-consent")
-        expect(policy.locator("#email-consent h2")).to_be_in_viewport()
-        policy.close()
-        assert page.evaluate("document.querySelector('dialog').scrollWidth <= innerWidth")
-        address = "learner@example.test"
-        page.fill("#email", address)
-        expect(page.locator("#email-consent")).not_to_be_checked()
-        page.click("#sendCode")
-        expect(page.locator("#code")).to_be_hidden()
-        page.check("#email-consent")
-        page.click("#sendCode")
-        page.wait_for_selector("#code")
-        preview = tmp_path / "latest-code.txt"
-        code = preview.read_text()
-        assert page.request.get(server.origin + "/.local/latest-code.txt").status == 404
-        page.fill("#code", code)
-        page.click("#codeForm button[type=submit], #codeForm button:not([type])")
-        expect(page.locator("#modal")).to_be_hidden()
-        page.click("details:has(#unlink) summary")
-        expect(page.locator("#unlink")).to_be_visible()
+    with Running(tmp_path, paid_navigation) as (server, browser):
+        first = browser.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+        first.goto(server.origin + "/?lang=ru#zero/beacon")
+        expect(first.locator("#body")).to_contain_text("Файл прогресса не заменяет ключ")
+        first.tap("#buy")
+        first.tap("#pay")
+        expect(first.locator("#modal")).to_contain_text("восстановить доступ к курсу не получится")
+        expect(first.locator("#bindNow, #email, #sendCode")).to_have_count(0)
+        first.tap("#saved")
+        first.tap("#recover")
+        expect(first.locator("#rotate")).to_be_focused()
+        expect(first.locator("#bindEmail, #unlink")).to_have_count(0)
+        first.tap("#en")
+        first.tap("#transfer")
+        expect(first.locator("#modal")).to_contain_text("does not include your access key")
+        expect(first.locator("#push, #pull")).to_have_count(0)
         other = browser.new_page()
-        other.goto(server.origin + "/?lang=en#zero/drift")
+        other.goto(server.origin + "/?lang=en#zero/beacon")
         other.click("#have")
-        other.click("#byEmail")
-        other.fill("#email", address)
-        other.click("#sendCode")
-        other.wait_for_selector("#code")
-        new_code = preview.read_text()
-        assert new_code != code
-        other.fill("#code", new_code)
-        other.press("#code", "Enter")
-        expect(other.locator("#edit")).to_be_visible()
-
-        for device in (page, other):
-            data = device.evaluate("JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href")
-            assert all(value not in data for value in (address, code, new_code))
+        expect(other.locator("#token")).to_be_visible()
+        expect(other.locator("#byEmail, #email, #code")).to_have_count(0)
+        assert not (tmp_path / "preview.key").exists() and not (tmp_path / "latest-code.txt").exists()
 
 
 def test_FreeCourseWithoutOrder(tmp_path):
@@ -535,7 +546,7 @@ def test_FreeCourseWithoutOrder(tmp_path):
     source, dist = tmp_path / "courses", tmp_path / "site"
     shutil.copytree(ROOT / "courses/zero", source / "open")
     path = source / "open/course.json"
-    Write(path, dict(Read(path), id="open", price="0.00", access="free"))
+    Write(path, dict(Read(path), id="open", navigation="free", price="0.00", access="free"))
     Build(source, dist, runtime=False)
 
     with Running(tmp_path, dist) as (server, browser):
@@ -549,11 +560,19 @@ def test_FreeCourseWithoutOrder(tmp_path):
         page.click('[data-step="beacon"]')
         expect(page.locator("#edit")).to_be_visible()
         assert server.origin + "/materials/open/beacon-en.ipynb" in calls
-        page.click('[data-step="watch"]')
-        page.check('[value="count"]')
+        expect(page.locator("#recover, #access-tools")).to_have_count(0)
+        page.click("#transfer")
+        expect(page.locator("#push, #pull")).to_have_count(0)
+        expect(page.locator("#modal")).not_to_contain_text("access key")
+        page.fill("#passphrase", "free course password")
 
-        for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
-            page.fill(f'[name="{name}"]', value)
+        with page.expect_download() as downloaded:
+            page.click("#export")
+
+        assert downloaded.value.suggested_filename == "open.academy"
+        page.click("#close")
+        page.click('[data-step="watch"]')
+        SolveExam(page, "0.5")
 
         page.click("#submit")
         expect(page.locator(".success h1")).to_have_text("Exam passed")
@@ -573,16 +592,13 @@ def test_ExamOnlyCompletion(tmp_path):
     source, dist = tmp_path / "courses", tmp_path / "site"
     shutil.copytree(ROOT / "courses/zero", source / "open")
     path = source / "open/course.json"
-    Write(path, dict(Read(path), id="open", price="0.00", access="free", completion="exam"))
+    Write(path, dict(Read(path), id="open", navigation="free", price="0.00", access="free", completion="exam"))
     Build(source, dist, runtime=False)
 
     with Running(tmp_path, dist) as (server, browser):
         page = browser.new_page()
         page.goto(server.origin + "/?lang=en#open/watch")
-        page.check('[value="count"]')
-
-        for name, value in (("shift", "6.5"), ("radio", "9"), ("blackout", "3")):
-            page.fill(f'[name="{name}"]', value)
+        SolveExam(page, "0.5")
 
         page.click("#submit")
         expect(page.locator(".success h1")).to_have_text("Course completed")
@@ -707,21 +723,26 @@ def test_MathOnlyCourse(tmp_path):
         expect(page.locator("#progress")).to_have_text("Курс пройден · 1/1")
         assert not any("/api/" in url or "pyodide" in url or "pulse-" in url for url in calls)
         page.goto(server.origin + "/?lang=ru#zero/beacon")
+        expect(page.locator(".current")).to_have_attribute("data-step", "flash")
+        expect(page.locator("#buy, #edit")).to_have_count(0)
+        page.check('[value="2"]')
+        page.click("#check")
+        NextLessons(page)
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit")).to_have_count(0)
 
 
-def StaticRoot(tmp_path):
+def StaticRoot(tmp_path, source=ROOT / "courses", dist=DIST):
     """Serve the isolated demo as a loopback site without live checkout routes."""
 
     import shutil
 
     from academy.preview import Static
 
-    site = Static(demo=True, dist=tmp_path)
+    site = Static(demo=True, dist=tmp_path, source=source)
     root = tmp_path / "static"
     root.mkdir()
-    shutil.copyfile(DIST / "server.json", root / "server.json")
+    shutil.copyfile(dist / "server.json", root / "server.json")
     site.rename(root / "public")
 
     return root
@@ -861,10 +882,10 @@ def test_StaticCatalogStartupNavigation(tmp_path):
         assert statuses == ["POST"]
 
 
-def test_StaticShopAndTransfer(tmp_path):
+def test_StaticShopAndTransfer(tmp_path, free_source, free_navigation):
     """Use only the isolated static artifact across independent browser profiles."""
 
-    root = StaticRoot(tmp_path)
+    root = StaticRoot(tmp_path, free_source, free_navigation)
     password = "test example only"
     draft = "print('private draft')"
 
@@ -897,7 +918,7 @@ def test_StaticShopAndTransfer(tmp_path):
         first.click("#catalog")
         first.click(".demo-link")
         first.click("#begin")
-        first.check('[value="5"]')
+        first.check('[value="2"]')
         first.click("#check")
         first.click('[data-step="beacon"]')
         first.click("#buy")
@@ -921,10 +942,7 @@ def test_StaticShopAndTransfer(tmp_path):
         expect(first.locator(".announcement")).to_be_visible()
         expect(first.locator("#restart, #transfer")).to_have_count(0)
         first.goto(server.origin + "/?lang=ru#zero/watch")
-        first.check('[value="count"]')
-
-        for name, value in (("shift", "6,5"), ("radio", "9"), ("blackout", "3")):
-            first.fill(f'[name="{name}"]', value)
+        SolveExam(first, "0,5")
 
         first.click("#submit")
         expect(first.locator(".success h1")).to_have_text("Экзамен сдан")
@@ -970,13 +988,18 @@ def test_StaticShopAndTransfer(tmp_path):
         assert not Export(server.app.db)["orders"]
 
 
-def test_EncryptedTransferAfterRecovery(tmp_path):
-    """Require the original grant and prevent an older browser from overwriting newer edits."""
+def test_EncryptedTransferAfterRecovery(tmp_path, paid_navigation):
+    """Keep local drafts private and confirm overwrites when importing another device's file."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, paid_navigation) as (server, browser):
         first = browser.new_page()
         second = browser.new_page()
         password = "only a test phrase"
+        requests = []
+
+        for page in (first, second):
+            page.on("request", lambda request: requests.append(request))
+
         first.goto(server.origin + "/?lang=en#zero/beacon")
         first.click("#buy")
         first.click("#pay")
@@ -985,29 +1008,36 @@ def test_EncryptedTransferAfterRecovery(tmp_path):
         first.fill("#edit", "print('device one')")
         first.click("#transfer")
         first.fill("#passphrase", password)
-        first.click("#modal summary")
-        first.click("#push")
-        expect(first.locator("#transfer-note")).to_contain_text("copy saved")
+
+        with first.expect_download() as download:
+            first.click("#export")
+
+        saved = download.value.path()
+        assert download.value.suggested_filename == "zero.academy"
+        assert password.encode() not in saved.read_bytes() and key.encode() not in saved.read_bytes()
         second.goto(server.origin + "/?lang=en#zero/beacon")
         second.click("#have")
         second.fill("#token", key)
         second.click("#restore button")
-        second.wait_for_selector("#edit")
-        second.click("#transfer")
-        second.fill("#passphrase", password)
-        second.click("#modal summary")
-        second.click("#pull")
-        expect(second.locator("#edit")).to_have_value("print('device one')")
+        expect(second.locator("#edit")).not_to_have_value("print('device one')")
         second.fill("#edit", "print('device two')")
         second.click("#transfer")
         second.fill("#passphrase", password)
-        second.click("#modal summary")
-        second.click("#push")
-        expect(second.locator("#transfer-note")).to_contain_text("copy saved")
-        first.click("#push")
-        expect(first.locator("#transfer-note")).to_contain_text("newer copy")
-        assert b"device one" not in (tmp_path / "test.db").read_bytes()
-        assert password.encode() not in (tmp_path / "test.db").read_bytes()
+        second.once("dialog", lambda dialog: dialog.dismiss())
+        second.set_input_files("#archive", saved)
+        expect(second.locator("#transfer-note")).to_contain_text("Import cancelled")
+        expect(second.locator("#edit")).to_have_value("print('device two')")
+        second.once("dialog", lambda dialog: dialog.accept())
+        second.set_input_files("#archive", saved)
+        expect(second.locator("#edit")).to_have_value("print('device one')")
+        second.reload()
+        expect(second.locator("#edit")).to_have_value("print('device one')")
+        forbidden = ("/mail", "/verify", "/unlink", "/save", "/load")
+        assert all(not request.url.endswith(forbidden) for request in requests)
+
+        for value in (b"device one", b"device two", password.encode()):
+            assert value not in (tmp_path / "test.db").read_bytes()
+            assert all(value not in (request.post_data_buffer or b"") for request in requests)
 
 
 def test_IndependentLabAndMath(tmp_path):
@@ -1020,7 +1050,7 @@ def test_IndependentLabAndMath(tmp_path):
     source, dist = tmp_path / "courses", tmp_path / "site"
     folder = source / "vectors"
     shutil.copytree(ROOT / "courses/zero", folder)
-    course = dict(Read(folder / "course.json"), id="vectors", access="free", price="0.00")
+    course = dict(Read(folder / "course.json"), id="vectors", navigation="free", access="free", price="0.00")
     course["steps"] = [course["steps"][0], course["steps"][3]]
     Write(folder / "course.json", course)
     book = Read(folder / "beacon.ipynb")
@@ -1215,7 +1245,9 @@ def test_InformationPages(tmp_path):
             expect(page.locator("html")).to_have_attribute("lang", other)
             page.click(".demo-link")
             page.click("#begin")
-            page.click('[data-step="beacon"]')
+            page.check('[value="2"]')
+            page.click("#check")
+            NextLessons(page)
             expect(page.locator(f'#body a[href="/offer-{other}.html"]')).to_be_visible()
             expect(page.locator(f'#body a[href="/refunds-{other}.html"]')).to_be_visible()
             page.close()
@@ -1368,8 +1400,8 @@ def test_CourseOverview(tmp_path):
         requests = []
         page.on("request", lambda request: requests.append(request.url))
         page.goto(server.origin + "/?lang=ru#zero")
-        expect(page.locator(".course-lead h1")).to_have_text("Сигнал маяка")
-        expect(page.locator(".course-lead")).to_contain_text("23 мин")
+        expect(page.locator(".course-lead h1")).to_have_text("Дело о двух маяках")
+        expect(page.locator(".course-lead")).to_contain_text("15 мин")
         expect(page.locator("#begin")).to_have_text("Начать курс")
         expect(page.locator(".course-outline h3")).to_have_text(["Уроки", "Практикумы Python", "Экзамен"])
         expect(page.locator(".pass-mark")).to_contain_text("4 / 4")
@@ -1381,7 +1413,7 @@ def test_CourseOverview(tmp_path):
         expect(page.locator("#begin")).to_have_text("Start course")
         expect(page.locator(".course-lead")).to_contain_text("0/6")
         page.click("#begin")
-        page.check('[value="5"]')
+        page.check('[value="2"]')
         page.click("#check")
         page.click(".article-content .eyebrow a")
         expect(page.locator(".course-lead")).to_contain_text("1/6")
@@ -1389,7 +1421,9 @@ def test_CourseOverview(tmp_path):
         page.click("#catalog")
         expect(page.locator("[data-start]")).to_have_attribute("href", "#zero/silence")
         page.click('.article-preview-link[href="#zero"]')
-        page.click(".course-outline [data-step=beacon]")
+        expect(page.locator(".course-outline [data-step=beacon]")).to_have_attribute("aria-disabled", "true")
+        page.click(".course-outline [data-step=flash]")
+        NextLessons(page)
         expect(page.locator("#buy")).to_be_visible()
         expect(page.locator("#edit")).to_have_count(0)
         assert not Export(server.app.db)["orders"]
@@ -1406,6 +1440,7 @@ def test_CompletedCourseLayout(tmp_path):
         steps = page.locator(".outline-step")
         expect(steps).to_have_count(6)
         steps.evaluate_all("""rows => rows.forEach(row => localStorage.setItem('done-zero-'+row.dataset.step, '1'))""")
+        page.evaluate("localStorage.setItem('exam-version-zero','2')")
         page.reload()
         expect(page.locator("#begin")).to_have_text("Повторить курс")
         expect(page.locator(".course-lead .small")).to_contain_text("6/6")
@@ -1434,30 +1469,31 @@ def test_CompletedCourseLayout(tmp_path):
         expect(page.locator(".current")).to_have_attribute("data-step", "flash")
 
 
-def test_SelfServiceKeyReplacement(tmp_path):
+def test_SelfServiceKeyReplacement(tmp_path, free_navigation):
     """Recover without a support request, a second purchase or an email address."""
 
-    with Running(tmp_path) as (server, browser):
+    with Running(tmp_path, free_navigation) as (server, browser):
         first = browser.new_page(locale="en-US")
         second = browser.new_page(locale="ru-RU")
         first.goto(server.origin + "/?lang=en#zero/beacon")
         icon = first.request.get(server.origin + "/favicon.ico")
         assert icon.status == 200 and icon.headers["content-type"].startswith("image/x-icon")
-        expect(first.locator(".demo")).to_contain_text("Explore how courses work in this demo")
+        expect(first.locator(".demo")).to_contain_text("Please don’t buy this demo course.")
         first.click("#buy")
         first.click("#pay")
         old = first.inner_text("#key")
         first.click("#saved")
         first.click("#recover")
         expect(first.locator("#rotate")).to_be_focused()
-        CheckSpacing(first, "#rotate, #bindEmail", 2)
+        expect(first.locator("#bindEmail, #unlink")).to_have_count(0)
         first.click("#rotate")
         new = first.inner_text("#key")
         assert new != old
         first.click("#saved")
         second.goto(server.origin + "/?lang=ru#zero/beacon")
         second.click("#have")
-        expect(second.locator("#modal")).to_contain_text("Почта не нужна")
+        expect(second.locator("#modal")).to_contain_text("Файл прогресса не заменяет ключ")
+        expect(second.locator("#email, #byEmail")).to_have_count(0)
         second.set_viewport_size({"width": 375, "height": 812})
         CheckSpacing(second, "#token, #restore button", 2)
         second.fill("#token", old)
