@@ -1,5 +1,6 @@
 """One course entitlement per purchase, with no learner profile or score log."""
 
+import hmac
 import json
 import re
 import secrets
@@ -45,6 +46,40 @@ def Session(tx, name, invoice, reply, secure):
     reply.headers["Set-Cookie"] = cookie + ("; Secure" if secure else "")
 
     return reply
+
+
+def ResumeTest(tx, merchant, name, slug, invitation, proof):
+    """Consume one independent approval for the exact pending synthetic invoice."""
+
+    approval = tx.Get("handoff:zero")
+
+    if (slug != "zero" or merchant.Mode() != "robokassa-test"
+            or tx.Page("stage:", "stage;", 2) != [("stage:ordered", True)] or tx.Get("stage:ordered") is not True
+            or not isinstance(approval, dict) or not re.fullmatch("[a-f0-9]{64}", proof)
+            or not re.fullmatch("[a-f0-9]{64}", invitation) or proof == invitation):
+        raise Refused
+
+    invoice = approval.get("invoice")
+
+    if not isinstance(invoice, str) or not re.fullmatch("[1-9][0-9]{8}", invoice):
+        raise Refused
+
+    expected = Digest(f"resume:{invoice}:{invitation}:{proof}")
+    digest = approval.get("digest")
+
+    if not isinstance(digest, str) or not digest.isascii() or not hmac.compare_digest(digest, expected):
+        raise Refused
+
+    order = dict(id=invoice, course="zero", amount="10.00", mode="robokassa-test", status="pending")
+
+    if (tx.Page("o:", "o;", 2) != [("o:" + invoice, order)] or tx.Page("r:", "r;", 1)
+            or any(tx.Get(key) is not None for key in ("o:", "r:", "stage:"))):
+        raise Refused
+
+    tx.Put("handoff:zero", "used")
+    reply = Json(status="pending", checkout=merchant.Checkout(order))
+
+    return Session(tx, name, invoice, reply, True)
 
 
 def Grade(questions, exam, answers, record=None):
@@ -188,6 +223,18 @@ class Academy:
             if action == "order" and self.authorize_order:
                 self.authorize_order(slug, self.courses[slug], headers)
 
+            if "x-academy-resume" in headers:
+                if action != "order" or not self.authorize_order or not self.secure or payload:
+                    raise Refused
+
+                invitation = headers.get("x-academy-test", "")
+                proof = headers["x-academy-resume"]
+
+                if not isinstance(proof, str):
+                    raise Refused
+
+                return self.db.Run(lambda tx: ResumeTest(tx, self.merchant, name, slug, invitation, proof))
+
             reply = self.db.Run(lambda tx: self.Act(tx, slug, name, sid, action, payload))
 
             if action == "files":
@@ -289,7 +336,7 @@ class Academy:
             if self.authorize_order:
                 # A shared write key serializes different clients and function instances.
                 # A restored order also consumes the allowance, even without the marker.
-                if tx.Get("stage:ordered") is not None or tx.Orders():
+                if tx.Get("stage:ordered") is not None or tx.Get("handoff:zero") is not None or tx.Orders():
                     raise Refused
 
                 tx.Put("stage:ordered", True)

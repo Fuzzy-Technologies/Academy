@@ -848,3 +848,81 @@ def test_OneStageOrderAcrossClients(tmp_path, monkeypatch):
     assert Invite().Send("order").status == 403
     assert len(Export(winner.api.db)["orders"]) == 1
     assert token.encode() not in path.read_bytes()
+
+
+def test_OneApprovedTestHandoff(tmp_path, monkeypatch):
+    """Only an independently authorized handoff can resume the same pending Test invoice."""
+
+    from datetime import UTC, datetime, timedelta
+
+    from academy.cloud import AuthorizeOrder
+    from academy.maintenance import TestPhase
+    from academy.payments import Digest
+
+    path = tmp_path / "handoff.db"
+    merchant = Merchant("shop", "test-one", "test-two", False)
+    invitation, proof = "a" * 64, "b" * 64
+    start = datetime.now(UTC)
+    monkeypatch.setenv("ACADEMY_ORDER_START", start.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    monkeypatch.setenv("ACADEMY_ORDER_DIGEST", Digest(invitation))
+
+    def Browser():
+        """Create a fresh Test client with no existing browser state."""
+
+        device = Client(path, merchant=merchant)
+        device.api.authorize_order = AuthorizeOrder
+        device.headers.update({"x-academy-test": invitation, "x-academy-resume": proof})
+
+        return device
+
+    original = Browser()
+    run = original.api.db.Run
+    assert original.Send("order").status == 403
+    assert run(TestPhase) == "empty"
+    del original.headers["x-academy-resume"]
+    first = original.Send("order")
+    invoice = json.loads(first.body)["checkout"]["fields"]["InvId"]
+    snapshot = Export(original.api.db)
+    assert Browser().Send("order").status == 403
+    approval = dict(invoice=invoice, digest=Digest(f"resume:{invoice}:{invitation}:{proof}"))
+    run(lambda tx: tx.Put("handoff:zero", approval))
+    assert original.Send("order").status == 403
+    assert Browser().Send("order", amount="10.00").status == 403
+    expired = (start - timedelta(minutes=16)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    monkeypatch.setenv("ACADEMY_ORDER_START", expired)
+    assert Browser().Send("order").status == 403
+    monkeypatch.setenv("ACADEMY_ORDER_START", start.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    for field in ("x-academy-test", "x-academy-resume"):
+        invalid = Browser()
+        invalid.headers[field] = "c" * 64
+        assert invalid.Send("order").status == 403
+
+    for key, invalid_value in (("stage:ordered", None), ("o:other", {}), ("r:other", invoice),
+                               ("o:" + invoice, dict(snapshot["orders"][0], status="paid")),
+                               ("o:" + invoice, dict(snapshot["orders"][0], amount="10.01"))):
+        previous = run(lambda tx: tx.Get(key))
+        run(lambda tx: tx.Put(key, invalid_value))
+        assert Browser().Send("order").status == 403
+        run(lambda tx: tx.Put(key, previous))
+
+    clients = [Browser() for _ in range(8)]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        replies = list(pool.map(lambda device: device.Send("order"), clients))
+
+    assert sorted(reply.status for reply in replies) == [200] + [403] * 7
+    index = next(i for i, reply in enumerate(replies) if reply.status == 200)
+    assert replies[index].body == first.body
+    assert replies[index].headers["Set-Cookie"] != first.headers["Set-Cookie"]
+    assert Export(original.api.db) == snapshot and run(TestPhase) == "pending"
+    assert Browser().Send("order").status == 403
+    winner = clients[index]
+    del winner.headers["x-academy-resume"]
+    assert winner.Send(FILE).status == 403
+    form = dict(InvId=invoice, OutSum="10.00", SignatureValue=Digest(f"10.00:{invoice}:test-two"))
+    assert winner.Confirm(form).status == 200
+    assert winner.Send(FILE).status == 200
+    assert Browser().Send("order").status == 403
+    assert run(TestPhase) == "confirmed"
+    assert proof.encode() not in path.read_bytes()
