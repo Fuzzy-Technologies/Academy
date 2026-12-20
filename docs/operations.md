@@ -243,8 +243,15 @@ price, an invitation matching the stage digest and a UTC start within
 the last 15 minutes. A serializable transaction reserves the single slot
 in the same commit as the order. Reopening the browser, redeploying a
 function or rotating an invitation cannot free the slot. A restored order
-also blocks issuance. Do not retry an uncertain handoff. Signed notifications
+also blocks issuance. Never retry an uncertain handoff automatically. Signed notifications
 remain independent of the order window and must still match the stored order.
+
+An explicitly approved manual continuation is limited to the single pending
+synthetic Test invoice. It requires separate one-time authorization bound to
+that invoice and a fresh invitation. The transaction consumes the approval
+before returning the same checkout details. It preserves the reservation and
+grants no course rights. A lost response consumes the approval too. Neither
+the public UI nor backup restoration supplies that authorization.
 
 The 15-minute window only gates order creation. It does not expire
 infrastructure, disable a payment page already issued or cap spending.
