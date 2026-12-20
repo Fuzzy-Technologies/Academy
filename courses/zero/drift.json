@@ -1,0 +1,33 @@
+{
+  "examples": [
+    {
+      "samples": [
+        1,
+        0,
+        1,
+        0
+      ],
+      "expected": 0.5
+    },
+    {
+      "samples": [
+        0,
+        1,
+        1,
+        0,
+        0,
+        1
+      ],
+      "expected": 0.5
+    }
+  ],
+  "hint": {
+    "en": "The // operator rounds down, so 2 // 4 gives 0. Replace // with / and run the code again.",
+    "ru": "Оператор // округляет результат деления вниз. Поэтому 2 // 4 даёт 0. Замените // на / и запустите код ещё раз."
+  },
+  "function": "Average",
+  "display": {
+    "en": "Chart B. Flash counts in successive 2.5-second intervals",
+    "ru": "График B. Число вспышек в каждом интервале по 2,5 секунды"
+  }
+}

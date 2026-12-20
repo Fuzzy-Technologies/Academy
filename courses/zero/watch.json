@@ -1,0 +1,91 @@
+{
+  "threshold": 4,
+  "timeline": {
+    "seconds": 20,
+    "window": 10,
+    "records": {
+      "X": [
+        2,
+        7,
+        12,
+        17
+      ],
+      "Y": [
+        2,
+        4,
+        12,
+        14
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "sensor",
+      "kind": "choice",
+      "answer": "zero",
+      "review": "silence",
+      "text": {
+        "en": "The sensor was working throughout an interval and detected no flashes. What do you enter in the table?",
+        "ru": "Датчик работал весь интервал и не зарегистрировал ни одной вспышки. Что указать в таблице?"
+      },
+      "options": {
+        "missing": {
+          "en": "No data",
+          "ru": "Нет данных"
+        },
+        "zero": {
+          "en": "0 flashes",
+          "ru": "0 вспышек"
+        },
+        "one": {
+          "en": "1 flash",
+          "ru": "1 вспышка"
+        }
+      }
+    },
+    {
+      "id": "ten",
+      "kind": "number",
+      "answer": "2",
+      "review": "beacon",
+      "text": {
+        "en": "How many flashes per ten seconds does X average?",
+        "ru": "Сколько вспышек в среднем приходится на 10 секунд в записи X?"
+      }
+    },
+    {
+      "id": "window",
+      "kind": "number",
+      "answer": "0.5",
+      "review": "fractions",
+      "text": {
+        "en": "How many flashes per 2.5 seconds does Y average?",
+        "ru": "Сколько вспышек в среднем приходится на 2,5 секунды в записи Y?"
+      }
+    },
+    {
+      "id": "vessel",
+      "kind": "choice",
+      "answer": "x",
+      "review": "flash",
+      "text": {
+        "en": "Which chart shows the flashes from the Greenwich lightvessel?",
+        "ru": "На каком графике показаны вспышки плавучего маяка «Гринвич»?"
+      },
+      "options": {
+        "x": {
+          "en": "X",
+          "ru": "X"
+        },
+        "y": {
+          "en": "Y",
+          "ru": "Y"
+        },
+        "both": {
+          "en": "Both charts",
+          "ru": "На обоих графиках"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action https://auth.robokassa.ru; script-src 'self'; img-src 'self' blob: data:">
+  <title>Fuzzy Technologies Academy</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/shell.js"></script>
+  <script defer src="/effects.js"></script>
+  <script defer src="/markdown-it.min.js"></script>
+  <script defer src="/katex.min.js"></script>
+  <script defer src="/lessons.js"></script>
+  <script defer src="/shop.js"></script>
+  <script defer src="/progress.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="site-header">
+      <h1 class="site-title"><a href="#catalog"><img class="site-mark" src="/FTech-mark-mini.svg" alt=""><span class="brand-name">Fuzzy Technologies Academy</span></a></h1>
+      <div class="site-actions">
+        <nav class="language-switch" aria-label="Language">
+          <button id="en" lang="en">EN</button>
+          <button id="ru" lang="ru">RU</button>
+          <button id="theme"></button>
+        </nav>
+        <a class="brand-button" href="https://fuzzy-technologies.com/" target="_blank" rel="noopener">
+          <img src="/FuzzyTechnologies-Logo-registered.svg" alt="Fuzzy Technologies®" width="1000" height="180">
+        </a>
+      </div>
+    </header>
+    <aside class="storage-strip" hidden>
+      <div lang="ru"><span><!-- notice-ru --> <a href="/cookies-ru.html">Подробнее</a></span>
+        <button type="button">Понятно</button></div>
+      <div lang="en"><span><!-- notice-en --> <a href="/cookies-en.html">Learn more</a></span>
+        <button type="button">Got it</button></div>
+    </aside>
+    <div class="article-index-link article-index-link--top">
+      <a id="catalog" href="#catalog"></a>
+    </div>
+    <div id="view" aria-live="polite"></div>
+    <footer class="info-footer">
+      <!-- information -->
+    </footer>
+  </main>
+  <dialog id="modal"></dialog>
+  <dialog id="zoom" class="article-lightbox">
+    <div class="article-lightbox__stage">
+      <img class="article-lightbox__image" alt="">
+      <span class="digital-glitch-overlay article-lightbox__opening-glitch" aria-hidden="true"></span>
+    </div>
+    <p id="zoom-caption" hidden></p>
+    <a id="original" class="btn" target="_blank" rel="noopener noreferrer" hidden></a>
+    <button class="article-lightbox__close" aria-label="Close">×</button>
+  </dialog>
+</body>
+</html>

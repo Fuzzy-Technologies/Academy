@@ -1,0 +1,30 @@
+{
+  "examples": [
+    {
+      "samples": [
+        1,
+        1,
+        0,
+        0
+      ],
+      "expected": 0.5
+    },
+    {
+      "samples": [
+        0,
+        2,
+        1
+      ],
+      "expected": 1.0
+    }
+  ],
+  "hint": {
+    "en": "The call sum(values) adds up the flashes across all intervals. Divide the total by the number of intervals, given by len(values).",
+    "ru": "Сейчас sum(values) складывает вспышки за все интервалы. Разделите сумму на количество интервалов. Его вернёт len(values)."
+  },
+  "function": "Average",
+  "display": {
+    "en": "Chart A. Flash counts in successive 2.5-second intervals",
+    "ru": "График A. Число вспышек в каждом интервале по 2,5 секунды"
+  }
+}

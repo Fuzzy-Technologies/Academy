@@ -1,0 +1,18 @@
+name: Feature proposal
+description: A learner or author outcome with measurable acceptance criteria
+type: Feature
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: User outcome
+      description: Who needs this and what should become possible?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance and boundaries
+      description: Describe observable behavior, exclusions, accessibility and privacy implications.
+    validations:
+      required: true
