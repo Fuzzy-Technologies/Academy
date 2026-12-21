@@ -2,6 +2,7 @@
 
 import base64
 import csv
+import gzip
 import hashlib
 import html
 import json
@@ -162,7 +163,17 @@ def BundledRuntime(assets: Path) -> dict[str, str]:
     """Restore the original runtime resources from Academy's transport chunks."""
 
     parts = json.loads((assets / "runtime.json").read_text(encoding="utf-8"))
-    return {name: Encode(b"".join((assets / part).read_bytes() for part in files)) for name, files in parts.items()}
+    bundled = {}
+
+    for name, files in parts.items():
+        data = b"".join((assets / part).read_bytes() for part in files)
+
+        if name.endswith(".wasm"):
+            data = gzip.compress(data, compresslevel=6, mtime=0)
+
+        bundled[name] = Encode(data)
+
+    return bundled
 
 
 def JsonForScript(data: dict) -> str:

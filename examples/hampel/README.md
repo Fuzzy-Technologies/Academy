@@ -11,6 +11,8 @@ The first build downloads the same pinned runtime, fonts and KaTeX as
 Academy plus two checksum-verified license files. Later builds can reuse
 `.cache`. The exports go to `examples/hampel/build/`. Copy either file
 by itself and open it directly in a modern browser with JavaScript enabled.
+The notebook also requires WebAssembly and DecompressionStream for its
+embedded gzip-compressed Python runtime.
 Both start in Russian and include English and two color themes.
 
 - **Hampel-Lab.html** runs two guided experiments. Compare the upper wick
@@ -19,8 +21,8 @@ Both start in Russian and include English and two color themes.
   and test your reasoning. All calculations on this page use JavaScript.
 - **Hampel-Notebook.html** embeds WebAssembly Python via Pyodide. Six
   editable cells share a worker. Shift+Enter replays the notebook through the selected
-  cell from a clean namespace. Run all restarts the worker. Stop or an error clears
-  runtime state while keeping edits. Save a clean `.ipynb` to keep code,
+  cell from a clean namespace. Run all does this for all six cells. The
+  worker stays warm until Stop, timeout or page close. Edits survive errors. Save a clean `.ipynb` to keep code,
   data and explanations before closing. The linked canvas views live in
   the HTML page. No packages are installed at runtime.
 

@@ -108,7 +108,6 @@ async function execute(target = ids.length - 1) {
   active = true;
   interrupted = false;
   // Replay from a fresh namespace so deleted definitions cannot leak into a rerun.
-  kernel.stop();
   completed = 0;
   invalidate(0);
   let current = rows.get(ids[0]);
@@ -119,7 +118,7 @@ async function execute(target = ids.length - 1) {
       message = () => tr('Выполняется ', 'Running ') + (i + 1) + ' / ' + ids.length;
       current.info = () => tr('Выполняется…', 'Running…');
       refresh();
-      if (i === 0) await kernel.run(seed);
+      if (i === 0) await kernel.run(seed, true);
       const {out, value} = await kernel.run(current.area.value);
       checkResults(id, value);
       current.value = value;
@@ -130,14 +129,13 @@ async function execute(target = ids.length - 1) {
     }
     message = () => tr('Готово', 'Ready') + ' · ' + ids.filter(id => rows.get(id).valid).length + ' / ' + ids.length;
   } catch (error) {
-    // Drop partial mutations on failure. The next run replays any missing prerequisites.
-    kernel.stop();
+    // The next run clears the namespace before replaying the edited source.
     invalidate(0);
     completed = 0;
     current.out.textContent = (error.out || '') + error.message;
     current.out.classList.add('error');
     current.info = () => interrupted ? tr('Остановлено', 'Stopped') : tr('Ошибка', 'Error');
-    message = () => tr('Ядро сброшено. Повторите запуск.', 'Kernel reset. Run again.');
+    message = () => tr('Выполнение прервано. Повторите запуск.', 'Execution interrupted. Run again.');
   } finally {
     active = false;
     refresh();

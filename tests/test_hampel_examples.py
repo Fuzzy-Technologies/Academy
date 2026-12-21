@@ -91,6 +91,7 @@ def test_Notebook(offline):
     status = page.locator("#status")
     expect(status).to_contain_text("6 / 6", timeout=60000)
     expect(page.locator("#wave .visual")).to_be_visible(timeout=20000)
+    worker, = page.workers
     expect(page.locator("#compare .out")).to_contain_text("U = 5.426")
     CheckLayout(page)
     first = page.locator("#samples textarea")
@@ -115,6 +116,7 @@ def test_Notebook(offline):
     page.click("#en")
     CheckLayout(page)
     expect(page.locator("#hypothesis .feedback")).to_contain_text("Correct")
+    assert page.workers == [worker]
 
     with page.expect_download() as save:
         page.click("#save")

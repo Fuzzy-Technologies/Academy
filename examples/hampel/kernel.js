@@ -12,8 +12,10 @@ function pythonKernelWorker() {
       if (href !== indexURL + name || !Object.hasOwn(files, name)) {
         throw new Error('Only bundled Python runtime files are available offline');
       }
-      const type = name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
-      return new Response(files[name], {headers: {'Content-Type': type}});
+      const response = new Response(files[name]);
+      if (!name.endsWith('.wasm')) return response;
+      const body = response.body.pipeThrough(new DecompressionStream('gzip'));
+      return new Response(body, {headers: {'Content-Type': 'application/wasm'}});
     };
 
     const output = new Uint8Array(32_000);
@@ -39,6 +41,7 @@ function pythonKernelWorker() {
     }
 
     try {
+      if (typeof DecompressionStream === 'undefined') throw Error('A browser with DecompressionStream support is required.');
       const py = await loadPyodide({indexURL, env: {PYTHONUNBUFFERED: '1'}});
       for (const name of Object.keys(files)) delete files[name];
       py.setStdout({write: writeOutput});
@@ -53,8 +56,11 @@ from linecache import cache
 from pyodide.code import eval_code
 
 
-def ExecuteCell(source, namespace, number):
+def ExecuteCell(source, namespace, number, reset):
     """Run one cell and return a bounded strict JSON result."""
+
+    if reset:
+        namespace.clear()
 
     namespace["result"] = None
     cache.pop(f"notebook-cell-{number - 24}.py", None)
@@ -78,12 +84,12 @@ ExecuteCell
 `);
 
       // The private port keeps notebook-generated worker messages away from the UI.
-      report.onmessage = ({data: code}) => {
+      report.onmessage = ({data: {code, reset}}) => {
         outputSize = 0;
         truncated = false;
 
         try {
-          const value = JSON.parse(execute(code, globals, ++cellNumber));
+          const value = JSON.parse(execute(code, globals, ++cellNumber, reset));
           report.postMessage({kind: 'result', out: readOutput(), value});
         } catch (error) {
           report.postMessage({kind: 'cell-error', message: errorText(error), out: readOutput()});
@@ -101,12 +107,12 @@ class PythonKernel {
   #session = null;
   #pending = null;
 
-  async run(code) {
+  async run(code, reset = false) {
     if (typeof code !== 'string') throw new TypeError('Expected Python source text');
     if (this.#pending) throw new Error('Python is already running a cell');
 
     return new Promise((resolve, reject) => {
-      this.#pending = {code, resolve, reject, timer: null};
+      this.#pending = {payload: {code, reset}, resolve, reject, timer: null};
 
       try {
         if (this.#session) {
@@ -189,7 +195,7 @@ class PythonKernel {
 
   #send() {
     this.#setTimeout(15_000, 'Python execution timed out after 15 seconds');
-    this.#session.port.postMessage(this.#pending.code);
+    this.#session.port.postMessage(this.#pending.payload);
   }
 
   #setTimeout(delay, message) {
