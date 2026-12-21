@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Fuzzy Technologies Academy</title>
+  <link rel="icon" href="data:,">
+  <style>@@styles@@</style>
+</head>
+<body class="notebook">
+  <header class="mast">
+    <div class="brand">@@logo@@<b>Fuzzy Technologies <em>Academy</em></b></div>
+    <div class="tools">
+      <div class="language" role="group" aria-label="Язык / Language">
+        <button id="en" lang="en" aria-pressed="false">EN</button>
+        <button id="ru" lang="ru" aria-pressed="true">RU</button>
+      </div>
+      <button id="theme" aria-label="Тема">☼</button>
+    </div>
+  </header>
+  <main>
+    <noscript>Включите JavaScript в браузере. Enable JavaScript to run this lesson.</noscript>
+    <div id="intro"></div>
+    <div class="toolbar">
+      <div class="tools">
+        <button id="runAll" class="primary"></button>
+        <button id="stop" disabled></button>
+        <button id="save"></button>
+      </div>
+      <span role="status" id="status"></span>
+    </div>
+    <div id="cells"></div>
+    <section id="summary"></section>
+  </main>
+  <footer>
+    <span id="credit"></span>
+    <details><summary id="credits"></summary><pre>@@notices@@</pre></details>
+  </footer>
+  <script type="application/json" id="lesson">@@lesson@@</script>
+  <script type="application/json" id="runtime">@@runtime@@</script>
+  @@scripts@@
+</body>
+</html>
