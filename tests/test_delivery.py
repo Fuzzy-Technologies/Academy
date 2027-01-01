@@ -108,6 +108,9 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(Mismatch):
                 CheckFile(client, "/", index, private=True, denied=True)
 
+            self.assertIsNone(client.sock)
+            CheckFile(client, "/", index)
+
             with self.assertRaises(Mismatch):
                 CheckFile(client, "/api/zero/files/beacon-en.ipynb", index, private=True)
 
