@@ -173,7 +173,7 @@ function syllabus(c,active) {
     `<a ${stepTarget(c,s)} class="step ${s === active?'current':''}" data-step="${s.id}"
       ${s===active?'aria-current="step"':''}>
       <span class="num">${stepNumber(c,s,i)}</span>
-      <span><span class="meta">${c.period_titles ? tr(c.period_titles[s.module])+' · ' : ''}${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</span></a>`
+      <span><span class="meta">${c.period_titles && s.scope!=='final' ? tr(c.period_titles[s.period])+' · ' : ''}${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</span></a>`
   ).join('');
 }
 function complete(c) {
@@ -352,7 +352,7 @@ function overviewPage(c) {
   const outline = c.steps.map((s,i)=>{
     const section = c.period_titles ?
       (s.scope==='final' ? `<h3>${sections.exam}</h3>` :
-        s.module!==c.steps[i-1]?.module ? `<h3>${tr(c.period_titles[s.module])}</h3>` : '') :
+        s.period!==c.steps[i-1]?.period ? `<h3>${tr(c.period_titles[s.period])}</h3>` : '') :
       s.kind!==c.steps[i-1]?.kind ? `<h3>${sections[s.kind]}</h3>` : '';
     const mark = s.pass_mark;
     return `${section}<a class="outline-step" ${stepTarget(c,s)} data-step="${s.id}">
@@ -837,6 +837,34 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
     }
   };
 }
+function lectureText(page) {
+  const figures = page.figures || [];
+  const picture = item => {
+    const alt = tr(item.alt);
+    const fallback = t('Image unavailable.','Изображение недоступно.')+' '+alt;
+    return `<figure class="course-figure">
+      ${item.available ? `<button class="article-lightbox-trigger" type="button" aria-label="${t('Enlarge','Увеличить')} · ${alt}">
+        <img data-figure="${escapeText(item.id)}" alt="${alt}"></button>` : ''}
+      <p class="meta" ${item.available?'hidden':''}>${fallback}</p>
+      <figcaption>${tr(item.caption)}</figcaption></figure>`;
+  };
+  const group = position => figures.filter(item=>item.position===position).map(picture).join('');
+  const parts = page.text[lang].split(/^\[\[figure:([a-z][a-z0-9-]{0,39})\]\]$/gm);
+  return group('before') + parts.map((value,i)=>i%2 ?
+    picture(figures.find(item=>item.id===value && item.position==='inline')) : markdown(value)).join('') + group('after');
+}
+
+function loadLectureFigures(step,page) {
+  const run = document.documentElement.dataset.rehearsal;
+  for (const image of document.querySelectorAll('.lecture-page img[data-figure]')) {
+    image.onerror = () => {
+      image.closest('figure').querySelector('.meta').hidden = false;
+      image.closest('button').remove();
+    };
+    image.src = `/figures/preview-${run}/${course.id}/${step.id}/${page.id}/${image.dataset.figure}.png`;
+  }
+}
+
 async function exam(s,base,id) {
   const spec = await (await get(base+s.id+'.json')).json();
   if (id !== generation) return;
@@ -849,12 +877,13 @@ async function exam(s,base,id) {
       const last = index===spec.pages.length-1;
       academySession.setItem(key,page.id);
       $('#body').innerHTML = `<section class="lecture-page">
-        <p class="eyebrow">${tr(course.period_titles[s.module])} · ${t('Page','Страница')} ${index+1} / ${spec.pages.length}</p>
-        <h2 tabindex="-1">${tr(page.title)}</h2>${markdown(page.text[lang])}
+        <p class="eyebrow">${tr(course.period_titles[s.period])} · ${t('Page','Страница')} ${index+1} / ${spec.pages.length}</p>
+        <h2 tabindex="-1">${tr(page.title)}</h2>${lectureText(page)}
         <div class="row">
           ${index ? simple(t('← Previous page','← Предыдущая страница'),'page-back') : ''}
           ${last ? '' : `<button id="page-next">${t('Next page →','Следующая страница →')}</button>`}
         </div></section>${last ? `<h2>${t('Lecture check','Микротест по лекции')}</h2><section id="check-lecture"></section>` : ''}`;
+      loadLectureFigures(s,page);
       if (index) $('#page-back').onclick = () => show(index-1,true);
       if (!last) $('#page-next').onclick = () => show(index+1,true);
       if (last) assessment(s,spec,id,$('#check-lecture'));

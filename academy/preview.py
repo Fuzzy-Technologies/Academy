@@ -106,6 +106,7 @@ def Main():
     if args.provider or not 0 <= (args.port or 0) <= 65535:
         parser.error("Use --courses without --provider and a valid port")
 
+    from .illustrations import FigureError
     from .rehearsal import Rehearse
 
     try:
@@ -119,6 +120,9 @@ def Main():
 
     except KeyboardInterrupt:
         return
+
+    except FigureError as error:
+        parser.error(str(error))
 
     except (KeyError, TypeError, IndexError, AttributeError, OSError, ValueError):
         parser.error("Cannot start private preview. Check local course files, schema, cached assets and port.")

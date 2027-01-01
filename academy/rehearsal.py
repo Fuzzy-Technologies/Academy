@@ -1,8 +1,9 @@
 """Private, temporary author sessions on the standard Academy builder and API."""
 
 import json
+import re
 import secrets
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -49,12 +50,18 @@ def Periods(course: dict) -> None:
     if course.get("navigation", "sequential") != "sequential":
         raise ValueError("Use sequential navigation for lecture rehearsals")
 
+    independent = "periods" in course
+    order = course.pop("periods", modules)
+
+    if not isinstance(order, list) or not order or len({CheckId(item) for item in order}) != len(order):
+        raise ValueError("Expected distinct period IDs")
+
     course.setdefault("overview", course["intro"])
     titles = course.setdefault("period_titles", {
-        key: {"en": f"Period {i}", "ru": f"Период {i}"} for i, key in enumerate(modules, 1)
+        key: {"en": f"Period {i}", "ru": f"Период {i}"} for i, key in enumerate(order, 1)
     })
 
-    if set(titles) != set(modules) or course.get("completion", "all") != "all":
+    if set(titles) != set(order) or course.get("completion", "all") != "all":
         raise ValueError("Expected all periods and all required steps")
 
     for label in titles.values():
@@ -62,32 +69,44 @@ def Periods(course: dict) -> None:
 
     paged = any("pages" in step for step in steps)
     periods: list[str] = []
+    access: list[str] = []
     tested: set[str] = set()
 
     for step in steps:
         module = CheckId(step.get("module", "main"))
 
+        if independent != ("period" in step):
+            raise ValueError("Declare periods and each step's period together")
+
+        period = CheckId(step.setdefault("period", module))
+
         if step["kind"] == "lesson":
-            if module in tested:
+            if period in tested:
                 raise ValueError("A lecture cannot follow its period test")
 
-            if not periods or periods[-1] != module:
-                periods.append(module)
+            if not periods or periods[-1] != period:
+                periods.append(period)
+
+            if not access or access[-1] != module:
+                access.append(module)
 
             continue
 
-        if step["kind"] != "exam" or not periods or module != periods[-1]:
+        if step["kind"] != "exam" or not periods or period != periods[-1] or module != access[-1]:
             raise ValueError("Expected a lecture or assessment in the current period")
 
         scope = step.setdefault("scope", "final" if step is steps[-1] else "period")
 
-        if scope == "period" and module not in tested:
-            tested.add(module)
+        if scope == "period" and period not in tested:
+            tested.add(period)
 
         elif scope != "final" or step is not steps[-1]:
             raise ValueError("Expected a single period test and a last final")
 
-    if paged and (periods != modules or tested != set(modules) or steps[-1].get("scope") != "final"):
+    if independent and access != modules:
+        raise ValueError("Access modules must be consecutive and in declared order")
+
+    if (paged or independent) and (periods != order or tested != set(order) or steps[-1].get("scope") != "final"):
         raise ValueError("Paged courses require one test per period and a final")
 
 
@@ -128,7 +147,7 @@ def Draft(folder: Path, module: str, item: str) -> dict[str, str]:
     return {lang: Plain(path / f"{lang}.md").read_text(encoding="utf-8") for lang in ("en", "ru")}
 
 
-def Lecture(folder: Path, step: dict) -> tuple[list[dict], dict]:
+def Lecture(folder: Path, step: dict, figures) -> tuple[list[dict], dict]:
     """Collect bilingual pages and a single end-of-lecture assessment."""
 
     key = step["id"]
@@ -143,7 +162,7 @@ def Lecture(folder: Path, step: dict) -> tuple[list[dict], dict]:
     seen: set[str] = set()
 
     for page in pages:
-        Select(page, "id title text")
+        Select(page, "id title text figures" if "figures" in page else "id title text")
         item = CheckId(page["id"])
 
         if item in seen:
@@ -161,6 +180,7 @@ def Lecture(folder: Path, step: dict) -> tuple[list[dict], dict]:
             page["text"] = Draft(folder, step["module"], item)
 
         Select(page["text"], "en ru")
+        figures.Attach(key, page)
 
     formula = step.pop("formula", "")
 
@@ -213,7 +233,62 @@ class PrivateHandler(Handler):
             self.send_error(403)
             return False
 
+        if self.path.startswith("/figures/"):
+            self.SendFigure()
+            return False
+
         return True
+
+    def Figure(self) -> bytes | None:
+        """Check the current invitation, lecture entitlement and exact page binding."""
+
+        match = re.fullmatch(r"/figures/([a-z0-9-]+)/([a-z0-9-]+)/([a-z0-9-]+)/([a-z0-9-]+)/([a-z0-9-]+)\.png",
+                             self.path)
+
+        if self.command != "GET" or not match or match[1] != self.server.cookie_name:
+            return None
+
+        _, slug, step, page, key = match.groups()
+        app = self.server.app
+        spec = app.open_exams.get(slug, {}).get(step)
+
+        if spec is None:
+            headers = {"cookie": self.headers.get("Cookie", "")}
+            result = app.Handle("GET", f"/api/{slug}/files/{step}.json", headers)
+
+            if result.status != 200:
+                return None
+
+            spec = json.loads(result.body)
+
+        for item in spec.get("pages", []):
+            if item["id"] == page and any(
+                figure["id"] == key and figure["available"] for figure in item.get("figures", [])
+            ):
+                return app.read(f"{slug}/figures/{step}/{page}/{key}.png")
+
+        return None
+
+    def SendFigure(self) -> None:
+        """Never put a private raster in shared caches or expose a filesystem error."""
+
+        try:
+            body = self.Figure()
+
+        except (OSError, ValueError, CookieError):
+            body = None
+
+        self.send_response(200 if body else 403)
+        self.send_header("Content-Type", "image/png" if body else "application/json")
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body or b"{}")))
+        self.send_header("Connection", "close")
+
+        with suppress(ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            self.end_headers()
+            self.wfile.write(body or b"{}")
 
 
 def Source(root: Path) -> Path:

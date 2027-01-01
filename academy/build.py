@@ -348,6 +348,7 @@ def BuildCourse(folder, target, quarto, *, rehearsal=False):
     """Split public metadata, authenticated files and server-only keys."""
 
     if rehearsal:
+        from .illustrations import Illustrations
         from .rehearsal import Lecture, Periods, PrivateJson
 
         course = PrivateJson(folder / "course.json")
@@ -411,6 +412,10 @@ def BuildCourse(folder, target, quarto, *, rehearsal=False):
         raise ValueError("Duplicate product ID")
 
     (public if free else private).mkdir(parents=True)
+
+    if rehearsal:
+        figures = Illustrations(folder, slug, private)
+
     rules: dict[str, tuple] = {}
     keys: dict[str, dict] = {}
     seen = set()
@@ -439,6 +444,10 @@ def BuildCourse(folder, target, quarto, *, rehearsal=False):
 
         seen.add(key)
         base = "id kind title minutes module aliases"
+
+        if rehearsal:
+            base += " period"
+
         opened = IsOpen(course, step)
         dest = public if opened else private
 
@@ -542,7 +551,7 @@ def BuildCourse(folder, target, quarto, *, rehearsal=False):
         dest.mkdir(parents=True, exist_ok=True)
 
         if rehearsal and kind == "lesson":
-            pages, spec = Lecture(folder, step)
+            pages, spec = Lecture(folder, step, figures)
             step.update(lecture=True, page_count=len(pages), has_chart=False)
             base += " lecture page_count has_chart"
 
@@ -640,6 +649,9 @@ def BuildCourse(folder, target, quarto, *, rehearsal=False):
                 (dest / f"{key}-{lang}.html").write_text(rendered, encoding="utf-8")
 
         Write(dest / f"{key}.json", spec)
+
+    if rehearsal:
+        figures.Finish()
 
     course["legacy_required"] = LegacyRequirements(course)
     digest = hashlib.sha256(json.dumps(rules, sort_keys=True).encode()).hexdigest()

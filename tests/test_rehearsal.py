@@ -327,7 +327,8 @@ def test_PeriodStructure(tmp_path):
         pytest.fail()
 
 
-@pytest.mark.parametrize(("width", "language"), [(360, "ru"), (1366, "en")])
+@pytest.mark.parametrize("width", [360, 1366])
+@pytest.mark.parametrize("language", ["ru", "en"])
 def test_LectureJourney(tmp_path, width, language):
     """Complete an open period, fail a simulated purchase, retry, and sit the final."""
 

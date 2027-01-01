@@ -21,7 +21,20 @@ When the only input is a single `courses/*/plan.json` at stage `inventory`, the 
 
 ## Author a rehearsal
 
-Use the [normal course fields](authoring.md) and stable IDs. Supply both English and Russian throughout. Use sequential navigation and completion of all steps. For a paid rehearsal, list the ordered period IDs in `modules`, put only the first ID in `open_modules`, and set a positive simulation price such as `"10.00"`. Optionally supply `period_titles` mapping each module ID to an EN/RU pair. The catalog contains titles, summaries and access information. Keep these fields suitable for free viewing.
+Use the [normal course fields](authoring.md) and stable IDs. Supply both English and Russian throughout. Use sequential navigation and completion of all steps. For a paid rehearsal, list the ordered access groups in `modules`, put only the first ID in `open_modules`, and set a positive simulation price such as `"10.00"`. The catalog contains titles, summaries and access information. Keep these fields suitable for free viewing.
+
+### Group lectures independently of access
+
+By default each module is a period. Existing manifests need no edits. When the two differ, declare an ordered `periods` list and set both `period` and `module` on **every** step. The optional `period_titles` object maps each period ID to an EN/RU pair. For example, a course with `"periods": ["pairs", "sums", "totals"]` and `"modules": ["intro", "practice"]` could use the following outline.
+
+| Steps in order | period | module |
+|---|---|---|
+| Counting in pairs and its period test | pairs | intro |
+| Adding pairs | sums | intro |
+| Adding triples and the sums test | sums | practice |
+| Running totals, its test and the final exam | totals | practice |
+
+With `"open_modules": ["intro"]` the simulated checkout appears before adding triples. A change of access group creates no test. Each period test inherits the last lecture's period and module. Assign the final the same IDs as the last period test and use `"scope": "final"` to show it separately. Keep both lists contiguous and in order. A successful course purchase covers every remaining module. The reader still requires each preceding step.
 
 Each period contains lectures followed by one period test. Put one final exam after the last period test. The final belongs to the last module. Use a single lesson step per lecture. Organize its pages as follows.
 
@@ -56,4 +69,25 @@ The microtest follows the last page. For the lecture above place a standard asse
 
 For a period test or the final use a normal `kind: "exam"` step with `scope: "period"` or `scope: "final"`, respectively. Its adjacent `<step-id>.json` uses the same assessment schema. Review targets name earlier steps. Give each question a course-wide unique ID. Only the existing single-choice and number types are supported. The server grades every submission. The browser receives prompts, scores, thresholds and review targets, never the grading map.
 
-For a complete synthetic example see [the sample generator](../academy/sample.py). The exercise covers a free period, a declined and retried simulated order, two protected periods and the final exam. The preview checks the learning flow. It does not certify publication rights, issue a credential or validate a production payment.
+### Include a reviewed figure
+
+Install the existing image dependency with `python -m pip install -r requirements-build.txt`. Add `"figures": ["coins"]` to the page object. Put a single-frame PNG at `figures/coins.png` next to the manifest and add this entry to the adjacent `figures.json`. Replace the placeholder with the lowercase SHA-256 of that exact PNG. The example uses the course ID `counting`, step `groups` and page `pairs` above.
+
+```json
+{
+  "coins": {
+    "course": "counting", "step": "groups", "page": "pairs",
+    "position": "inline",
+    "alt": {"en": "Six coins arranged in three pairs", "ru": "Шесть монет разложены по парам"},
+    "caption": {"en": "Count the pairs first.", "ru": "Сначала посчитайте пары."},
+    "approval": "preview",
+    "sha256": "<64 lowercase hexadecimal characters>"
+  }
+}
+```
+
+Use `before` or `after` for the edges of a page. For `inline`, put `[[figure:coins]]` on its own line once in **each** translation, between complete Markdown blocks. Keep markup and external URLs out of this register. Raw HTML and Markdown images stay disabled. The preview renders alt text and captions as plain text.
+
+Each figure ID is bound to exactly one course, lecture and page. Record `approval: "preview"` only after a rights review for this mode. Keep the underlying rights register, reviewer notes and original artwork outside the preview inputs. A missing PNG produces a local warning and a text alternative. A mismatched binding, unapproved figure, wrong hash, invalid format, animation or oversize PNG stops the build. The limits are 16 MiB and 16 million pixels. The server serves a fresh raster without source metadata through a run-specific URL. Every request needs the preview invitation and the same access as the lecture. The image is never a static export.
+
+For complete synthetic examples see [the sample generator](../academy/sample.py) and [the independent-period fixture](../tests/test_periods.py). The preview checks the learning flow. It does not certify publication rights, issue a credential or validate a production payment.
