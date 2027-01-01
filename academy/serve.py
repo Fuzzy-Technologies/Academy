@@ -36,6 +36,16 @@ class Handler(BaseHTTPRequestHandler):
 
     server: PilotServer
     csp = CSP
+    protocol_version = "HTTP/1.1"
+    timeout = 10
+
+    def HandleConnection(self):
+        """A browser can close an idle asset connection between two requests."""
+
+        with suppress(ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            super().handle()
+
+    handle = HandleConnection
 
     def log_message(self, *args):
         """Suppress the standard library access log."""
@@ -72,6 +82,12 @@ class Handler(BaseHTTPRequestHandler):
             reply = Reply(b"{}", status=500)
 
         self.send_response(reply.status)
+        # Reuse connections only for bodyless static GETs. In particular, never
+        # interpret a leftover byte from a bounded API read as a new request.
+        if (self.command != "GET" or path not in self.server.files or reply.status != 200
+                or "Content-Length" in self.headers or "Transfer-Encoding" in self.headers):
+            self.send_header("Connection", "close")
+
         self.send_header("Content-Type", reply.mime + ("; charset=utf-8" if reply.mime.startswith("text/") else ""))
         self.send_header("Content-Length", str(len(reply.body)))
         self.send_header("Referrer-Policy", "no-referrer")

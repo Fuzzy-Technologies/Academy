@@ -194,6 +194,8 @@ class PrivateHandler(Handler):
         if self.command == "GET" and self.path == "/open/" + ticket:
             self.send_response(303)
             self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
             self.send_header("Set-Cookie", f"{name}={ticket}; HttpOnly; SameSite=Strict; Path=/")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", "no-store")

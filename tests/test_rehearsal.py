@@ -76,6 +76,36 @@ def test_StartupBurst(tmp_path):
             thread.join()
 
 
+@pytest.mark.windows_acceptance
+def test_AssetConnections(tmp_path):
+    """Reuse a socket for startup scripts and close it after the first API call."""
+
+    Example(tmp_path / "courses")
+
+    with Running(tmp_path) as server:
+        headers = {"Cookie": f"{server.cookie_name}={server.ticket}"}
+        client = HTTPConnection(*server.server_address, timeout=5)
+
+        try:
+            client.connect()
+            connection = client.sock
+
+            for path in ("/", "/shell.js", "/effects.js", "/app.js", "/catalog.json"):
+                client.request("GET", path, headers=headers)
+                response = client.getresponse()
+                assert response.status == 200 and response.read()
+                assert client.sock is connection and not response.will_close
+
+            client.request("GET", "/api/counting/files/groups-2.json", headers=headers)
+            response = client.getresponse()
+            assert response.status == 403 and response.will_close
+            response.read()
+            assert client.sock is None
+
+        finally:
+            client.close()
+
+
 def test_PrivateBoundaries(tmp_path):
     """Deny uninvited clients, untrusted hosts, callbacks and unpaid material or grading."""
 
