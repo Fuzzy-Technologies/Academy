@@ -344,10 +344,18 @@ def Upcoming(items, products):
     return items
 
 
-def BuildCourse(folder, target, quarto):
+def BuildCourse(folder, target, quarto, *, rehearsal=False):
     """Split public metadata, authenticated files and server-only keys."""
 
-    course = Read(folder / "course.json")
+    if rehearsal:
+        from .illustrations import Illustrations
+        from .rehearsal import Lecture, Periods, PrivateJson
+
+        course = PrivateJson(folder / "course.json")
+        Periods(course)
+
+    else:
+        course = Read(folder / "course.json")
     course.setdefault("completion", "all")
     course.setdefault("navigation", "sequential")
     course.setdefault("listed", True)
@@ -356,6 +364,9 @@ def BuildCourse(folder, target, quarto):
     Normalize(course)
     fields = "id access price label title intro steps completion listed topic cover modules aliases"
     fields += " content_version assessment_version conditions navigation"
+
+    if rehearsal:
+        fields += " period_titles"
 
     if "open_modules" in course:
         fields += " open_modules"
@@ -401,6 +412,10 @@ def BuildCourse(folder, target, quarto):
         raise ValueError("Duplicate product ID")
 
     (public if free else private).mkdir(parents=True)
+
+    if rehearsal:
+        figures = Illustrations(folder, slug, private)
+
     rules: dict[str, tuple] = {}
     keys: dict[str, dict] = {}
     seen = set()
@@ -429,6 +444,10 @@ def BuildCourse(folder, target, quarto):
 
         seen.add(key)
         base = "id kind title minutes module aliases"
+
+        if rehearsal:
+            base += " period"
+
         opened = IsOpen(course, step)
         dest = public if opened else private
 
@@ -436,7 +455,10 @@ def BuildCourse(folder, target, quarto):
             Select(step["summary"], "en ru")
             base += " summary"
 
-        if kind == "lesson":
+        if rehearsal and kind == "exam":
+            base += " scope"
+
+        if kind == "lesson" and not rehearsal:
             step.setdefault("samples", None)
             step.setdefault("formula", "")
             Select(step, base + " text samples formula quiz")
@@ -526,11 +548,19 @@ def BuildCourse(folder, target, quarto):
 
             continue
 
-        Select(step, base)
         dest.mkdir(parents=True, exist_ok=True)
-        spec = Read(folder / f"{key}.json")
 
-        if kind == "exam":
+        if rehearsal and kind == "lesson":
+            pages, spec = Lecture(folder, step, figures)
+            step.update(lecture=True, page_count=len(pages), has_chart=False)
+            base += " lecture page_count has_chart"
+
+        else:
+            spec = (PrivateJson if rehearsal else Read)(folder / f"{key}.json")
+
+        Select(step, base)
+
+        if kind in ("exam", "lesson"):
             if "timeline" in spec:
                 Select(spec, "threshold questions timeline")
 
@@ -549,7 +579,9 @@ def BuildCourse(folder, target, quarto):
             for question in spec["questions"]:
                 qid = CheckId(question["id"])
 
-                if qid in questions or question["review"] not in seen - {key}:
+                reviews = {key} if kind == "lesson" else seen - {key}
+
+                if qid in questions or question["review"] not in reviews:
                     raise ValueError("Invalid question")
 
                 questions.add(qid)
@@ -579,6 +611,9 @@ def BuildCourse(folder, target, quarto):
 
             if "overview" in course:
                 step["pass_mark"] = {"required": spec["threshold"], "total": len(keys[key])}
+
+            if kind == "lesson":
+                spec["pages"] = pages
 
         else:
             spec.setdefault("display", None)
@@ -615,16 +650,21 @@ def BuildCourse(folder, target, quarto):
 
         Write(dest / f"{key}.json", spec)
 
+    if rehearsal:
+        figures.Finish()
+
     course["legacy_required"] = LegacyRequirements(course)
     digest = hashlib.sha256(json.dumps(rules, sort_keys=True).encode()).hexdigest()
 
     return course, keys, digest
 
 
-def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provider_path=None, previous=None):
+def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provider_path=None, previous=None,
+          *, rehearsal=False):
     """Stage outputs before replacing the previous known artifact set."""
 
-    from .shop import Load
+    if rehearsal and (dist.resolve().is_relative_to(ROOT) or dist.exists() or previous or provider_path or quarto):
+        raise ValueError("A private rehearsal needs a fresh external destination")
 
     baselines = []
     current = dist / "server.json"
@@ -650,15 +690,19 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
         for file in WEB:
             shutil.copyfile(ROOT / "web" / file, public / file)
 
-        shop, _ = Load(public)
-        Write(public / "shop.json", shop)
+        if not rehearsal:
+            from .shop import Load
+
+            shop, _ = Load(public)
+            Write(public / "shop.json", shop)
+
         Information(public, provider_path=provider_path)
 
         for cover in COVERS:
             shutil.copyfile(ROOT / "web" / f"{cover}.svg", public / f"{cover}.svg")
 
         for file in sorted(source.glob("*/course.json")):
-            course, keys, digest = BuildCourse(file.parent, target, quarto)
+            course, keys, digest = BuildCourse(file.parent, target, quarto, rehearsal=rehearsal)
 
             if course["id"] in exams:
                 raise ValueError("Duplicate product across access tiers")
@@ -670,10 +714,19 @@ def Build(source=ROOT / "courses", dist=DIST, quarto=False, runtime=True, provid
         if not catalog:
             raise ValueError("Missing course")
 
-        Write(public / "upcoming.json", Upcoming(Read(ROOT / "web/upcoming.json"), CheckRoutes(catalog)))
+        routes = CheckRoutes(catalog)
+        Write(public / "upcoming.json", [] if rehearsal else Upcoming(Read(ROOT / "web/upcoming.json"), routes))
+        opened = OpenExams(catalog)
+
+        if rehearsal:
+            for course in catalog:
+                for step in course["steps"]:
+                    if step.get("lecture") and IsOpen(course, step):
+                        opened.setdefault(course["id"], set()).add(step["id"])
+
         open_exams = {
             slug: {key: Read(public / "materials" / slug / f"{key}.json") for key in sorted(keys)}
-            for slug, keys in OpenExams(catalog).items()
+            for slug, keys in opened.items()
         }
         config = {"courses": catalog, "exams": exams, "open_exams": open_exams, "assessment_digests": digests}
 

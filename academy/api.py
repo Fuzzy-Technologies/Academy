@@ -151,6 +151,7 @@ class Academy:
         self.read = read
         self.origin = origin
         self.secure = origin.startswith("https://")
+        self.cookie_prefix = ("__Host-" if self.secure else "") + "academy-"
         self.authorize_order = authorize_order
         self.certificates = None
 
@@ -181,7 +182,7 @@ class Academy:
                 return Reply(b"{}", status=404)
 
             slug, action, file = route.groups()
-            name = ("__Host-" if self.secure else "") + "academy-" + slug
+            name = self.cookie_prefix + slug
             cookie = SimpleCookie(headers.get("cookie", ""))
             sid = Digest(cookie[name].value if name in cookie else "")
             payload = {}

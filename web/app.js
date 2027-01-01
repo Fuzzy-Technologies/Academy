@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s);
 const main = $('#view'), modal = $('#modal');
 const standalone = document.documentElement.hasAttribute('data-static');
+const rehearsal = document.documentElement.hasAttribute('data-rehearsal');
 let lang = firstLanguage();
 let courses, upcoming, course, current, generation = 0, pending, stopRun;
 // A language change replaces the DOM but keeps the same purchase. This marker never holds a key.
@@ -50,7 +51,8 @@ function mark(s,evidence) {
   if (!alreadyDone) updateProgress();
 }
 const route = (c, s) => `#${c.id}/${s.id}`;
-const kind = step => ({
+const kind = step => step.lecture ? t('Lecture','Лекция') :
+  step.scope==='period' ? t('Period test','Тест по периоду') : ({
   lesson:t('Lesson','Урок'), lab:t('Python lab','Практикум Python'), exam:t('Final exam','Экзамен')
 })[step.kind];
 const warning = c => c.access==='demo' ?
@@ -171,7 +173,7 @@ function syllabus(c,active) {
     `<a ${stepTarget(c,s)} class="step ${s === active?'current':''}" data-step="${s.id}"
       ${s===active?'aria-current="step"':''}>
       <span class="num">${stepNumber(c,s,i)}</span>
-      <span><span class="meta">${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</span></a>`
+      <span><span class="meta">${c.period_titles && s.scope!=='final' ? tr(c.period_titles[s.period])+' · ' : ''}${kind(s)} · ${s.minutes} ${t('min','мин')}</span>${tr(s.title)}</span></a>`
   ).join('');
 }
 function complete(c) {
@@ -348,11 +350,15 @@ function overviewPage(c) {
     lesson:t('Lessons','Уроки'), lab:t('Python labs','Практикумы Python'), exam:t('Final exam','Экзамен')
   };
   const outline = c.steps.map((s,i)=>{
-    const section = s.kind!==c.steps[i-1]?.kind ? `<h3>${sections[s.kind]}</h3>` : '';
+    const section = c.period_titles ?
+      (s.scope==='final' ? `<h3>${sections.exam}</h3>` :
+        s.period!==c.steps[i-1]?.period ? `<h3>${tr(c.period_titles[s.period])}</h3>` : '') :
+      s.kind!==c.steps[i-1]?.kind ? `<h3>${sections[s.kind]}</h3>` : '';
     const mark = s.pass_mark;
     return `${section}<a class="outline-step" ${stepTarget(c,s)} data-step="${s.id}">
       <span class="num">${stepNumber(c,s,i)}</span>
-      <div><strong>${tr(s.title)}</strong>${s.summary?`<div>${tr(s.summary)}</div>`:''}
+      <div>${c.period_titles ? `<div class="meta">${kind(s)}${s.lecture?' · '+t('Pages','Страниц')+' '+s.page_count:''}</div>` : ''}
+      <strong>${tr(s.title)}</strong>${s.summary?`<div>${tr(s.summary)}</div>`:''}
       ${stepAccess(c,s)}
       ${mark?`<div class="pass-mark">${t('Pass mark','Порог прохождения')} · <span>${mark.required} / ${mark.total}</span></div>`:''}</div>
       <span class="duration">${s.minutes} ${minutes}</span></a>`;
@@ -371,7 +377,9 @@ function overviewPage(c) {
     ${courseConditions(c)}
     ${hasCertificate(c) && complete(c) ? '<div id="certificate"></div>':''}
     <h2>${t('How it works','Как проходит обучение')}</h2>
-    <p>${t('Study at your own pace. Answer a question after each lesson. If you get stuck, read the hint and try again.',
+    <p>${c.period_titles ? t('Turn the pages of each lecture and take the short check at the end. Each period has a test. The final exam brings the periods together.',
+      'Перелистывайте страницы лекции. В конце лекции вас ждёт микротест, после каждого периода — тест по его темам. Итоговый экзамен охватывает весь курс.') :
+      t('Study at your own pace. Answer a question after each lesson. If you get stuck, read the hint and try again.',
       'Учитесь в своём темпе. В конце каждого урока ответьте на вопрос. Если ошибётесь, прочитайте подсказку и попробуйте ещё раз.')}</p>
     ${labs && c.cover!=='lumen'?`<p>${t('Use a computer for the labs. Write and run Python in your browser and check the results immediately. No installation needed.',
       'Для практикумов понадобится компьютер. Пишите и запускайте код на Python прямо в браузере. Проверка автоматическая, устанавливать ничего не нужно.')}</p>`:''}
@@ -829,11 +837,71 @@ py -3.13 -m jupyterlab</pre>macOS / Linux<pre>python3 -m venv .venv
     }
   };
 }
+function lectureText(page) {
+  const figures = page.figures || [];
+  const picture = item => {
+    const alt = tr(item.alt);
+    const fallback = t('Image unavailable.','Изображение недоступно.')+' '+alt;
+    return `<figure class="course-figure">
+      ${item.available ? `<button class="article-lightbox-trigger" type="button" aria-label="${t('Enlarge','Увеличить')} · ${alt}">
+        <img data-figure="${escapeText(item.id)}" alt="${alt}"></button>` : ''}
+      <p class="meta" ${item.available?'hidden':''}>${fallback}</p>
+      <figcaption>${tr(item.caption)}</figcaption></figure>`;
+  };
+  const group = position => figures.filter(item=>item.position===position).map(picture).join('');
+  const parts = page.text[lang].split(/^\[\[figure:([a-z][a-z0-9-]{0,39})\]\]$/gm);
+  return group('before') + parts.map((value,i)=>i%2 ?
+    picture(figures.find(item=>item.id===value && item.position==='inline')) : markdown(value)).join('') + group('after');
+}
+
+function loadLectureFigures(step,page) {
+  const run = document.documentElement.dataset.rehearsal;
+  for (const image of document.querySelectorAll('.lecture-page img[data-figure]')) {
+    image.onerror = () => {
+      image.closest('figure').querySelector('.meta').hidden = false;
+      image.closest('button').remove();
+    };
+    image.src = `/figures/preview-${run}/${course.id}/${step.id}/${page.id}/${image.dataset.figure}.png`;
+  }
+}
+
 async function exam(s,base,id) {
   const spec = await (await get(base+s.id+'.json')).json();
   if (id !== generation) return;
+  if (s.lecture) {
+    const key = 'page-'+course.id+'-'+s.id;
+    const saved = academySession.getItem(key);
+    const show = (index,focus=false) => {
+      if (id !== generation) return;
+      const page = spec.pages[index];
+      const last = index===spec.pages.length-1;
+      academySession.setItem(key,page.id);
+      $('#body').innerHTML = `<section class="lecture-page">
+        <p class="eyebrow">${tr(course.period_titles[s.period])} · ${t('Page','Страница')} ${index+1} / ${spec.pages.length}</p>
+        <h2 tabindex="-1">${tr(page.title)}</h2>${lectureText(page)}
+        <div class="row">
+          ${index ? simple(t('← Previous page','← Предыдущая страница'),'page-back') : ''}
+          ${last ? '' : `<button id="page-next">${t('Next page →','Следующая страница →')}</button>`}
+        </div></section>${last ? `<h2>${t('Lecture check','Микротест по лекции')}</h2><section id="check-lecture"></section>` : ''}`;
+      loadLectureFigures(s,page);
+      if (index) $('#page-back').onclick = () => show(index-1,true);
+      if (!last) $('#page-next').onclick = () => show(index+1,true);
+      if (last) assessment(s,spec,id,$('#check-lecture'));
+      if (focus) {
+        $('.lecture-page h2').focus({preventScroll:true});
+        $('.lecture-page').scrollIntoView({block:'start'});
+      }
+    };
+    show(Math.max(0,spec.pages.findIndex(page=>page.id===saved)));
+    return;
+  }
+  assessment(s,spec,id,$('#body'));
+}
+
+function assessment(s,spec,id,target) {
+  const shortTest = s.lecture || s.scope==='period';
   const archive = course.cover==='lumen' && spec.timeline;
-  $('#body').innerHTML = `${archive?`<p>${t(
+  target.innerHTML = `${archive?`<p>${t(
     'The curator sent two new charts, X and Y. Both recordings start at a different point in the cycle. Use the chart symbols below to check your answer.',
     'Куратор прислал графики X и Y. Запись начали в другой момент, поэтому время первой вспышки изменилось. Под графиками вы найдёте обозначения с морской карты.')}</p>`:''}
     ${spec.timeline?lightLog(spec.timeline,'data:image/svg+xml,'+encodeURIComponent(spec.diagram)):''}
@@ -846,7 +914,7 @@ async function exam(s,base,id) {
         `<label class="choice"><input type="radio" name="${q.id}" value="${escapeText(v)}" required>${tr(label)}</label>`).join('') :
         `<p><input name="${q.id}" inputmode="decimal" aria-label="${tr(q.text)}" required maxlength="20" placeholder="${t('Enter a number','Введите число')}"></p>`}
       </div>`).join('')}
-    <button id="submit">${t('Submit exam','Сдать экзамен')}</button></form><div id="score"></div>`;
+    <button id="submit">${shortTest?t('Check answers','Проверить ответы'):t('Submit exam','Сдать экзамен')}</button></form><div id="score"></div>`;
   const draft = attemptKey(course,s);
   const form = $('#exam');
   const previous = JSON.parse(academySession.getItem(draft) || '{}');
@@ -857,6 +925,7 @@ async function exam(s,base,id) {
   form.onsubmit = async event => {
     event.preventDefault();
     const answers = Object.fromEntries(new FormData(event.target));
+    if (s.lecture) $('#page-back')?.setAttribute('disabled','');
     try {
       const result = await post('exam',{step:s.id,answers});
       if (id !== generation) return;
@@ -865,6 +934,12 @@ async function exam(s,base,id) {
         academySession.removeItem(draft);
         mark(s);
         $('#earlier-pass')?.remove();
+        if (shortTest) {
+          target.innerHTML = notice(t('Test passed','Тест пройден')+' · '+summary,true);
+          $('#page-back')?.removeAttribute('disabled');
+          target.scrollIntoView({block:'nearest'});
+          return;
+        }
         const finished = complete(course);
         const remaining = course.steps.filter(step => !done(course,step));
         const title = finished ? completionTitle() : t('Exam passed','Экзамен сдан');
@@ -891,6 +966,8 @@ async function exam(s,base,id) {
       }
     } catch {
       if (id === generation) $('#score').innerHTML = notice(t('Check the number format and your access.','Проверьте формат числа и доступ к курсу.'));
+    } finally {
+      if (s.lecture && id===generation) $('#page-back')?.removeAttribute('disabled');
     }
   };
 }
@@ -955,6 +1032,14 @@ async function render({languageChange = false} = {}) {
   appearance(lang);
   stopRun?.();
   document.documentElement.lang = lang;
+  if (rehearsal) {
+    const strip = $('#rehearsal-note') || document.createElement('p');
+    strip.id = 'rehearsal-note';
+    strip.className = 'tag';
+    strip.textContent = t('Private preview · Simulated orders · Temporary progress',
+      'Приватный просмотр · Покупки без списаний · Временный прогресс');
+    main.before(strip);
+  }
   $('#catalog').textContent = t('← All courses','← Все курсы');
   $('.brand-button').href = t('https://fuzzy-technologies.com/','https://fuzzy-technologies.com/ru/');
   $('.article-lightbox__close').setAttribute('aria-label',t('Close','Закрыть'));
@@ -1000,7 +1085,7 @@ async function render({languageChange = false} = {}) {
     history.replaceState(null,'',current ? route(selected,current) : '#'+selected.id);
   }
   main.replaceChildren();
-  const shopping = location.hash === '#shop';
+  const shopping = !rehearsal && location.hash === '#shop';
   const page = preview || overview || current;
   courseMetadata(overview || current ? selected : null,current,returning);
   document.body.classList.toggle('reading-page',Boolean(page || shopping));
@@ -1041,7 +1126,7 @@ async function render({languageChange = false} = {}) {
     main.innerHTML = `<section class="articles-heading">
       <p class="eyebrow">${t('by Fuzzy Technologies','от Fuzzy Technologies')}</p>
       <div class="section-title"><h1>${t('Courses','Каталог курсов')}</h1>
-        <a class="shop-link" href="#shop">${bagIcon}${t('Shop','Магазин')}</a>
+        ${rehearsal?'':`<a class="shop-link" href="#shop">${bagIcon}${t('Shop','Магазин')}</a>`}
       </div>
       ${banner()}
       <div class="catalog-intro">
@@ -1103,6 +1188,7 @@ async function render({languageChange = false} = {}) {
   const base = standalone && !opened ? '/practice/' : opened ? `/materials/${course.id}/` : `/api/${course.id}/files/`;
   if (current.kind === 'lesson' && current.text) lesson(current,current,`/pulse-${course.id}-${current.id}.svg`);
   else if (!opened && status.status !== 'paid') locked(status,id);
+  else if (current.lecture) await exam(current,base,id);
   else if (current.kind === 'lesson') {
     const data = await (await get(base+current.id+'.json')).json();
     if (id === generation) lesson(current,data,base+current.id+'.svg');

@@ -85,9 +85,48 @@ def Static(demo=False, dist=DIST, source=ROOT / "courses", provider_path=None):
     return destination
 
 
-if __name__ == "__main__":
+def Main():
+    """Keep static exports and ephemeral course sessions mutually exclusive."""
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("--demo", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--demo", action="store_true")
+    mode.add_argument("--courses", type=Path, help="Local author repository containing courses/")
+    parser.add_argument("--port", type=int, help="Loopback port for --courses (default: automatic)")
     parser.add_argument("--provider", type=Path)
     args = parser.parse_args()
-    Static(args.demo, provider_path=args.provider)
+
+    if args.courses is None:
+        if args.port is not None:
+            parser.error("--port requires --courses")
+
+        Static(args.demo, provider_path=args.provider)
+        return
+
+    if args.provider or not 0 <= (args.port or 0) <= 65535:
+        parser.error("Use --courses without --provider and a valid port")
+
+    from .illustrations import FigureError
+    from .rehearsal import Rehearse
+
+    try:
+        with Rehearse(args.courses, args.port or 0) as server:
+            if server.sample:
+                print("Inventory only. Showing synthetic sample data, no author content.")
+
+            print("Local simulator only. Keep this temporary link private. Stop with Ctrl+C.", flush=True)
+            print(server.start_url, flush=True)
+            server.serve_forever()
+
+    except KeyboardInterrupt:
+        return
+
+    except FigureError as error:
+        parser.error(str(error))
+
+    except (KeyError, TypeError, IndexError, AttributeError, OSError, ValueError):
+        parser.error("Cannot start private preview. Check local course files, schema, cached assets and port.")
+
+
+if __name__ == "__main__":
+    Main()

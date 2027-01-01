@@ -19,21 +19,42 @@ CSP = ("default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 
 class PilotServer(ThreadingHTTPServer):
     """Attach the loopback origin, API and explicit public routes."""
 
+    # Chromium can queue six asset connections while a separate API client
+    # checks access. Windows refuses the excess before the handler runs.
+    request_queue_size = 32
     origin: str
     app: Academy
     files: dict[str, Path]
+    ticket: str
+    cookie_name: str
+    start_url: str
+    sample: bool
 
 
 class Handler(BaseHTTPRequestHandler):
     """Do not write HTTP lines, cookies, forms or exceptions to access logs."""
 
     server: PilotServer
+    csp = CSP
+    protocol_version = "HTTP/1.1"
+    timeout = 10
+
+    def HandleConnection(self):
+        """A browser can close an idle asset connection between two requests."""
+
+        with suppress(ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            super().handle()
+
+    handle = HandleConnection
 
     def log_message(self, *args):
         """Suppress the standard library access log."""
 
     def do_GET(self):
         """Serve the web allowlist or dispatch the API."""
+
+        if not self.Admit():
+            return
 
         path = urlsplit(self.path).path
 
@@ -61,6 +82,12 @@ class Handler(BaseHTTPRequestHandler):
             reply = Reply(b"{}", status=500)
 
         self.send_response(reply.status)
+        # Reuse connections only for bodyless static GETs. In particular, never
+        # interpret a leftover byte from a bounded API read as a new request.
+        if (self.command != "GET" or path not in self.server.files or reply.status != 200
+                or "Content-Length" in self.headers or "Transfer-Encoding" in self.headers):
+            self.send_header("Connection", "close")
+
         self.send_header("Content-Type", reply.mime + ("; charset=utf-8" if reply.mime.startswith("text/") else ""))
         self.send_header("Content-Length", str(len(reply.body)))
         self.send_header("Referrer-Policy", "no-referrer")
@@ -71,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Academy-Demo-Certificate", "zero")
 
         if path != "/runner.html" and "Content-Security-Policy" not in reply.headers:
-            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("Content-Security-Policy", self.csp)
 
         for key, value in reply.headers.items():
             self.send_header(key, value)
@@ -83,11 +110,16 @@ class Handler(BaseHTTPRequestHandler):
 
     do_POST = do_GET
 
+    def Admit(self):
+        """The normal loopback pilot needs no additional author invitation."""
 
-def Create(port=8000, store=None, dist=DIST, merchant=None):
+        return True
+
+
+def Create(port=8000, store=None, dist=DIST, merchant=None, *, handler=Handler, server_type=PilotServer):
     """Bind the simulator to IPv4 loopback, never a public interface."""
 
-    server = PilotServer(("127.0.0.1", port), Handler)
+    server = server_type(("127.0.0.1", port), handler)
     server.origin = f"http://127.0.0.1:{server.server_port}"
     public = dist / "public"
     server.files = {"/" + f.relative_to(public).as_posix(): f for f in public.rglob("*") if f.is_file()}
@@ -97,7 +129,7 @@ def Create(port=8000, store=None, dist=DIST, merchant=None):
     server.app = Academy(store or SQLite(database), Read(dist / "server.json"), provider,
                          lambda key: (dist / "paid" / key).read_bytes(), server.origin)
 
-    if provider.local:
+    if provider.local and handler is Handler:
         if (dist / "paid/zero").is_dir() and find_spec("playwright") is not None:
             from .certificates import Certificates, PrinterReady, Supported
 

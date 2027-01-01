@@ -3,9 +3,10 @@
 import json
 import os
 import re
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from email.message import Message
-from http.client import HTTPConnection, HTTPSConnection
+from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
 from pathlib import Path
 from urllib.parse import quote
 
@@ -106,6 +107,18 @@ def Inventory(dist: Path) -> dict[str, Path]:
     return files
 
 
+@contextmanager
+def CheckedResponse(connection: HTTPConnection) -> Iterator[HTTPResponse]:
+    """Discard a socket with an unread body without draining untrusted data."""
+
+    with connection.getresponse() as reply:
+        try:
+            yield reply
+        finally:
+            if not reply.isclosed():
+                connection.close()
+
+
 def CheckFile(connection: HTTPConnection, route: str, file: Path, *, private: bool = False,
               denied: bool = False, cookie: str = "") -> None:
     """Compare bounded responses directly. Redirects and login pages never prove delivery."""
@@ -120,7 +133,7 @@ def CheckFile(connection: HTTPConnection, route: str, file: Path, *, private: bo
 
     connection.request("GET", route, headers=headers)
 
-    with connection.getresponse() as reply:
+    with CheckedResponse(connection) as reply:
         if isinstance(connection, PreviewConnection):
             CheckCookies(connection, reply.headers)
 
@@ -162,7 +175,7 @@ def Verify(connection: HTTPConnection, origin: str, dist: Path) -> tuple[int, in
     connection.request("POST", "/api/zero/status", body=b"{}",
                        headers={**headers, "Origin": origin, "Content-Type": "application/json"})
 
-    with connection.getresponse() as reply:
+    with CheckedResponse(connection) as reply:
         CheckCookies(connection, reply.headers)
         data = reply.read(257)
 

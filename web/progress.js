@@ -118,6 +118,7 @@ function courseTools(c,status,view) {
       academyStorage.removeItem(`draft-${c.id}-${s.id}`);
       academySession.removeItem(`attempt-${c.id}-${s.id}`);
       academySession.removeItem(attemptKey(c,s));
+      if (s.lecture) academySession.removeItem('page-'+c.id+'-'+s.id);
     }
     academyStorage.removeItem('first-completion-'+c.id);
     academyStorage.removeItem('exam-version-'+c.id);
