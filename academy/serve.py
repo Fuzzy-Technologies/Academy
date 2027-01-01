@@ -19,6 +19,9 @@ CSP = ("default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 
 class PilotServer(ThreadingHTTPServer):
     """Attach the loopback origin, API and explicit public routes."""
 
+    # Chromium can queue six asset connections while a separate API client
+    # checks access. Windows refuses the excess before the handler runs.
+    request_queue_size = 32
     origin: str
     app: Academy
     files: dict[str, Path]

@@ -3,7 +3,7 @@
 import json
 import sys
 import threading
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from http.client import HTTPConnection
 
 import pytest
@@ -45,6 +45,35 @@ def AssertSafe(value):
     elif isinstance(value, list):
         for item in value:
             AssertSafe(item)
+
+
+@pytest.mark.windows_acceptance
+def test_StartupBurst(tmp_path):
+    """Queue browser assets plus an unpaid request before the first accept, without retries."""
+
+    Example(tmp_path / "courses")
+    paths = ("/", "/app.js", "/shell.js", "/style.css", "/lessons.js", "/progress.js",
+             "/catalog.json", "/api/counting/files/groups-2.json")
+
+    with Rehearse(tmp_path) as server, ExitStack() as stack:
+        headers = {"Cookie": f"{server.cookie_name}={server.ticket}"}
+        clients = []
+
+        for path in paths:
+            client = HTTPConnection(*server.server_address, timeout=5)
+            stack.callback(client.close)
+            client.request("GET", path, headers=headers)
+            clients.append(client)
+
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+
+        try:
+            assert [client.getresponse().status for client in clients] == [200] * 7 + [403]
+
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def test_PrivateBoundaries(tmp_path):
