@@ -22,18 +22,26 @@ class PilotServer(ThreadingHTTPServer):
     origin: str
     app: Academy
     files: dict[str, Path]
+    ticket: str
+    cookie_name: str
+    start_url: str
+    sample: bool
 
 
 class Handler(BaseHTTPRequestHandler):
     """Do not write HTTP lines, cookies, forms or exceptions to access logs."""
 
     server: PilotServer
+    csp = CSP
 
     def log_message(self, *args):
         """Suppress the standard library access log."""
 
     def do_GET(self):
         """Serve the web allowlist or dispatch the API."""
+
+        if not self.Admit():
+            return
 
         path = urlsplit(self.path).path
 
@@ -71,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Academy-Demo-Certificate", "zero")
 
         if path != "/runner.html" and "Content-Security-Policy" not in reply.headers:
-            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("Content-Security-Policy", self.csp)
 
         for key, value in reply.headers.items():
             self.send_header(key, value)
@@ -83,11 +91,16 @@ class Handler(BaseHTTPRequestHandler):
 
     do_POST = do_GET
 
+    def Admit(self):
+        """The normal loopback pilot needs no additional author invitation."""
 
-def Create(port=8000, store=None, dist=DIST, merchant=None):
+        return True
+
+
+def Create(port=8000, store=None, dist=DIST, merchant=None, *, handler=Handler):
     """Bind the simulator to IPv4 loopback, never a public interface."""
 
-    server = PilotServer(("127.0.0.1", port), Handler)
+    server = PilotServer(("127.0.0.1", port), handler)
     server.origin = f"http://127.0.0.1:{server.server_port}"
     public = dist / "public"
     server.files = {"/" + f.relative_to(public).as_posix(): f for f in public.rglob("*") if f.is_file()}
@@ -97,7 +110,7 @@ def Create(port=8000, store=None, dist=DIST, merchant=None):
     server.app = Academy(store or SQLite(database), Read(dist / "server.json"), provider,
                          lambda key: (dist / "paid" / key).read_bytes(), server.origin)
 
-    if provider.local:
+    if provider.local and handler is Handler:
         if (dist / "paid/zero").is_dir() and find_spec("playwright") is not None:
             from .certificates import Certificates, PrinterReady, Supported
 

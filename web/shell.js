@@ -4,6 +4,17 @@
 // because of quota is surfaced to the caller, never reported as a saved file.
 function storageArea(name) {
   try {
+    const rehearsal = document.documentElement.dataset.rehearsal;
+    if (rehearsal) {
+      const store = window.sessionStorage;
+      const prefix = rehearsal+'-'+name+'-';
+      store.getItem(prefix+'language');
+      return {
+        getItem: key=>store.getItem(prefix+key),
+        setItem: (key,value)=>store.setItem(prefix+key,value),
+        removeItem: key=>store.removeItem(prefix+key)
+      };
+    }
     const store = window[name];
     store.getItem('language');
     return store;

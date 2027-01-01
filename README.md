@@ -42,6 +42,9 @@ Steps open in order by default. A bookmark to a later step takes you to
 the first unfinished one. You can revisit completed steps at any time.
 Authors can [allow free navigation](docs/authoring.md#lesson-order) per course.
 
+For private course work, use the [local author preview](docs/private-preview.md)
+with a separate checkout and temporary simulated orders.
+
 ## Return to a course without an account
 
 - **Access**. Free courses need no key. For paid courses and the demo,
