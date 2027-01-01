@@ -3,14 +3,16 @@
 import json
 import re
 import secrets
+import socket
 from contextlib import contextmanager, suppress
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 
 from .build import ROOT, Build, Select
 from .identity import CheckId, UniqueFields
-from .serve import CSP, Create, Handler
+from .serve import CSP, Create, Handler, PilotServer
 from .store import SQLite
 
 
@@ -195,6 +197,53 @@ def Lecture(folder: Path, step: dict, figures) -> tuple[list[dict], dict]:
     return pages, spec
 
 
+class PrivateServer(PilotServer):
+    """End keep-alive requests before removing the run's disposable state."""
+
+    daemon_threads = False
+
+    def __init__(self, address, handler):
+        """Track accepted sockets, including clients still waiting to send a request."""
+
+        self.lock = Lock()
+        self.clients: set[socket.socket] = set()
+        super().__init__(address, handler)
+
+    def Accept(self):
+        """Register on the accept thread before the request worker starts."""
+
+        client, address = super().get_request()
+
+        with self.lock:
+            self.clients.add(client)
+
+        return client, address
+
+    get_request = Accept
+
+    def Release(self, client):
+        """Forget a completed request without retaining closed connections."""
+
+        with self.lock:
+            self.clients.discard(client)
+
+        super().shutdown_request(client)
+
+    shutdown_request = Release
+
+    def Close(self):
+        """Wake idle clients, then join workers before a port can be reused."""
+
+        with self.lock:
+            for client in self.clients:
+                with suppress(OSError):
+                    client.shutdown(socket.SHUT_RDWR)
+
+        super().server_close()
+
+    server_close = Close
+
+
 class PrivateHandler(Handler):
     """Require a per-run local invitation before serving even the open period."""
 
@@ -359,7 +408,8 @@ def Rehearse(repository: Path, port: int = 0):
         ).replace("form-action https://auth.robokassa.ru", "form-action 'none'")
         index.write_text(html, encoding="utf-8")
 
-        with Create(port, SQLite(work / "practice.db"), dist, handler=PrivateHandler) as server:
+        with Create(port, SQLite(work / "practice.db"), dist, handler=PrivateHandler,
+                    server_type=PrivateServer) as server:
             server.ticket = secrets.token_urlsafe(32)
             server.cookie_name = "preview-" + session
             server.app.cookie_prefix = server.cookie_name + "-"

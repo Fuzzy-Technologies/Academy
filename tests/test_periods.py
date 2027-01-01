@@ -252,6 +252,37 @@ def Denied(page, server, path):
 
 
 @pytest.mark.windows_acceptance
+def test_SamePortRestart(tmp_path):
+    """Keep the browser open while replacing the server on the exact same origin."""
+
+    Crossings(tmp_path)
+    suffix = "/counting/lecture-2/page-6/row-6.png"
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+
+        with Running(tmp_path) as first:
+            assert page.goto(first.start_url).status == 200
+            old = "/figures/" + first.cookie_name + suffix
+            assert page.request.get(first.origin + old).status == 200
+            port = first.server_port
+
+        assert not first.app.db.path.parent.exists()
+
+        with Running(tmp_path, port=port) as second:
+            assert first.origin == second.origin
+            Denied(page, second, old)
+            assert page.goto(second.start_url).status == 200
+            Denied(page, second, old)
+            current = "/figures/" + second.cookie_name + suffix
+            assert page.request.get(second.origin + current).status == 200
+
+        assert not second.app.db.path.parent.exists()
+        browser.close()
+
+
+@pytest.mark.windows_acceptance
 @pytest.mark.parametrize("width", [360, 1366])
 @pytest.mark.parametrize("language", ["ru", "en"])
 def test_PeriodJourney(tmp_path, width, language):

@@ -116,10 +116,10 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
 
-def Create(port=8000, store=None, dist=DIST, merchant=None, *, handler=Handler):
+def Create(port=8000, store=None, dist=DIST, merchant=None, *, handler=Handler, server_type=PilotServer):
     """Bind the simulator to IPv4 loopback, never a public interface."""
 
-    server = PilotServer(("127.0.0.1", port), handler)
+    server = server_type(("127.0.0.1", port), handler)
     server.origin = f"http://127.0.0.1:{server.server_port}"
     public = dist / "public"
     server.files = {"/" + f.relative_to(public).as_posix(): f for f in public.rglob("*") if f.is_file()}

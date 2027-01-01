@@ -18,10 +18,10 @@ from academy.serve import PilotServer
 
 
 @contextmanager
-def Running(root):
+def Running(root, port=0):
     """Run the actual preview on a system-assigned loopback port."""
 
-    with Rehearse(root) as server:
+    with Rehearse(root, port=port) as server:
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
 
